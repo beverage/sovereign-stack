@@ -75,9 +75,19 @@ def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MATCH (p:Package {key: r.key}), (s:Service {name: r.service}) MERGE (p)-[:CLIENT_OF]->(s)",
           sorted(clients, key=lambda c: c["key"]))
 
-    _rows(conn, "UNWIND $rows AS r MATCH (feat:Feature {key: $repo + ':' + r.feature}), (s:Service {name: r.service}) "
-                "MERGE (f:File {key: $repo + ':' + r.file}) SET f.path = r.file, f.test = r.test "
-                "MERGE (f)-[:PART_OF]->(feat) "
+    # Every source file is a node, so imports can be followed; data files only when they name a service.
+    in_graph = sorted(facts.code | {u["file"] for u in uses})
+    _rows(conn, "UNWIND $rows AS r MATCH (feat:Feature {key: $repo + ':' + r.feature}) "
+                "MERGE (f:File {key: $repo + ':' + r.file}) SET f.path = r.file, f.test = r.test, f.repo = $repo "
+                "MERGE (f)-[:PART_OF]->(feat)",
+          [{"file": f, **facts.files[f]} for f in in_graph], repo=repo)
+    _rows(conn, "UNWIND $rows AS r MATCH (a:File {key: $repo + ':' + r.file}), (b:File {key: $repo + ':' + r.target}) "
+                "MERGE (a)-[i:IMPORTS]->(b) SET i.line = r.line",
+          [e for e in facts.file_imports if e["file"] in facts.code and e["target"] in facts.code], repo=repo)
+    _rows(conn, "UNWIND $rows AS r MATCH (a:File {key: $repo + ':' + r.file}), (p:Package {key: r.key}) "
+                "MERGE (a)-[i:IMPORTS]->(p) SET i.line = r.line",
+          [e for e in facts.package_imports if e["file"] in facts.code], repo=repo)
+    _rows(conn, "UNWIND $rows AS r MATCH (f:File {key: $repo + ':' + r.file}), (s:Service {name: r.service}) "
                 "MERGE (f)-[u:USES {via: r.via}]->(s) "
                 "SET u.direct = r.direct, u.evidence = r.evidence, u.basis = r.basis, "
                 "    u.confidence = r.confidence, u.alt_local = r.alt_local",
@@ -85,3 +95,11 @@ def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (s:Service {name: r.service}) "
                 "MERGE (repo)-[d:DEPLOYS_TO {evidence: r.evidence}]->(s) SET d.confidence = r.confidence, d.detail = r.detail",
           facts.deploys, repo=repo)
+
+
+def load_calls(conn, calls: list[dict]) -> None:
+    """Edges between repositories. Runs after every repository is loaded."""
+    _rows(conn, "UNWIND $rows AS r MATCH (f:File {key: r.repo + ':' + r.file}), (t:Repo {name: r.target}) "
+                "MERGE (f)-[c:CALLS {app: r.app}]->(t) "
+                "SET c.via = r.via, c.evidence = r.evidence, c.basis = r.basis, c.confidence = r.confidence, c.alt_local = r.alt_local",
+          calls)

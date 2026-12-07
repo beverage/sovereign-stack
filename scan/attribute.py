@@ -9,6 +9,10 @@ Order of evidence for an environment variable:
   setting and has no local default, the files reading it point at `unknown`.
 
 A vendor word in a name only narrows candidates found by 1 and 2. It never attributes alone.
+
+A setting named after the product itself (LEVELANG_BACKEND_URL in a levelang repository) points at
+the product's own parts. A provider merely mentioned in a comment near it is not taken as its
+target; a provider's hostname still is.
 """
 from __future__ import annotations
 
@@ -46,8 +50,14 @@ def attribute_env(facts: RepoFacts, seed: Seed) -> tuple[list[Attribution], list
     for decl in facts.env_decls:
         decls_by_name.setdefault(decl.name, []).append(decl)
 
+    product = facts.name.lower().replace("_", "-").split("-")[0]
+    if len(product) < 5 or seed.is_vendor_word(product):
+        product = None
+
     for name in sorted(read_in_code | set(decls_by_name)):
         decls = decls_by_name.get(name, [])
+        own_setting = product is not None and product in name.lower().split("_")
+        mentioned = seed.named_by_host if own_setting else seed.mentioned
         candidates: dict[str, tuple[str, str]] = {}  # service -> (confidence, basis)
         alt_local = None
         for decl in decls:
@@ -56,13 +66,13 @@ def attribute_env(facts: RepoFacts, seed: Seed) -> tuple[list[Attribution], list
             if decl.loopback:
                 alt_local = alt_local or f"{decl.file}:{decl.line}: default value points at this machine"
             for line, text in decl.comments:
-                for svc in seed.mentioned(text):
+                for svc in mentioned(text):
                     candidates.setdefault(svc.name, ("medium", f"{decl.file}:{line}: {text}"))
                 if LOOPBACK_IN_TEXT.search(text):
                     alt_local = alt_local or f"{decl.file}:{line}: {text}"
         for file, line, text in facts.doc_lines:
             if name in text and _names_variable(text, name):
-                for svc in seed.mentioned(text):
+                for svc in mentioned(text):
                     candidates.setdefault(svc.name, ("medium", f"{file}:{line}: {text}"))
 
         own, same_vendor = seed.by_name_tokens(name)
@@ -129,7 +139,12 @@ def uses_edges(facts: RepoFacts, attributions: list[Attribution], seed: Seed) ->
     # langfuse SDK reads it). So a file importing the SDK also reaches whatever those variables select.
     linked = {(file, service) for file, service, _ in edges}
     for a in sorted(attributions, key=lambda a: (a.var, a.service)):
-        own, _ = seed.by_name_tokens(a.var)
+        if a.service not in seed.services:
+            continue
+        # The SDK must be the attributed service's own: the two share a vendor word. (EXPO_PUBLIC_SUPABASE_URL
+        # carries Expo's word too, but an Expo import does not read Supabase's settings.)
+        family = set(seed.services[a.service].tokens)
+        own = {s for s in seed.by_name_tokens(a.var)[0] if family & set(seed.services[s].tokens)}
         for hit in sorted(facts.hits, key=lambda h: (h.file, h.line)):
             if hit.via.startswith("import ") and hit.service in own and (hit.file, a.service) not in linked:
                 linked.add((hit.file, a.service))

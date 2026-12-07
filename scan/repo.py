@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .imports import loads_lenient, package_json_entries, resolve_imports
 from .packages import Packages, reader_for
 from .seed import Seed
 
@@ -26,6 +27,8 @@ LOOPBACK = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal"}
 
 ENV_EXAMPLE = re.compile(r"^\.?env(\.[\w-]+)*\.(example|sample|template|dist)$")
 COMPOSE = re.compile(r"^(docker-)?compose[\w.-]*\.ya?ml$")
+FLY_CONFIG = re.compile(r"^fly(\.[\w-]+)*\.toml$")
+FLY_APP = re.compile(r"""^\s*app\s*=\s*["']([\w-]+)["']""", re.MULTILINE)
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|e2e)/|\.(test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.py$")
 
 ASSIGN = re.compile(r"^\s*(#\s*)?(?:export\s+)?([A-Z][A-Z0-9_]{2,})=(.*)$")
@@ -35,6 +38,10 @@ URL_HOST = re.compile(r"\b(?:https?|wss?)://([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
 LOOPBACK_IN_TEXT = re.compile(r"\b(localhost|127\.0\.0\.1)\b")
 JS_IMPORT = re.compile(r"""(?:\bfrom\s+|\brequire\(\s*|\bimport\(\s*|^\s*import\s+)["']([^"'\s]+)["']""")
 PY_IMPORT = re.compile(r"^\s*(?:from|import)\s+([A-Za-z_]\w*)")
+PY_FROM = re.compile(r"^\s*from\s+(\.*)([\w.]*)\s+import\s+(.*)$")
+PY_PLAIN = re.compile(r"^\s*import\s+(.+)$")
+# An allow-list of origins names who may call this code, not what this code calls.
+ORIGIN_LIST = re.compile(r"(?i)\b(allow(ed)?_?origins?|cors_?origins?|trusted_?origins?)\b")
 ENV_READ = re.compile(
     r"""(?:process\.env|import\.meta\.env)\.([A-Z][A-Z0-9_]{2,})"""
     r"""|(?:process\.env|environ)\s*\[\s*["']([A-Z][A-Z0-9_]{2,})["']"""
@@ -81,6 +88,16 @@ class RepoFacts:
     doc_lines: list[tuple[str, int, str]] = field(default_factory=list)  # (file, line, text)
     deploys: list[dict] = field(default_factory=list)
     unrecognised_hosts: Counter = field(default_factory=Counter)
+    code: set[str] = field(default_factory=set)  # source files (a subset of `files`, which also holds data files)
+    host_refs: list[tuple[str, int, str]] = field(default_factory=list)  # (file, line, host) for every host in code
+    apps: list[dict] = field(default_factory=list)  # deployable apps this repo declares: {app, file, platform}
+    # raw import statements: (file, line, "js", spec) or (file, line, "py", (level, module, names))
+    imports: list[tuple] = field(default_factory=list)
+    workspaces: dict[str, dict] = field(default_factory=dict)  # npm package name -> {dir, entries}
+    tsconfigs: dict[str, dict] = field(default_factory=dict)  # dir -> {base, paths}
+    file_imports: list[dict] = field(default_factory=list)  # {file, target, line}
+    package_imports: list[dict] = field(default_factory=list)  # {file, key, line}
+    unresolved_imports: int = 0
 
 
 def walk(root: Path):
@@ -186,6 +203,10 @@ def _read_compose(text: str, rel: str, facts: RepoFacts, seed: Seed) -> None:
 
 def _read_config(path: Path, rel: str, svc_name: str, facts: RepoFacts) -> None:
     detail = None
+    if FLY_CONFIG.match(path.name):
+        if m := FLY_APP.search(_read(path) or ""):
+            detail = f"app: {m.group(1)}"
+            facts.apps.append({"app": m.group(1), "file": rel, "platform": svc_name})
     if path.name == "vercel.json":
         try:
             regions = json.loads(_read(path) or "{}").get("regions")
@@ -203,15 +224,19 @@ def _npm_package(spec: str) -> str | None:
 
 
 def _read_code(text: str, rel: str, suffix: str, facts: RepoFacts, seed: Seed, names: set[str]) -> None:
+    in_origin_list = False
     for number, line in enumerate(text.splitlines(), 1):
         for m in ENV_READ.finditer(line):
             names.add(m.group(1) or m.group(2) or m.group(3))
         if _is_comment(line):
             continue
-        for host in URL_HOST.findall(line):
+        in_origin_list = in_origin_list or bool(ORIGIN_LIST.search(line))
+        closes_list = in_origin_list and ("]" in line or "}" in line)
+        for host in () if in_origin_list else URL_HOST.findall(line):
             host = host.lower()
             if host in LOOPBACK:
                 continue
+            facts.host_refs.append((rel, number, host))
             svc = seed.by_host(host)
             if svc:
                 facts.hits.append(Hit(rel, number, svc.name, f"host {host}"))
@@ -221,11 +246,22 @@ def _read_code(text: str, rel: str, suffix: str, facts: RepoFacts, seed: Seed, n
             if m := PY_IMPORT.match(line):
                 if svc := seed.by_py_module(m.group(1)):
                     facts.hits.append(Hit(rel, number, svc.name, f"import {m.group(1)}"))
+            if m := PY_FROM.match(line):
+                imported = [n.split(" as ")[0].strip(" ()\\") for n in m.group(3).split("#")[0].split(",")]
+                facts.imports.append((rel, number, "py", (len(m.group(1)), m.group(2), [n for n in imported if n.isidentifier()])))
+            elif m := PY_PLAIN.match(line):
+                for module in m.group(1).split("#")[0].split(","):
+                    module = module.split(" as ")[0].strip()
+                    if re.fullmatch(r"[\w.]+", module):
+                        facts.imports.append((rel, number, "py", (0, module, [])))
         elif suffix != ".json":
             for spec in JS_IMPORT.findall(line):
+                facts.imports.append((rel, number, "js", spec))
                 package = _npm_package(spec)
                 if package and (svc := seed.by_npm(package)):
                     facts.hits.append(Hit(rel, number, svc.name, f"import {package}"))
+        if closes_list:
+            in_origin_list = False
 
 
 def scan_repo(root: Path, seed: Seed) -> RepoFacts:
@@ -258,6 +294,17 @@ def scan_repo(root: Path, seed: Seed) -> RepoFacts:
                 facts.doc_lines += [(rel, n, _clip(line)) for n, line in enumerate(text.splitlines(), 1) if line.strip()]
         if svc := seed.by_config_file(base):
             _read_config(path, rel, svc.name, facts)
+        if base == "package.json" and (text := _read(path)) is not None:
+            name, entries = package_json_entries(text)
+            if name:
+                facts.workspaces[name] = {"dir": str(Path(rel).parent).removeprefix("."), "entries": entries}
+        elif (base.startswith("tsconfig") or base == "jsconfig.json") and suffix == ".json" and (text := _read(path)) is not None:
+            options = (loads_lenient(text) or {}).get("compilerOptions") or {}
+            if isinstance(options, dict) and (options.get("paths") or options.get("baseUrl")):
+                where = str(Path(rel).parent).removeprefix(".")
+                cfg = facts.tsconfigs.setdefault(where, {"base": None, "paths": {}})
+                cfg["base"] = cfg["base"] or options.get("baseUrl")
+                cfg["paths"].update({k: v for k, v in (options.get("paths") or {}).items() if isinstance(v, list)})
         is_data = suffix == ".json" and base not in {"package.json", "package-lock.json", "app.json"} and not base.startswith("tsconfig")
         if suffix in CODE_EXT or is_data:
             if (text := _read(path)) is not None:
@@ -265,6 +312,7 @@ def scan_repo(root: Path, seed: Seed) -> RepoFacts:
                 _read_code(text, rel, suffix, facts, seed, names)
                 if suffix in CODE_EXT:
                     sources[rel] = text
+                    facts.code.add(rel)
 
     # Where each known variable is read: `.NAME` (process.env.NAME, env.NAME) or a quoted "NAME".
     names |= {d.name for d in facts.env_decls}
@@ -279,4 +327,5 @@ def scan_repo(root: Path, seed: Seed) -> RepoFacts:
                     if name not in seen:
                         seen.add(name)
                         facts.env_uses.append((rel, number, name))
+    resolve_imports(facts)
     return facts

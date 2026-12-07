@@ -87,7 +87,7 @@ class Seed:
         return _best([(g, s) for s in self.services.values() for g in s.py_modules if module == g])
 
     def by_config_file(self, basename: str) -> Service | None:
-        return _best([(g, s) for s in self.services.values() for g in s.config_files if basename == g])
+        return _best([(g, s) for s in self.services.values() for g in s.config_files if fnmatchcase(basename, g)])
 
     def mentioned(self, text: str) -> list[Service]:
         """Services a piece of prose names, by phrase or by a hostname written in it."""
@@ -97,6 +97,14 @@ class Seed:
             if svc:
                 found[svc.name] = svc
         return list(found.values())
+
+    def named_by_host(self, text: str) -> list[Service]:
+        """Services a piece of prose names by a hostname only (stronger than a phrase)."""
+        found = {svc.name: svc for host in HOST_IN_TEXT.findall(text) if (svc := self.by_host(host))}
+        return list(found.values())
+
+    def is_vendor_word(self, word: str) -> bool:
+        return any(word in s.tokens for s in self.services.values())
 
     def by_name_tokens(self, var_name: str) -> tuple[set[str], set[str]]:
         """Services whose vendor word appears in a variable's name, and that vendor's other services.

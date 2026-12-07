@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 
 from .attribute import UNKNOWN, attribute_env, uses_edges
-from .load import load_repo, load_seed, open_fresh
+from .cross import calls_edges
+from .load import load_calls, load_repo, load_seed, open_fresh
 from .repo import scan_repo
 from .seed import DEFAULT_SEED, Seed
 
@@ -28,8 +29,10 @@ def main() -> None:
     seed = Seed.load(args.seed)
     conn = open_fresh(args.store)
     load_seed(conn, seed)
+    scanned = []
     for root in sorted(p for p in args.repos if p.is_dir()):
         facts = scan_repo(root, seed)
+        scanned.append(facts)
         attributions, notes = attribute_env(facts, seed)
         uses = uses_edges(facts, attributions, seed)
         load_repo(conn, facts, uses, seed)
@@ -37,6 +40,8 @@ def main() -> None:
         print(f"\n{facts.name} @ {facts.commit}")
         print(f"  packages {len(facts.packages.nodes)}, dependency edges {len(facts.packages.depends)}, "
               f"declared {len(facts.packages.declared)}, features {len(facts.features)}")
+        print(f"  source files {len(facts.code)}; imports resolved to {len(facts.file_imports)} files and "
+              f"{len(facts.package_imports)} packages, {facts.unresolved_imports} left out (built-ins, assets, unknown)")
         print(f"  uses {len(uses)} edges from {len({u['file'] for u in uses})} files; hosted services: {', '.join(sorted(hosted)) or 'none'}")
         if facts.deploys:
             print("  deploys to: " + "; ".join(f"{d['service']} ({d['evidence'].split(': ')[0]})" for d in facts.deploys))
@@ -52,6 +57,15 @@ def main() -> None:
                     print(f"    {a.var} -> {a.service} ({a.confidence}): {a.basis}{local}")
             if facts.unrecognised_hosts:
                 print("    hostnames in code not in the seed table: " + ", ".join(sorted(facts.unrecognised_hosts)))
+    calls = calls_edges(scanned)
+    load_calls(conn, calls)
+    if calls:
+        print("\ncalls between repositories (a file names the address of an app another repository deploys):")
+        pairs: dict[tuple[str, str, str], set[str]] = {}
+        for c in calls:
+            pairs.setdefault((c["repo"], c["target"], c["app"]), set()).add(c["file"])
+        for (repo, target, app), files in sorted(pairs.items()):
+            print(f"  {repo} -> {target} (app {app}): {len(files)} files")
     conn.close()
     print(f"\nwrote {args.store} ({args.store.stat().st_size // 1024} KB) in {time.time() - started:.1f}s")
 

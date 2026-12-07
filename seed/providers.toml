@@ -161,9 +161,56 @@ name = "Aiven"
 entity = "Aiven Oy"
 incorporated_in = "FI"
 contract_law = "Finland"
-note = "Aiven Oy (parallel name Aiven Ltd), a Finnish limited company, business ID 2795743-5, Helsinki, per the Finnish trade register. Aiven's about page lists it as headquarters; no page read states that it is the group parent. The terms (https://aiven.io/terms, updated 2026-09-01) name no entity: the contracting entity is whichever the order form sets."
-source = "https://avoindata.prh.fi/opendata-ytj-api/v3/companies?businessId=2795743-5"
-as_of = "2026-12-07"
+note = "Aiven Oy (parallel name Aiven Ltd), a Finnish limited company, business ID 2795743-5, Helsinki, per the Finnish trade register. Taken as the group parent: the privacy policy names it as controller and speaks of 'our subsidiaries', the sub-processor page lists fourteen Aiven affiliates (including Aiven Inc., US) used by Aiven Oy, it is the only Aiven company on the Finnish register, and SEC has no Aiven filer. No page read says outright that it is the parent, and none shows who holds its shares, so a holding company outside Finland is not ruled out. The terms (https://aiven.io/terms) name no entity and are under Finnish law."
+source = "https://avoindata.prh.fi/opendata-ytj-api/v3/companies?businessId=2795743-5 ; https://aiven.io/privacy ; https://aiven.io/subprocessors"
+as_of = "2026-12-08"
+
+[[org]]
+name = "OpenAI"
+entity = "OpenAI Group PBC"
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "registered office of OpenAI OpCo, LLC (San Francisco)"
+contract_law = "California"
+eu_entity = "OpenAI Ireland Ltd."
+eu_entity_located_in = "IE"
+eu_location_kind = "registered office (Dublin)"
+eu_contract_law = "Ireland"
+eu_source = "https://openai.com/policies/services-agreement/"
+note = "The for-profit is OpenAI Group PBC, controlled by the OpenAI Foundation (a nonprofit), per OpenAI's structure page. No page read states where either is incorporated, and SEC has no filer under either name. Customers outside the EEA and Switzerland contract with OpenAI OpCo, LLC."
+source = "https://openai.com/our-structure/"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Google"
+entity = "Alphabet Inc."
+incorporated_in = "US"
+contract_law = "California"
+note = "Alphabet Inc. is a Delaware corporation per the SEC record (stateOfIncorporation DE). That Google LLC is its subsidiary was not read on a page. The Google entity that contracts with EU customers, and the law for them, are on pages that could not be read (cloud.google.com/terms/google-entity and /regional-modifications); California is the default in the Google Cloud terms."
+source = "https://data.sec.gov/submissions/CIK0001652044.json"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Resend"
+entity = "Plus Five Five, Inc."
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "address in the data processing agreement (San Francisco)"
+contract_law = "California"
+note = "The terms and privacy policy name Plus Five Five, Inc. No page read states where it is incorporated, and SEC has no filer under that name. No parent and no EU contracting entity are named."
+source = "https://resend.com/legal/terms-of-service"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Grafana Labs"
+entity = "Grafana Labs Inc."
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "postal address in the privacy policy (New York)"
+contract_law = "Ireland"
+note = "The master services agreement names Grafana Labs Inc. No page read states where it is incorporated. SEC lists a Delaware company, Raintank Inc., in New York, but no page read links it to Grafana Labs. Contract law follows the customer's home: Ireland for the rest of the world including the EU, New York for the Americas. Grafana Labs Ireland Limited is named only as data controller for Europe."
+source = "https://grafana.com/legal/msa/"
+as_of = "2026-12-08"
 
 # ---------------------------------------------------------------- acquisitions
 
@@ -385,7 +432,7 @@ kind = "hosted"
 operator = "Fly.io"
 tokens = ["fly"]
 hosts = ["*.fly.dev"]
-config_files = ["fly.toml"]
+config_files = ["fly.toml", "fly.*.toml"]
 deploy = true
 
 [[service]]
@@ -442,3 +489,61 @@ to = "AWS"
 source = "https://supabase.com/docs/guides/platform/regions"
 as_of = "2026-12-07"
 note = "Projects run in the AWS region you choose."
+
+# ---- added for levelang (2026-12-08)
+
+[[service]]
+name = "OpenAI API"
+kind = "hosted"
+interface = "openai-chat"
+operator = "OpenAI"
+tokens = ["openai"]
+hosts = ["api.openai.com"]
+mentions = ['\bOpenAI\b']
+npm = ["openai"]
+pypi = ["openai"]
+py_modules = ["openai"]
+
+[[service]]
+name = "Gemini API"
+kind = "hosted"
+operator = "Google"
+tokens = ["gemini"]
+hosts = ["generativelanguage.googleapis.com"]
+mentions = ['\bGemini API\b']
+npm = ["@google/genai", "@google/generative-ai"]
+pypi = ["google-genai", "google-generativeai"]
+
+[[service]]
+name = "Vertex AI"
+kind = "hosted"
+operator = "Google"
+tokens = ["vertex"]
+hosts = ["aiplatform.googleapis.com", "*-aiplatform.googleapis.com"]
+mentions = ['\bVertex AI\b']
+pypi = ["google-cloud-aiplatform"]
+
+[[service]]
+name = "Google OAuth"
+kind = "hosted"
+operator = "Google"
+hosts = ["oauth2.googleapis.com", "accounts.google.com"]
+
+[[service]]
+name = "Resend"
+kind = "hosted"
+operator = "Resend"
+tokens = ["resend"]
+hosts = ["api.resend.com"]
+mentions = ['\bResend\b']
+npm = ["resend"]
+pypi = ["resend"]
+py_modules = ["resend"]
+
+[[service]]
+name = "Grafana Cloud"
+kind = "hosted"
+operator = "Grafana Labs"
+tokens = ["grafana"]
+hosts = ["*.grafana.net"]
+mentions = ['\bGrafana Cloud\b']
