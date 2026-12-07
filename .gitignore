@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Scanned repos are untrusted data, cloned locally and never committed
+demo-repos/
+
+# Never commit real environment files
+.env
+.env.*
+!.env.example
+
+.DS_Store

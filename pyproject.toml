@@ -1,0 +1,8 @@
+[project]
+name = "sovereign-stack"
+version = "0.1.0"
+description = "Blast radius of a provider going dark: a graph of a repo's packages, the services it calls, and who runs them. Built on Relate."
+requires-python = ">=3.11"
+dependencies = [
+    "relate-db>=1.5,<1.6",
+]
