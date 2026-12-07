@@ -1,0 +1,121 @@
+"""The seed table: provider facts and recognition rules, read from seed/providers.toml."""
+from __future__ import annotations
+
+import re
+import tomllib
+from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+DEFAULT_SEED = Path(__file__).resolve().parent.parent / "seed" / "providers.toml"
+HOP_TYPES = ("ROUTES_TO", "SERVES", "HOSTED_ON")
+KINDS = ("hosted", "self-hostable", "library", "model")
+
+
+@dataclass
+class Service:
+    name: str
+    kind: str
+    operator: str | None = None
+    operator_role: str = "operator"
+    interface: str | None = None
+    open_source: bool | None = None
+    deploy: bool = False
+    tokens: tuple[str, ...] = ()
+    hosts: tuple[str, ...] = ()
+    mentions: tuple[re.Pattern, ...] = ()
+    npm: tuple[str, ...] = ()
+    pypi: tuple[str, ...] = ()
+    py_modules: tuple[str, ...] = ()
+    config_files: tuple[str, ...] = ()
+
+
+def _best(candidates: list[tuple[str, Service]]) -> Service | None:
+    """Several globs can match (`@aws-sdk/*` and `@aws-sdk/client-bedrock-runtime`): the longest wins."""
+    return max(candidates, key=lambda c: len(c[0]))[1] if candidates else None
+
+
+def pypi_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+@dataclass
+class Seed:
+    orgs: list[dict]
+    acquisitions: list[dict]
+    hops: list[dict]
+    services: dict[str, Service] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: Path = DEFAULT_SEED) -> "Seed":
+        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        seed = cls(orgs=data.get("org", []), acquisitions=data.get("acquisition", []), hops=data.get("hop", []))
+        org_names = {o["name"] for o in seed.orgs}
+        for row in data.get("service", []):
+            row = dict(row)
+            row["mentions"] = tuple(re.compile(m, re.IGNORECASE) for m in row.get("mentions", []))
+            for key in ("tokens", "hosts", "npm", "pypi", "py_modules", "config_files"):
+                row[key] = tuple(row.get(key, ()))
+            svc = Service(**row)
+            if svc.kind not in KINDS:
+                raise ValueError(f"{svc.name}: kind must be one of {KINDS}, got {svc.kind!r}")
+            if svc.operator and svc.operator not in org_names:
+                raise ValueError(f"{svc.name}: operator {svc.operator!r} is not in the org table")
+            seed.services[svc.name] = svc
+        for hop in seed.hops:
+            if hop["rel"] not in HOP_TYPES or hop["from"] not in seed.services or hop["to"] not in seed.services:
+                raise ValueError(f"bad hop: {hop}")
+        for acq in seed.acquisitions:
+            if acq["org"] not in org_names or acq["by"] not in org_names:
+                raise ValueError(f"bad acquisition: {acq}")
+        return seed
+
+    # ---- recognition
+
+    def by_host(self, host: str) -> Service | None:
+        host = host.lower().rstrip(".")
+        return _best([(g, s) for s in self.services.values() for g in s.hosts if fnmatchcase(host, g)])
+
+    def by_npm(self, package: str) -> Service | None:
+        return _best([(g, s) for s in self.services.values() for g in s.npm if fnmatchcase(package, g)])
+
+    def by_pypi(self, package: str) -> Service | None:
+        package = pypi_name(package)
+        return _best([(g, s) for s in self.services.values() for g in s.pypi if package == g])
+
+    def by_py_module(self, module: str) -> Service | None:
+        return _best([(g, s) for s in self.services.values() for g in s.py_modules if module == g])
+
+    def by_config_file(self, basename: str) -> Service | None:
+        return _best([(g, s) for s in self.services.values() for g in s.config_files if basename == g])
+
+    def mentioned(self, text: str) -> list[Service]:
+        """Services a piece of prose names, by phrase or by a hostname written in it."""
+        found = {s.name: s for s in self.services.values() if any(m.search(text) for m in s.mentions)}
+        for host in HOST_IN_TEXT.findall(text):
+            svc = self.by_host(host)
+            if svc:
+                found[svc.name] = svc
+        return list(found.values())
+
+    def by_name_tokens(self, var_name: str) -> tuple[set[str], set[str]]:
+        """Services whose vendor word appears in a variable's name, and that vendor's other services.
+
+        This never attributes on its own: it only narrows candidates that other evidence produced.
+        """
+        tokens = set(var_name.lower().split("_"))
+        own = {s.name for s in self.services.values() if tokens & set(s.tokens)}
+        operators = {self.services[n].operator for n in own} - {None}
+        same_vendor = {s.name for s in self.services.values() if s.operator in operators} - own
+        return own, same_vendor
+
+    def downstream(self, name: str, depth: int = 3) -> set[str]:
+        seen: set[str] = set()
+        frontier = {name}
+        for _ in range(depth):
+            frontier = {h["to"] for h in self.hops if h["from"] in frontier} - seen
+            seen |= frontier
+        return seen
+
+
+HOST_IN_TEXT = re.compile(r"\b((?:[a-z0-9-]+\.)+(?:[a-z]{2,}))\b", re.IGNORECASE)

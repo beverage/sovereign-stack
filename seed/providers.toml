@@ -1,0 +1,378 @@
+# Seed table: what we know about providers before reading any repo.
+#
+# Two kinds of content live here:
+#   1. Facts about the outside world (who operates a service, where that company is
+#      incorporated, what routes to what). Each needs `source` and `as_of`.
+#      A row with no `source` has NOT been checked yet and is shown as "unsourced".
+#   2. Recognition rules (hostnames, SDK package names, config files, phrases in
+#      comments). These only say "this evidence means this service".
+#
+# Nothing here says whether a provider is good or bad, and nothing names a substitute.
+# `incorporated_in` is an ISO 3166-1 alpha-2 code, or "unknown".
+
+# ---------------------------------------------------------------- organisations
+
+[[org]]
+name = "Supabase Pte. Ltd."
+incorporated_in = "SG"
+contract_law = "California"
+note = "Default contracting entity and primary processor. Supabase, Inc. (Delaware address) contracts via AWS Marketplace and handles support and operations."
+source = "https://supabase.com/terms"
+as_of = "2026-12-07"
+
+[[org]]
+name = "ClickHouse, Inc."
+incorporated_in = "US"
+hq = "San Francisco Bay Area, US"
+note = "Delaware corporation. EU subsidiary ClickHouse B.V. (Amsterdam)."
+source = "https://clickhouse.com/company/our-story"
+as_of = "2026-12-07"
+
+[[org]]
+name = "Langfuse"
+incorporated_in = "DE"
+note = "Berlin-founded per the source; the legal entity's registration was not checked separately."
+source = "https://langfuse.com/blog/joining-clickhouse"
+as_of = "2026-12-07"
+
+[[org]]
+name = "Featherless"
+incorporated_in = "unknown"
+hq = "San Francisco, US"
+note = "Headquarters checked; place of incorporation not found."
+source = "https://featherless.ai/about"
+as_of = "2026-12-07"
+
+[[org]]
+name = "FOSSGIS e.V."
+incorporated_in = "DE"
+note = "German OpenStreetMap association; runs the main Overpass instance."
+source = "https://wiki.openstreetmap.org/wiki/Overpass_API"
+as_of = "2026-12-07"
+
+[[org]]
+name = "Qovery (BIRDSIGHT SAS)"
+incorporated_in = "FR"
+hq = "Paris, FR"
+source = "https://www.qovery.com/about"
+as_of = "2026-12-07"
+
+# Well known, still to be sourced with a link and a date. Until then: unsourced.
+
+[[org]]
+name = "Amazon"
+incorporated_in = "US"
+
+[[org]]
+name = "Anthropic"
+incorporated_in = "US"
+
+[[org]]
+name = "Mistral AI"
+incorporated_in = "FR"
+
+[[org]]
+name = "Expo (650 Industries)"
+incorporated_in = "US"
+
+[[org]]
+name = "Apple"
+incorporated_in = "US"
+
+[[org]]
+name = "Vercel"
+incorporated_in = "US"
+
+[[org]]
+name = "Fly.io"
+incorporated_in = "US"
+
+[[org]]
+name = "Hugging Face"
+incorporated_in = "US"
+
+[[org]]
+name = "Gradium"
+incorporated_in = "FR"
+
+[[org]]
+name = "Aiven"
+incorporated_in = "FI"
+
+# ---------------------------------------------------------------- acquisitions
+
+[[acquisition]]
+org = "Langfuse"
+by = "ClickHouse, Inc."
+date = "2026-01-16"
+note = "Langfuse Cloud continues as a standalone service."
+source = "https://langfuse.com/blog/joining-clickhouse"
+as_of = "2026-12-07"
+
+# ---------------------------------------------------------------- services
+#
+# kind: hosted        someone else runs it; this is the only kind that counts as exposure
+#       self-hostable software or a protocol you can run yourself; the operator is whoever runs it
+#       library       code that runs inside your own process
+#       model         a model served by a hosted service (maker, not operator)
+#
+# tokens:   words that, inside an environment variable's name, narrow the candidates
+#           to this vendor. A name alone never attributes anything.
+# hosts:    hostname globs. mentions: regexes looked for in comments and docs.
+
+[[service]]
+name = "Mistral API"
+kind = "hosted"
+operator = "Mistral AI"
+tokens = ["mistral"]
+hosts = ["api.mistral.ai", "*.mistral.ai"]
+mentions = ['\bMistral\b']
+npm = ["@mistralai/mistralai"]
+pypi = ["mistralai"]
+py_modules = ["mistralai"]
+
+[[service]]
+name = "Anthropic API"
+kind = "hosted"
+operator = "Anthropic"
+tokens = ["anthropic"]
+hosts = ["api.anthropic.com"]
+mentions = ['\bAnthropic API\b']
+npm = ["@anthropic-ai/sdk"]
+pypi = ["anthropic"]
+py_modules = ["anthropic"]
+
+[[service]]
+name = "Claude models"
+kind = "model"
+operator = "Anthropic"
+operator_role = "model maker"
+tokens = ["claude"]
+mentions = ['\bClaude\b']
+
+[[service]]
+name = "Amazon Bedrock"
+kind = "hosted"
+operator = "Amazon"
+tokens = ["bedrock"]
+hosts = ["bedrock-runtime.*.amazonaws.com", "bedrock.*.amazonaws.com"]
+mentions = ['\bBedrock\b']
+npm = ["@anthropic-ai/bedrock-sdk", "@aws-sdk/client-bedrock-runtime", "@aws-sdk/client-bedrock"]
+
+[[service]]
+name = "AWS"
+kind = "hosted"
+operator = "Amazon"
+tokens = ["aws"]
+hosts = ["*.amazonaws.com"]
+npm = ["@aws-sdk/*"]
+pypi = ["boto3", "botocore"]
+py_modules = ["boto3", "botocore"]
+
+[[service]]
+name = "Qovery AI gateway"
+kind = "hosted"
+operator = "Qovery (BIRDSIGHT SAS)"
+tokens = ["qovery"]
+mentions = ['hackathon gateway', 'Qovery challenge', 'Qovery AI gateway']
+
+[[service]]
+name = "Supabase"
+kind = "hosted"
+interface = "postgres"
+operator = "Supabase Pte. Ltd."
+tokens = ["supabase"]
+hosts = ["*.supabase.co", "*.supabase.com"]
+mentions = ['\bSupabase\b']
+npm = ["@supabase/supabase-js"]
+pypi = ["supabase"]
+py_modules = ["supabase"]
+
+[[service]]
+name = "Aiven for PostgreSQL"
+kind = "hosted"
+interface = "postgres"
+operator = "Aiven"
+tokens = ["aiven"]
+mentions = ['Aiven for PostgreSQL', 'PostgreSQL Aiven']
+
+[[service]]
+name = "Aiven for Apache Kafka"
+kind = "hosted"
+interface = "kafka"
+operator = "Aiven"
+tokens = ["aiven", "kafka"]
+mentions = ['Aiven for Apache Kafka', 'Kafka Aiven']
+
+[[service]]
+name = "Aiven Runtime"
+kind = "hosted"
+operator = "Aiven"
+tokens = ["aiven"]
+mentions = ['Aiven Runtime']
+deploy = true
+
+[[service]]
+name = "Langfuse Cloud"
+kind = "hosted"
+operator = "Langfuse"
+tokens = ["langfuse"]
+hosts = ["cloud.langfuse.com", "*.cloud.langfuse.com"]
+mentions = ['\bLangfuse Cloud\b']
+
+[[service]]
+name = "Langfuse"
+kind = "self-hostable"
+open_source = true
+tokens = ["langfuse"]
+mentions = ['\bLangfuse\b(?! Cloud)']
+npm = ["langfuse"]
+pypi = ["langfuse"]
+py_modules = ["langfuse"]
+
+[[service]]
+name = "ClickHouse Cloud"
+kind = "hosted"
+operator = "ClickHouse, Inc."
+tokens = ["clickhouse"]
+hosts = ["*.clickhouse.cloud"]
+mentions = ['\bClickHouse Cloud\b']
+
+[[service]]
+name = "ClickHouse"
+kind = "self-hostable"
+open_source = true
+tokens = ["clickhouse"]
+mentions = ['\bClickHouse\b(?! Cloud)']
+npm = ["@clickhouse/client"]
+pypi = ["clickhouse-connect", "clickhouse-driver"]
+py_modules = ["clickhouse_connect", "clickhouse_driver"]
+
+[[service]]
+name = "PostgreSQL"
+kind = "self-hostable"
+interface = "postgres"
+open_source = true
+tokens = ["postgres", "postgresql", "pg"]
+npm = ["postgres", "pg"]
+pypi = ["psycopg", "psycopg2", "psycopg2-binary", "asyncpg"]
+py_modules = ["psycopg", "psycopg2", "asyncpg"]
+
+[[service]]
+name = "Apache Kafka"
+kind = "self-hostable"
+interface = "kafka"
+open_source = true
+tokens = ["kafka"]
+npm = ["kafkajs"]
+pypi = ["kafka-python", "confluent-kafka"]
+py_modules = ["kafka", "confluent_kafka"]
+
+[[service]]
+name = "Gradium"
+kind = "hosted"
+operator = "Gradium"
+tokens = ["gradium"]
+hosts = ["api.gradium.ai", "*.gradium.ai"]
+mentions = ['\bGradium\b']
+
+[[service]]
+name = "Featherless"
+kind = "hosted"
+interface = "openai-chat"
+operator = "Featherless"
+tokens = ["featherless"]
+hosts = ["api.featherless.ai", "*.featherless.ai"]
+mentions = ['\bFeatherless\b']
+
+[[service]]
+name = "Overpass API (overpass-api.de)"
+kind = "hosted"
+open_source = true
+operator = "FOSSGIS e.V."
+tokens = ["overpass"]
+hosts = ["overpass-api.de", "*.overpass-api.de"]
+
+[[service]]
+name = "Hugging Face Hub"
+kind = "hosted"
+operator = "Hugging Face"
+tokens = ["hf", "huggingface"]
+hosts = ["huggingface.co", "*.huggingface.co", "*.hf.co"]
+mentions = ['\bHugging Face\b']
+pypi = ["huggingface-hub"]
+py_modules = ["huggingface_hub"]
+
+[[service]]
+name = "Vercel"
+kind = "hosted"
+operator = "Vercel"
+tokens = ["vercel"]
+hosts = ["*.vercel.app"]
+mentions = ['\bVercel\b']
+config_files = ["vercel.json"]
+deploy = true
+
+[[service]]
+name = "Fly.io"
+kind = "hosted"
+operator = "Fly.io"
+tokens = ["fly"]
+hosts = ["*.fly.dev"]
+config_files = ["fly.toml"]
+deploy = true
+
+[[service]]
+name = "Expo EAS"
+kind = "hosted"
+operator = "Expo (650 Industries)"
+tokens = ["eas"]
+hosts = ["*.expo.dev", "exp.host"]
+mentions = ['\bEAS\b', 'eas init', 'Expo project id']
+config_files = ["eas.json"]
+
+[[service]]
+name = "Expo (library)"
+kind = "library"
+open_source = true
+tokens = ["expo"]
+npm = ["expo", "expo-*"]
+
+[[service]]
+name = "Apple Developer"
+kind = "hosted"
+operator = "Apple"
+tokens = ["apple"]
+mentions = ['Apple Developer', 'Personal Team id', 'App Store Connect', 'TestFlight']
+
+# ---------------------------------------------------------------- hidden hops
+#
+# What a hosted service itself depends on. `source` is a URL or a repo file and line.
+
+[[hop]]
+from = "Qovery AI gateway"
+rel = "ROUTES_TO"
+to = "Amazon Bedrock"
+source = "github.com/beverage/move-together .env.example:8"
+as_of = "2026-11-28"
+note = "\"The model: Claude on Amazon Bedrock through the hackathon gateway\". The AWS region behind the gateway is not stated anywhere."
+
+[[hop]]
+from = "Amazon Bedrock"
+rel = "SERVES"
+to = "Claude models"
+source = "github.com/beverage/move-together .env.example:8"
+as_of = "2026-11-28"
+
+[[hop]]
+from = "Anthropic API"
+rel = "SERVES"
+to = "Claude models"
+
+[[hop]]
+from = "Supabase"
+rel = "HOSTED_ON"
+to = "AWS"
+source = "https://supabase.com/docs/guides/platform/regions"
+as_of = "2026-12-07"
+note = "Projects run in the AWS region you choose."

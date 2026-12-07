@@ -1,0 +1,86 @@
+"""Write the graph into a single-file Relate store. One writer; the store is rebuilt from scratch each scan."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import relate
+
+from .attribute import UNKNOWN
+from .repo import RepoFacts
+from .seed import HOP_TYPES, Seed
+
+CONSTRAINTS = {"Repo": "name", "Feature": "key", "File": "key", "Package": "key", "Service": "name", "Org": "name"}
+
+
+def open_fresh(store: Path):
+    if store.suffix != ".rl":
+        raise SystemExit(f"--store must be a .rl file, got {store}")
+    if store.is_file():
+        store.unlink()
+    conn = relate.connect(str(store))
+    for label, prop in CONSTRAINTS.items():
+        conn.execute(f"CREATE CONSTRAINT {label.lower()}_{prop} IF NOT EXISTS FOR (n:{label}) REQUIRE n.{prop} IS UNIQUE")
+    return conn
+
+
+def _rows(conn, cypher: str, rows: list[dict], **params) -> None:
+    if rows:
+        conn.execute(cypher, {"rows": rows, **params})
+
+
+def load_seed(conn, seed: Seed) -> None:
+    _rows(conn, "UNWIND $rows AS r MERGE (o:Org {name: r.name}) SET o += r", [
+        {"incorporated_in": "unknown", "hq": None, "contract_law": None, "note": None, "source": None, "as_of": None, **o}
+        for o in seed.orgs
+    ])
+    _rows(conn, "UNWIND $rows AS r MERGE (s:Service {name: r.name}) SET s += r", [
+        {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source}
+        for s in seed.services.values()
+    ] + [{"name": UNKNOWN, "kind": "unknown", "interface": None, "open_source": None}])
+    _rows(conn, "UNWIND $rows AS r MATCH (s:Service {name: r.service}), (o:Org {name: r.org}) "
+                "MERGE (s)-[b:OPERATED_BY]->(o) SET b.role = r.role",
+          [{"service": s.name, "org": s.operator, "role": s.operator_role} for s in seed.services.values() if s.operator])
+    for rel in HOP_TYPES:  # relationship types cannot be parameters; HOP_TYPES is a fixed list
+        _rows(conn, f"UNWIND $rows AS r MATCH (a:Service {{name: r.from}}), (b:Service {{name: r.to}}) "
+                    f"MERGE (a)-[h:{rel}]->(b) SET h.source = r.source, h.as_of = r.as_of, h.note = r.note",
+              [{"source": None, "as_of": None, "note": None, **h} for h in seed.hops if h["rel"] == rel])
+    _rows(conn, "UNWIND $rows AS r MATCH (a:Org {name: r.org}), (b:Org {name: r.by}) "
+                "MERGE (a)-[q:ACQUIRED_BY]->(b) SET q.date = r.date, q.source = r.source, q.as_of = r.as_of, q.note = r.note",
+          [{"note": None, **a} for a in seed.acquisitions])
+
+
+def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:
+    repo = facts.name
+    conn.execute("MERGE (r:Repo {name: $name}) SET r.commit = $commit, r.url = $url",
+                 {"name": repo, "commit": facts.commit, "url": facts.url})
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}) "
+                "MERGE (f:Feature {key: $repo + ':' + r.name}) SET f.name = r.name MERGE (repo)-[:HAS]->(f)",
+          [{"name": f} for f in sorted(facts.features)], repo=repo)
+
+    pk = facts.packages
+    _rows(conn, "UNWIND $rows AS r MERGE (p:Package {key: r.key}) "
+                "SET p.name = r.name, p.version = r.version, p.eco = r.eco, p.locked = r.locked",
+          sorted(pk.nodes.values(), key=lambda n: n["key"]))
+    _rows(conn, "UNWIND $rows AS r MATCH (a:Package {key: r.a}), (b:Package {key: r.b}) MERGE (a)-[:DEPENDS_ON]->(b)",
+          [{"a": a, "b": b} for a, b in sorted(pk.depends)])
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (p:Package {key: r.key}) "
+                "MERGE (repo)-[d:DECLARES {declared_in: r.declared_in}]->(p) SET d.dev = r.dev",
+          [{"key": k, "declared_in": where, "dev": dev} for k, where, dev in sorted(pk.declared)], repo=repo)
+    clients = []
+    for node in pk.nodes.values():
+        svc = seed.by_npm(node["name"]) if node["eco"] == "npm" else seed.by_pypi(node["name"])
+        if svc:
+            clients.append({"key": node["key"], "service": svc.name})
+    _rows(conn, "UNWIND $rows AS r MATCH (p:Package {key: r.key}), (s:Service {name: r.service}) MERGE (p)-[:CLIENT_OF]->(s)",
+          sorted(clients, key=lambda c: c["key"]))
+
+    _rows(conn, "UNWIND $rows AS r MATCH (feat:Feature {key: $repo + ':' + r.feature}), (s:Service {name: r.service}) "
+                "MERGE (f:File {key: $repo + ':' + r.file}) SET f.path = r.file, f.test = r.test "
+                "MERGE (f)-[:PART_OF]->(feat) "
+                "MERGE (f)-[u:USES {via: r.via}]->(s) "
+                "SET u.direct = r.direct, u.evidence = r.evidence, u.basis = r.basis, "
+                "    u.confidence = r.confidence, u.alt_local = r.alt_local",
+          [{**u, **facts.files[u["file"]]} for u in uses], repo=repo)
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (s:Service {name: r.service}) "
+                "MERGE (repo)-[d:DEPLOYS_TO {evidence: r.evidence}]->(s) SET d.confidence = r.confidence, d.detail = r.detail",
+          facts.deploys, repo=repo)

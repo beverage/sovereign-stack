@@ -1,0 +1,282 @@
+"""Read one repository as data and collect raw evidence.
+
+A scanned repo is untrusted: files are opened and parsed, never executed, imported or
+installed, and symlinks are not followed. Real environment files (.env, .env.local, ...)
+are never opened; only example files are, and only variable names, hostnames and the
+comments around them are kept. Default values are not stored.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .packages import Packages, reader_for
+from .seed import Seed
+
+SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "out", "coverage", "venv", "__pycache__", "Pods", "target"}
+CODE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py"}
+MANIFESTS = {"package.json", "pyproject.toml"}
+MAX_SOURCE_BYTES = 1_000_000
+MAX_LOCK_BYTES = 30_000_000
+LOOPBACK = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal"}
+
+ENV_EXAMPLE = re.compile(r"^\.?env(\.[\w-]+)*\.(example|sample|template|dist)$")
+COMPOSE = re.compile(r"^(docker-)?compose[\w.-]*\.ya?ml$")
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|e2e)/|\.(test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.py$")
+
+ASSIGN = re.compile(r"^\s*(#\s*)?(?:export\s+)?([A-Z][A-Z0-9_]{2,})=(.*)$")
+VALUE_HOST = re.compile(r"://(?:[^@/\s]*@)?\[?([A-Za-z0-9.:-]+?)\]?(?::\d+)?(?:[/?#\s]|$)")
+COMPOSE_ENV = re.compile(r"^\s+(?:-\s*)?([A-Z][A-Z0-9_]{2,})\s*[:=]")
+URL_HOST = re.compile(r"\b(?:https?|wss?)://([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+LOOPBACK_IN_TEXT = re.compile(r"\b(localhost|127\.0\.0\.1)\b")
+JS_IMPORT = re.compile(r"""(?:\bfrom\s+|\brequire\(\s*|\bimport\(\s*|^\s*import\s+)["']([^"'\s]+)["']""")
+PY_IMPORT = re.compile(r"^\s*(?:from|import)\s+([A-Za-z_]\w*)")
+ENV_READ = re.compile(
+    r"""(?:process\.env|import\.meta\.env)\.([A-Z][A-Z0-9_]{2,})"""
+    r"""|(?:process\.env|environ)\s*\[\s*["']([A-Z][A-Z0-9_]{2,})["']"""
+    r"""|(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]{2,})["']"""
+)
+
+
+def is_real_env_file(basename: str) -> bool:
+    """True for files that may hold secrets. These are never opened."""
+    return (basename == ".env" or basename.startswith(".env.") or basename.endswith(".env")) and not ENV_EXAMPLE.match(basename)
+
+
+@dataclass
+class Hit:
+    """Evidence in code that a file talks to a service: a hostname or an SDK import."""
+    file: str
+    line: int
+    service: str
+    via: str
+
+
+@dataclass
+class EnvDecl:
+    """A variable named in an example env file or a compose file."""
+    name: str
+    file: str
+    line: int
+    value_host: str | None = None
+    loopback: bool = False
+    comments: list[tuple[int, str]] = field(default_factory=list)
+
+
+@dataclass
+class RepoFacts:
+    name: str
+    commit: str | None = None
+    url: str | None = None
+    features: set[str] = field(default_factory=set)
+    files: dict[str, dict] = field(default_factory=dict)  # rel -> {feature, test}
+    packages: Packages = field(default_factory=Packages)
+    hits: list[Hit] = field(default_factory=list)
+    env_decls: list[EnvDecl] = field(default_factory=list)
+    env_uses: list[tuple[str, int, str]] = field(default_factory=list)  # (file, line, name)
+    doc_lines: list[tuple[str, int, str]] = field(default_factory=list)  # (file, line, text)
+    deploys: list[dict] = field(default_factory=list)
+    unrecognised_hosts: Counter = field(default_factory=Counter)
+
+
+def walk(root: Path):
+    for directory, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in SKIP_DIRS and not d.startswith(".") and not os.path.islink(os.path.join(directory, d))
+        )
+        for name in sorted(files):
+            path = Path(directory) / name
+            if path.is_symlink() or is_real_env_file(name):
+                continue
+            yield path
+
+
+def _read(path: Path, limit: int = MAX_SOURCE_BYTES) -> str | None:
+    try:
+        if path.stat().st_size > limit:
+            return None
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def _clip(text: str, limit: int = 220) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _is_comment(line: str) -> bool:
+    return line.lstrip().startswith(("//", "#", "*", "/*"))
+
+
+def _git_identity(root: Path) -> tuple[str | None, str | None]:
+    """HEAD commit and origin URL, read from .git files directly (git itself is not run on a scanned repo)."""
+    git = root / ".git"
+    commit = url = None
+    try:
+        head = (git / "HEAD").read_text().strip()
+        if head.startswith("ref: "):
+            ref = head[5:]
+            ref_file = git / ref
+            if ref_file.is_file():
+                commit = ref_file.read_text().strip()
+            else:
+                for line in (git / "packed-refs").read_text().splitlines():
+                    if line.endswith(" " + ref):
+                        commit = line.split()[0]
+        else:
+            commit = head
+        m = re.search(r'\[remote "origin"\][^\[]*?url\s*=\s*(\S+)', (git / "config").read_text())
+        if m:
+            url = re.sub(r"://[^@/]+@", "://", m.group(1)).removesuffix(".git")  # drop any credentials
+    except OSError:
+        pass
+    return (commit[:12] if commit else None), url
+
+
+def _feature_of(rel: str, manifest_dirs: set[str]) -> str:
+    """The nearest directory above the file that declares a package (a workspace or an app)."""
+    parts = rel.split("/")[:-1]
+    while parts:
+        if "/".join(parts) in manifest_dirs:
+            return "/".join(parts)
+        parts.pop()
+    return "(root)"
+
+
+def _read_env_example(text: str, rel: str, facts: RepoFacts) -> None:
+    run: list[tuple[int, str]] = []
+    after_assignment = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            run, after_assignment = [], False
+            continue
+        m = ASSIGN.match(line)
+        if m:
+            host = VALUE_HOST.search(m.group(3))
+            host = host.group(1).lower() if host else None
+            facts.env_decls.append(EnvDecl(
+                name=m.group(2), file=rel, line=number, comments=list(run),
+                value_host=host if host and host not in LOOPBACK else None,
+                loopback=bool(host and host in LOOPBACK),
+            ))
+            after_assignment = True
+        elif line.lstrip().startswith("#"):
+            if after_assignment:  # a new comment after an assignment starts a new block
+                run, after_assignment = [], False
+            run.append((number, _clip(line.lstrip("# \t"))))
+
+
+def _read_compose(text: str, rel: str, facts: RepoFacts, seed: Seed) -> None:
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            comment = _clip(line.lstrip("# \t"))
+            facts.doc_lines.append((rel, number, comment))
+            for svc in seed.mentioned(comment):
+                if svc.deploy:
+                    facts.deploys.append({"service": svc.name, "evidence": f"{rel}:{number}: {comment}", "confidence": "medium", "detail": None})
+        elif m := COMPOSE_ENV.match(line):
+            facts.env_decls.append(EnvDecl(name=m.group(1), file=rel, line=number))
+
+
+def _read_config(path: Path, rel: str, svc_name: str, facts: RepoFacts) -> None:
+    detail = None
+    if path.name == "vercel.json":
+        try:
+            regions = json.loads(_read(path) or "{}").get("regions")
+            detail = f"regions: {', '.join(regions)}" if regions else None
+        except (ValueError, AttributeError, TypeError):
+            pass
+    facts.deploys.append({"service": svc_name, "evidence": rel, "confidence": "high", "detail": detail})
+
+
+def _npm_package(spec: str) -> str | None:
+    if spec.startswith((".", "/", "node:", "~", "#")):
+        return None
+    parts = spec.split("/")
+    return "/".join(parts[:2]) if spec.startswith("@") and len(parts) > 1 else parts[0]
+
+
+def _read_code(text: str, rel: str, suffix: str, facts: RepoFacts, seed: Seed, names: set[str]) -> None:
+    for number, line in enumerate(text.splitlines(), 1):
+        for m in ENV_READ.finditer(line):
+            names.add(m.group(1) or m.group(2) or m.group(3))
+        if _is_comment(line):
+            continue
+        for host in URL_HOST.findall(line):
+            host = host.lower()
+            if host in LOOPBACK:
+                continue
+            svc = seed.by_host(host)
+            if svc:
+                facts.hits.append(Hit(rel, number, svc.name, f"host {host}"))
+            else:
+                facts.unrecognised_hosts[host] += 1
+        if suffix == ".py":
+            if m := PY_IMPORT.match(line):
+                if svc := seed.by_py_module(m.group(1)):
+                    facts.hits.append(Hit(rel, number, svc.name, f"import {m.group(1)}"))
+        elif suffix != ".json":
+            for spec in JS_IMPORT.findall(line):
+                package = _npm_package(spec)
+                if package and (svc := seed.by_npm(package)):
+                    facts.hits.append(Hit(rel, number, svc.name, f"import {package}"))
+
+
+def scan_repo(root: Path, seed: Seed) -> RepoFacts:
+    root = root.resolve()
+    facts = RepoFacts(name=root.name)
+    facts.commit, facts.url = _git_identity(root)
+
+    paths = [(p, p.relative_to(root).as_posix()) for p in walk(root)]
+    manifest_dirs = {
+        str(Path(rel).parent) for p, rel in paths
+        if p.name in MANIFESTS or reader_for(p.name) is not None
+    } - {"."}
+    facts.features = {"(root)"} | manifest_dirs
+
+    sources: dict[str, str] = {}
+    names: set[str] = set()
+    for path, rel in paths:
+        base, suffix = path.name, path.suffix
+        if reader := reader_for(base):
+            if path.stat().st_size <= MAX_LOCK_BYTES:
+                reader(path, rel, facts.packages)
+        if ENV_EXAMPLE.match(base):
+            if (text := _read(path)) is not None:
+                _read_env_example(text, rel, facts)
+        elif COMPOSE.match(base):
+            if (text := _read(path)) is not None:
+                _read_compose(text, rel, facts, seed)
+        elif base == "README.md":
+            if (text := _read(path)) is not None:
+                facts.doc_lines += [(rel, n, _clip(line)) for n, line in enumerate(text.splitlines(), 1) if line.strip()]
+        if svc := seed.by_config_file(base):
+            _read_config(path, rel, svc.name, facts)
+        is_data = suffix == ".json" and base not in {"package.json", "package-lock.json", "app.json"} and not base.startswith("tsconfig")
+        if suffix in CODE_EXT or is_data:
+            if (text := _read(path)) is not None:
+                facts.files[rel] = {"feature": _feature_of(rel, manifest_dirs), "test": bool(TEST_PATH.search(rel))}
+                _read_code(text, rel, suffix, facts, seed, names)
+                if suffix in CODE_EXT:
+                    sources[rel] = text
+
+    # Where each known variable is read: `.NAME` (process.env.NAME, env.NAME) or a quoted "NAME".
+    names |= {d.name for d in facts.env_decls}
+    if names:
+        reads = re.compile(r"""(?:\.|["'])(""" + "|".join(sorted(names, key=len, reverse=True)) + r""")\b""")
+        for rel, text in sources.items():
+            seen: set[str] = set()
+            for number, line in enumerate(text.splitlines(), 1):
+                if _is_comment(line):
+                    continue
+                for name in reads.findall(line):
+                    if name not in seen:
+                        seen.add(name)
+                        facts.env_uses.append((rel, number, name))
+    return facts
