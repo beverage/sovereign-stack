@@ -2,8 +2,8 @@
 #
 # Two kinds of content live here:
 #   1. Facts about the outside world (who operates a service, where that company is
-#      incorporated, what routes to what). Each needs `source` and `as_of`.
-#      A row with no `source` has NOT been checked yet and is shown as "unsourced".
+#      incorporated, what routes to what). Each needs `source` and `as_of` (the day it was read).
+#      A row with no `source` is shown as "no source recorded yet".
 #   2. Recognition rules (hostnames, SDK package names, config files, phrases in
 #      comments). These only say "this evidence means this service".
 #
@@ -14,6 +14,7 @@
 
 [[org]]
 name = "Supabase Pte. Ltd."
+entity = "Supabase Pte. Ltd."
 incorporated_in = "SG"
 contract_law = "California"
 note = "Default contracting entity and primary processor. Supabase, Inc. (Delaware address) contracts via AWS Marketplace and handles support and operations."
@@ -22,8 +23,8 @@ as_of = "2026-12-07"
 
 [[org]]
 name = "ClickHouse, Inc."
+entity = "ClickHouse, Inc."
 incorporated_in = "US"
-hq = "San Francisco Bay Area, US"
 note = "Delaware corporation. EU subsidiary ClickHouse B.V. (Amsterdam)."
 source = "https://clickhouse.com/company/our-story"
 as_of = "2026-12-07"
@@ -38,7 +39,8 @@ as_of = "2026-12-07"
 [[org]]
 name = "Featherless"
 incorporated_in = "unknown"
-hq = "San Francisco, US"
+located_in = "US"
+location_kind = "headquarters (San Francisco)"
 note = "Headquarters checked; place of incorporation not found."
 source = "https://featherless.ai/about"
 as_of = "2026-12-07"
@@ -52,52 +54,120 @@ as_of = "2026-12-07"
 
 [[org]]
 name = "Qovery (BIRDSIGHT SAS)"
+entity = "BIRDSIGHT SAS"
 incorporated_in = "FR"
-hq = "Paris, FR"
 source = "https://www.qovery.com/about"
 as_of = "2026-12-07"
 
-# Well known, still to be sourced with a link and a date. Until then: unsourced.
+# Sourced 2026-12-07 from each company's own legal pages (and one SEC record).
+# `incorporated_in` is filled only where a page states incorporation or registration.
+# Where a page gives only an address, that goes in `located_in` and incorporation stays "unknown".
+# `eu_entity` is the entity an EU customer contracts with, where the page names a different one.
 
 [[org]]
 name = "Amazon"
+entity = "Amazon.com, Inc."
 incorporated_in = "US"
+contract_law = "Washington"
+eu_entity = "Amazon Web Services EMEA SARL"
+eu_entity_located_in = "LU"
+eu_location_kind = "established in Luxembourg; no register number on the pages read"
+eu_contract_law = "Luxembourg"
+eu_source = "https://aws.amazon.com/agreement/ ; https://aws.amazon.com/legal/aws-emea/"
+note = "Delaware, per the SEC record (stateOfIncorporation DE). Amazon Web Services, Inc. (Seattle) is the default contracting party; it and AWS Europe are wholly owned subsidiaries of Amazon.com, Inc. Customer agreement last updated 2026-10-29."
+source = "https://data.sec.gov/submissions/CIK0001018724.json"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Anthropic"
-incorporated_in = "US"
+entity = "Anthropic, PBC"
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "registered address (San Francisco, CA)"
+contract_law = "California"
+eu_entity = "Anthropic Ireland, Limited"
+eu_entity_located_in = "IE"
+eu_location_kind = "registered address (Dublin)"
+eu_contract_law = "Ireland"
+eu_source = "https://www.anthropic.com/legal/commercial-terms"
+note = "Place of incorporation is not stated in the commercial terms, privacy policy, DPA or consumer terms, and neither is how the two entities are related. The Irish entity also covers Switzerland and the UK. Commercial terms effective 2025-06-17."
+source = "https://www.anthropic.com/legal/privacy"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Mistral AI"
+entity = "Mistral AI"
 incorporated_in = "FR"
+contract_law = "France"
+note = "French limited joint-stock corporation, incorporated in Paris under number 952 418 325. Contract law follows the customer's headquarters: France by default, California for the Americas, Singapore for Asia-Pacific. Terms effective 2026-09-25."
+source = "https://legal.mistral.ai/terms/commercial-terms-of-service"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Expo (650 Industries)"
-incorporated_in = "US"
+entity = "650 Industries, Inc."
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "notice addresses (Palo Alto and Burlingame, CA)"
+contract_law = "California"
+note = "Place of incorporation is not stated in the terms, privacy policy, security or about pages. Terms effective 2026-11-02."
+source = "https://expo.dev/terms"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Apple"
+entity = "Apple Inc."
 incorporated_in = "US"
+note = "A California corporation, principal place of business in Cupertino. Read from the Apple Developer Program License Agreement (first part only); the shorter Apple Developer Agreement is a PDF that could not be read. Governing law and any European Apple entity were not verified."
+source = "https://developer.apple.com/support/terms/apple-developer-program-license-agreement/"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Vercel"
+entity = "Vercel Inc."
 incorporated_in = "US"
+contract_law = "California"
+note = "A Delaware corporation, per the DPA. The terms (https://vercel.com/legal/terms, updated 2026-10-19) name no separate European contracting entity."
+source = "https://vercel.com/legal/dpa"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Fly.io"
-incorporated_in = "US"
+entity = "Fly.io, Inc."
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "copyright-agent address (San Francisco, CA)"
+contract_law = "California"
+note = "Place of incorporation is not stated in the terms, privacy policy, SLA or the other legal pages. Terms effective 2026-04-29."
+source = "https://fly.io/legal/terms-of-service/"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Hugging Face"
+entity = "Hugging Face, Inc."
 incorporated_in = "US"
+contract_law = "New York"
+note = "A Delaware corporation. The terms name no second entity. Effective 2022-09-15."
+source = "https://huggingface.co/terms-of-service"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Gradium"
+entity = "Gradium"
 incorporated_in = "FR"
+note = "French société par actions simplifiée, Paris trade register number 989 284 955. The governing-law clause was not read verbatim. Terms version 2026-10-19."
+source = "https://gradium.ai/terms-of-service"
+as_of = "2026-12-07"
 
 [[org]]
 name = "Aiven"
-incorporated_in = "FI"
+incorporated_in = "unknown"
+located_in = "FI"
+location_kind = "headquarters office (Aiven Oy, Helsinki)"
+contract_law = "Finland"
+note = "The terms name no Aiven entity: the contracting entity is whichever the order form sets. The privacy policy names \"Aiven Ltd, Business ID 2795743-5\" as data controller; the about page lists Aiven Oy in Helsinki as headquarters. Terms last updated 2026-09-01."
+source = "https://aiven.io/terms"
+as_of = "2026-12-07"
 
 # ---------------------------------------------------------------- acquisitions
 

@@ -29,6 +29,9 @@ EXPOSURE = REACH + f"""
 MATCH (s)-{HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(o:Org)
 WHERE NOT o.incorporated_in IN $inside
 RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, o.as_of AS as_of,
+       o.entity AS entity, o.located_in AS located_in, o.location_kind AS location_kind,
+       o.eu_entity AS eu_entity, o.eu_entity_located_in AS eu_in, o.eu_location_kind AS eu_kind,
+       o.eu_contract_law AS eu_law,
        collect(DISTINCT b.role) AS roles, count(DISTINCT feat) AS features, count(DISTINCT f) AS files,
        collect(DISTINCT repo.name) AS repos, collect(DISTINCT s.name) AS called
 ORDER BY features DESC, org
@@ -63,7 +66,14 @@ ORDER BY repo
 
 
 def sourced(row) -> str:
-    return f"source {row['source']}, as of {row['as_of']}" if row["source"] else "UNSOURCED: not checked yet"
+    return f"source {row['source']}, read {row['as_of']}" if row["source"] else "no source recorded yet"
+
+
+def eu_entity(row) -> str | None:
+    """A fact on its own axis: the entity an EU customer contracts with, when the source names a different one."""
+    if not row["eu_entity"]:
+        return None
+    return f"EU customers contract with {row['eu_entity']} ({row['eu_in']}: {row['eu_kind']}; {row['eu_law']} law)"
 
 
 def exposure(conn) -> None:
@@ -73,12 +83,19 @@ def exposure(conn) -> None:
     known = [r for r in rows if r["incorporated_in"] != "unknown"]
     for r in known:
         role = "" if r["roles"] == ["operator"] else f" [{', '.join(r['roles'])}]"
-        print(f"  {r['org']} ({r['incorporated_in']}){role}: {r['features']} features, {r['files']} files in {', '.join(sorted(r['repos']))}")
+        entity = f"{r['entity']}, " if r["entity"] and r["entity"] != r["org"] else ""
+        print(f"  {r['org']} ({entity}{r['incorporated_in']}){role}: {r['features']} features, {r['files']} files in {', '.join(sorted(r['repos']))}")
         print(f"      reached by calling: {', '.join(sorted(r['called']))}")
         print(f"      {sourced(r)}")
-    print("\n  Incorporation unknown (a finding in itself; not counted above):")
+        if eu_entity(r):
+            print(f"      {eu_entity(r)}")
+    print("\n  Incorporation not stated by the source (a finding in itself; not counted above):")
     for r in [r for r in rows if r["incorporated_in"] == "unknown"]:
-        print(f"  {r['org']}: {r['features']} features in {', '.join(sorted(r['repos']))}; {sourced(r)}")
+        where = f"address given: {r['located_in']}, {r['location_kind']}" if r["located_in"] else "no address given"
+        print(f"  {r['org']}: {r['features']} features in {', '.join(sorted(r['repos']))}; {where}")
+        print(f"      {sourced(r)}")
+        if eu_entity(r):
+            print(f"      {eu_entity(r)}")
     print("\n  Incorporated inside the EU, owned from outside it:")
     for r in conn.execute(OWNED_FROM_OUTSIDE, {"inside": EU}):
         print(f"  {r['org']} ({r['incorporated_in']}) acquired by {r['owner']} ({r['owner_incorporated_in']}) on {r['since']}: "

@@ -9,6 +9,8 @@ from .attribute import UNKNOWN
 from .repo import RepoFacts
 from .seed import HOP_TYPES, Seed
 
+ORG_FIELDS = ("entity", "located_in", "location_kind", "contract_law", "eu_entity", "eu_entity_located_in",
+              "eu_location_kind", "eu_contract_law", "eu_source", "note", "source", "as_of")
 CONSTRAINTS = {"Repo": "name", "Feature": "key", "File": "key", "Package": "key", "Service": "name", "Org": "name"}
 
 
@@ -30,8 +32,7 @@ def _rows(conn, cypher: str, rows: list[dict], **params) -> None:
 
 def load_seed(conn, seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MERGE (o:Org {name: r.name}) SET o += r", [
-        {"incorporated_in": "unknown", "hq": None, "contract_law": None, "note": None, "source": None, "as_of": None, **o}
-        for o in seed.orgs
+        {**dict.fromkeys(ORG_FIELDS), "incorporated_in": "unknown", **o} for o in seed.orgs
     ])
     _rows(conn, "UNWIND $rows AS r MERGE (s:Service {name: r.name}) SET s += r", [
         {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source}
