@@ -13,12 +13,12 @@
 # ---------------------------------------------------------------- organisations
 
 [[org]]
-name = "Supabase Pte. Ltd."
-entity = "Supabase Pte. Ltd."
-incorporated_in = "SG"
+name = "Supabase, Inc."
+entity = "Supabase, Inc."
+incorporated_in = "US"
 contract_law = "California"
-note = "Default contracting entity and primary processor. Supabase, Inc. (Delaware address) contracts via AWS Marketplace and handles support and operations. Which of the two is the group parent was not checked."
-source = "https://supabase.com/terms"
+note = "Delaware corporation (SEC). Taken as the group parent because it is the company that sells shares to investors: ten Form D filings 2020-2026, the latest for USD 650m. No page read states who owns whom. Customers contract by default with Supabase Pte. Ltd. (Singapore), and with Supabase, Inc. when buying through AWS Marketplace. The SEC record gives a Singapore business address."
+source = "https://data.sec.gov/submissions/CIK0001829334.json ; https://supabase.com/terms"
 as_of = "2026-12-07"
 
 [[org]]
@@ -246,7 +246,7 @@ mentions = ['hackathon gateway', 'Qovery challenge', 'Qovery AI gateway']
 name = "Supabase"
 kind = "hosted"
 interface = "postgres"
-operator = "Supabase Pte. Ltd."
+operator = "Supabase, Inc."
 tokens = ["supabase"]
 hosts = ["*.supabase.co", "*.supabase.com"]
 mentions = ['\bSupabase\b']
