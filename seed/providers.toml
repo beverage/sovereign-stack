@@ -17,7 +17,7 @@ name = "Supabase Pte. Ltd."
 entity = "Supabase Pte. Ltd."
 incorporated_in = "SG"
 contract_law = "California"
-note = "Default contracting entity and primary processor. Supabase, Inc. (Delaware address) contracts via AWS Marketplace and handles support and operations."
+note = "Default contracting entity and primary processor. Supabase, Inc. (Delaware address) contracts via AWS Marketplace and handles support and operations. Which of the two is the group parent was not checked."
 source = "https://supabase.com/terms"
 as_of = "2026-12-07"
 
@@ -59,10 +59,13 @@ incorporated_in = "FR"
 source = "https://www.qovery.com/about"
 as_of = "2026-12-07"
 
-# Sourced 2026-12-07 from each company's own legal pages (and one SEC record).
-# `incorporated_in` is filled only where a page states incorporation or registration.
-# Where a page gives only an address, that goes in `located_in` and incorporation stays "unknown".
-# `eu_entity` is the entity an EU customer contracts with, where the page names a different one.
+# Sourced 2026-12-07 from each company's own legal pages, SEC records and the Finnish trade register.
+#
+# Decision (Alex, 2026-12-07): an org row describes the GROUP PARENT, and the lens judges the parent.
+# `incorporated_in` is filled only where a source states incorporation or registration.
+# Where a source gives only an address, that goes in `located_in` and incorporation stays "unknown".
+# `eu_entity` is the entity an EU customer contracts with, where a page names a different one.
+# It is a separate fact, shown beside the parent, and does not change the lens.
 
 [[org]]
 name = "Amazon"
@@ -81,17 +84,15 @@ as_of = "2026-12-07"
 [[org]]
 name = "Anthropic"
 entity = "Anthropic, PBC"
-incorporated_in = "unknown"
-located_in = "US"
-location_kind = "registered address (San Francisco, CA)"
+incorporated_in = "US"
 contract_law = "California"
 eu_entity = "Anthropic Ireland, Limited"
 eu_entity_located_in = "IE"
 eu_location_kind = "registered address (Dublin)"
 eu_contract_law = "Ireland"
 eu_source = "https://www.anthropic.com/legal/commercial-terms"
-note = "Place of incorporation is not stated in the commercial terms, privacy policy, DPA or consumer terms, and neither is how the two entities are related. The Irish entity also covers Switzerland and the UK. Commercial terms effective 2025-06-17."
-source = "https://www.anthropic.com/legal/privacy"
+note = "Delaware, per the SEC record (stateOfIncorporation DE); registered address San Francisco per the privacy policy. Anthropic's own legal pages state neither the incorporation nor how the Irish entity relates to Anthropic, PBC. The Irish entity also covers Switzerland and the UK. Commercial terms effective 2025-06-17."
+source = "https://data.sec.gov/submissions/CIK0002130357.json"
 as_of = "2026-12-07"
 
 [[org]]
@@ -106,12 +107,10 @@ as_of = "2026-12-07"
 [[org]]
 name = "Expo (650 Industries)"
 entity = "650 Industries, Inc."
-incorporated_in = "unknown"
-located_in = "US"
-location_kind = "notice addresses (Palo Alto and Burlingame, CA)"
+incorporated_in = "US"
 contract_law = "California"
-note = "Place of incorporation is not stated in the terms, privacy policy, security or about pages. Terms effective 2026-11-02."
-source = "https://expo.dev/terms"
+note = "Delaware, per the SEC record (stateOfIncorporation DE). Expo's own pages give only California notice addresses. Terms (https://expo.dev/terms) effective 2026-11-02."
+source = "https://data.sec.gov/submissions/CIK0002129952.json"
 as_of = "2026-12-07"
 
 [[org]]
@@ -134,12 +133,10 @@ as_of = "2026-12-07"
 [[org]]
 name = "Fly.io"
 entity = "Fly.io, Inc."
-incorporated_in = "unknown"
-located_in = "US"
-location_kind = "copyright-agent address (San Francisco, CA)"
+incorporated_in = "US"
 contract_law = "California"
-note = "Place of incorporation is not stated in the terms, privacy policy, SLA or the other legal pages. Terms effective 2026-04-29."
-source = "https://fly.io/legal/terms-of-service/"
+note = "Delaware, per the SEC record (stateOfIncorporation DE). Fly.io's own legal pages do not state it. Terms (https://fly.io/legal/terms-of-service/) effective 2026-04-29."
+source = "https://data.sec.gov/submissions/CIK0002144091.json"
 as_of = "2026-12-07"
 
 [[org]]
@@ -161,12 +158,11 @@ as_of = "2026-12-07"
 
 [[org]]
 name = "Aiven"
-incorporated_in = "unknown"
-located_in = "FI"
-location_kind = "headquarters office (Aiven Oy, Helsinki)"
+entity = "Aiven Oy"
+incorporated_in = "FI"
 contract_law = "Finland"
-note = "The terms name no Aiven entity: the contracting entity is whichever the order form sets. The privacy policy names \"Aiven Ltd, Business ID 2795743-5\" as data controller; the about page lists Aiven Oy in Helsinki as headquarters. Terms last updated 2026-09-01."
-source = "https://aiven.io/terms"
+note = "Aiven Oy (parallel name Aiven Ltd), a Finnish limited company, business ID 2795743-5, Helsinki, per the Finnish trade register. Aiven's about page lists it as headquarters; no page read states that it is the group parent. The terms (https://aiven.io/terms, updated 2026-09-01) name no entity: the contracting entity is whichever the order form sets."
+source = "https://avoindata.prh.fi/opendata-ytj-api/v3/companies?businessId=2795743-5"
 as_of = "2026-12-07"
 
 # ---------------------------------------------------------------- acquisitions

@@ -14,7 +14,9 @@ import argparse
 import relate
 
 # The lens is a choice, stated on screen, never implied. This default is one reading of "exposed".
-LENS = "operator incorporated outside the EU"
+# It judges the group parent: the operator itself, or whoever acquired it. The entity an EU customer
+# contracts with (Amazon's Luxembourg company, Anthropic's Irish one) is shown beside it as a separate fact.
+LENS = "the operator's group parent is incorporated outside the EU"
 EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
       "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]
 
@@ -26,24 +28,16 @@ WHERE NOT f.test
 """
 
 EXPOSURE = REACH + f"""
-MATCH (s)-{HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(o:Org)
-WHERE NOT o.incorporated_in IN $inside
+MATCH (s)-{HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(op:Org)-[:ACQUIRED_BY]->{{0,3}}(o:Org)
+WHERE NOT EXISTS {{ (o)-[:ACQUIRED_BY]->(:Org) }} AND NOT o.incorporated_in IN $inside
 RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, o.as_of AS as_of,
        o.entity AS entity, o.located_in AS located_in, o.location_kind AS location_kind,
        o.eu_entity AS eu_entity, o.eu_entity_located_in AS eu_in, o.eu_location_kind AS eu_kind,
        o.eu_contract_law AS eu_law,
+       collect(DISTINCT CASE WHEN op <> o THEN op.name + ' (' + op.incorporated_in + ')' END) AS through,
        collect(DISTINCT b.role) AS roles, count(DISTINCT feat) AS features, count(DISTINCT f) AS files,
        collect(DISTINCT repo.name) AS repos, collect(DISTINCT s.name) AS called
 ORDER BY features DESC, org
-"""
-
-OWNED_FROM_OUTSIDE = REACH + f"""
-MATCH (s)-{HOPS}->{{0,3}}(t:Service)-[:OPERATED_BY]->(o:Org)-[q:ACQUIRED_BY]->(owner:Org)
-WHERE o.incorporated_in IN $inside AND NOT owner.incorporated_in IN $inside
-RETURN o.name AS org, o.incorporated_in AS incorporated_in, owner.name AS owner,
-       owner.incorporated_in AS owner_incorporated_in, q.date AS since, q.source AS source,
-       count(DISTINCT feat) AS features, collect(DISTINCT repo.name) AS repos, collect(DISTINCT s.name) AS called
-ORDER BY org
 """
 
 WHAT_IF = REACH + f"""
@@ -89,6 +83,8 @@ def exposure(conn) -> None:
         print(f"      {sourced(r)}")
         if eu_entity(r):
             print(f"      {eu_entity(r)}")
+        if r["through"]:
+            print(f"      includes services run by a company it acquired: {', '.join(sorted(r['through']))}")
     print("\n  Incorporation not stated by the source (a finding in itself; not counted above):")
     for r in [r for r in rows if r["incorporated_in"] == "unknown"]:
         where = f"address given: {r['located_in']}, {r['location_kind']}" if r["located_in"] else "no address given"
@@ -96,10 +92,6 @@ def exposure(conn) -> None:
         print(f"      {sourced(r)}")
         if eu_entity(r):
             print(f"      {eu_entity(r)}")
-    print("\n  Incorporated inside the EU, owned from outside it:")
-    for r in conn.execute(OWNED_FROM_OUTSIDE, {"inside": EU}):
-        print(f"  {r['org']} ({r['incorporated_in']}) acquired by {r['owner']} ({r['owner_incorporated_in']}) on {r['since']}: "
-              f"{r['features']} features in {', '.join(sorted(r['repos']))} via {', '.join(sorted(r['called']))}; source {r['source']}")
 
 
 def what_if(conn, org: str) -> None:
