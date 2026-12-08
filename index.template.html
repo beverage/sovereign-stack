@@ -31,11 +31,25 @@
   #top nav a { display: flex; align-items: center; padding: 0 10px; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   #top nav a:hover { color: var(--text); }
   #top nav a[aria-current="page"] { color: var(--text); border-bottom-color: var(--text); font-weight: 600; }
-  #theme { align-self: center; margin-left: auto; font: inherit; font-size: 12.5px; color: var(--text-2); background: transparent;
+  #top .grow { flex: 1; }
+  #top .live { align-self: center; margin: 0; min-width: 0; color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #top .live b { color: var(--text); font-weight: 600; }
+  body[data-view="breaks"] #live-where, body[data-view="where"] #live-breaks { display: none; }
+  #theme { align-self: center; flex: none; font: inherit; font-size: 12.5px; color: var(--text-2); background: transparent;
            border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
   #theme[aria-pressed="true"] { color: var(--text); }
   #top nav a:focus-visible, #theme:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
   .view[inert] { visibility: hidden; }
+  /* Colour by: one choice, shown in both panels */
+  .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 4px 0 0; }
+  .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); }
+  .seg button:first-child { border-left: 0; }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
+  .seg button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 8px; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); margin: 0 0 14px; }
+  .key span { display: inline-flex; gap: 6px; align-items: baseline; }
+  .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
   /* ==== What breaks */
   #v-breaks .eu { --c: var(--eu); }
   #v-breaks .out { --c: var(--out); }
@@ -111,8 +125,6 @@
   #v-breaks th, #v-breaks td { text-align: left; padding: 3px 8px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
   #v-breaks th { color: var(--text-2); font-weight: 600; font-size: 11px; }
   #v-breaks .foot { color: var(--text-2); font-size: 11px; margin-top: 12px; }
-  #v-breaks #b-live { margin: -4px 0 12px; }
-  #v-breaks #b-live b { color: var(--text); font-weight: 600; }
   #v-breaks #b-moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; }
   #v-breaks #b-moves[hidden] { display: none; }
   #v-breaks #b-moves h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 0 0 4px; font-weight: 600; }
@@ -195,8 +207,6 @@
   #v-where #w-table { position: fixed; left: 20px; right: 350px; bottom: 16px; max-height: 62vh; overflow: auto; background: var(--panel);
                             border: 1px solid var(--line); border-radius: 10px; padding: 4px 16px 12px; backdrop-filter: blur(6px); }
   #v-where .foot { color: var(--text-2); font-size: 11px; margin-top: 12px; }
-  #v-where #w-live { margin: -10px 0 16px; }
-  #v-where #w-live b { color: var(--text); font-weight: 600; }
   #v-where #w-moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; }
   #v-where #w-moves[hidden] { display: none; }
   #v-where #w-moves h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 0 0 4px; font-weight: 600; }
@@ -213,6 +223,9 @@
     <a data-view="breaks" href="#view=breaks">What breaks</a>
     <a data-view="where" href="#view=where">Where it runs</a>
   </nav>
+  <span class="grow"></span>
+  <p class="live" id="live-breaks" hidden></p>
+  <p class="live" id="live-where" hidden></p>
   <button id="theme" aria-pressed="true">Dark theme</button>
 </header>
 <main>
@@ -221,7 +234,6 @@
 
 <aside id="b-panel">
   <h1>What breaks if it goes dark</h1>
-  <p class="note" id="b-live" hidden></p>
   <div class="row"><select id="b-ws" aria-label="Workspace"></select></div>
   <p class="note" id="b-scope" hidden></p>
   <div class="row"><select id="b-org" aria-label="Organisation"></select></div>
@@ -229,6 +241,13 @@
     <select id="b-repo" aria-label="Project"></select>
     <button class="ghost" id="b-replay" title="Play it again">↻</button>
   </div>
+  <div class="seg" role="group" aria-label="Colour by">
+    <button data-lens="runs" aria-pressed="false">Runs in</button>
+    <button data-lens="signs" aria-pressed="false">Sign with</button>
+    <button data-lens="controls" aria-pressed="true">Controlled by</button>
+  </div>
+  <p class="lens-note" id="b-lensnote"></p>
+  <div class="key" id="b-key"></div>
   <p class="note" id="b-note"></p>
   <div class="stats" id="b-stats"></div>
   <div id="b-detail"></div>
@@ -250,8 +269,7 @@
 <aside id="w-panel">
   <h1>Where it runs, who you sign with, who controls it</h1>
   <p class="sub" id="w-sub"></p>
-  <p class="sub" id="w-live" hidden></p>
-  <div class="seg" role="group" aria-label="Lens">
+  <div class="seg" role="group" aria-label="Colour by">
     <button data-lens="runs" aria-pressed="true">Runs in</button>
     <button data-lens="signs" aria-pressed="false">Sign with</button>
     <button data-lens="controls" aria-pressed="false">Controlled by</button>
@@ -294,7 +312,7 @@ const SHELL = (() => {
   });
   const show = () => {
     document.querySelectorAll('.view').forEach(v => { v.inert = v.dataset.view !== shell.view; });
-    document.title = VIEWS[shell.view]; tabs();
+    document.body.dataset.view = shell.view; document.title = VIEWS[shell.view]; tabs();
   };
   shell.link = patch => {
     const h = read(); h.set('view', shell.view);
@@ -303,8 +321,13 @@ const SHELL = (() => {
     try { history.replaceState(null, '', '#' + tidy(h)); } catch (e) {}
     tabs();
   };
-  // Served by serve.py, the view on screen asks for its data first and the other a moment later.
-  shell.start = (view, ask) => view === shell.view ? ask() : setTimeout(ask, 1500);
+  // Served by serve.py, the view on screen asks for its data first and the other a moment later, unless the view
+  // on screen needs it: What breaks colours by where a dependency runs, or who you sign with, from the map's data.
+  const needs = view => view === 'where' && shell.view === 'breaks' && ['runs', 'signs'].includes(read().get('lens'));
+  shell.start = (view, ask) => view === shell.view || needs(view) ? ask() : setTimeout(ask, 1500);
+  // What one view has read and the other can use: the map's data, for What breaks.
+  shell.data = {};
+  shell.share = (name, data) => { shell.data[name] = data; dispatchEvent(new Event('shell:data')); };
   addEventListener('hashchange', () => { shell.view = viewOf(read()); show(); });
   addEventListener('DOMContentLoaded', show);
   const theme = document.getElementById('theme');
@@ -337,7 +360,17 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const svg = $('#b-g'), PANEL = 330, LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
-const state = { org: null, ws: '', repo: '', hover: null, pinned: null };
+const state = { org: null, ws: '', repo: '', lens: 'controls', hover: null, pinned: null };
+// Colour by: the same three choices as Where it runs. Controlled by is the organisation this page is about, so one
+// colour; the other two are read band by band, for the dependency the code names, from Where it runs' data.
+const LENSES = {
+  runs: { note: () => 'Each band by where the dependency the code names runs, taken only from a region the code or its deploy config writes down. Grey: no region written down, or more than one.',
+          labels: ['runs in the EU', 'runs outside the EU', 'no region in the code, or several'] },
+  signs: { note: () => 'Each band by the company an EU customer signs the contract with for the dependency the code names, at the address its own terms or a public register give. Grey: not stated, or more than one.',
+           labels: ['sign with an EU entity', 'sign with one outside the EU', 'not stated, or several'] },
+  controls: { note: () => `Every band leads to ${state.org || 'the organisation'}, so one colour: where it is incorporated.`,
+              labels: ['incorporated in the EU', 'incorporated outside the EU', 'incorporation not stated'] },
+};
 let M = null;  // the model on screen
 
 const wsOf = repo => WS.of.Repo[repo] || null;
@@ -353,6 +386,31 @@ const onward = x => x.onward || [];
 const inView = repo => inWs(repo) && (!state.repo || repo === state.repo);
 
 const orgClass = name => { const o = D.orgs[name], c = o && o.incorporated_in !== 'unknown' ? o.incorporated_in : null; return c ? (EU.has(c) ? 'eu' : 'out') : 'unk'; };
+// One repository's use of one named dependency, coloured under the lens from Where it runs' data. A bar or band
+// that several put there takes their colour when they agree, and grey when they do not or when nothing is stated.
+const euClass = country => country ? (EU.has(country) ? 'eu' : 'out') : 'unk';
+function originClass([repo, service, place], W) {
+  if (state.lens === 'runs') {
+    if (place !== undefined) return euClass(place && W.places[place] ? W.places[place].country : null);
+    const found = W.assets.filter(a => a.repo === repo && a.service === service).map(a => euClass(a.place && W.places[a.place] ? W.places[a.place].country : null));
+    return new Set(found).size === 1 ? found[0] : 'unk';
+  }
+  const direct = (W.services[service] || []).find(c => c.hops === 0), o = direct && W.orgs[direct.op];
+  return euClass(o ? (o.eu_in || o.default_in || (o.incorporated_in !== 'unknown' ? o.incorporated_in : null) || o.located_in) : null);
+}
+function tint(x) {
+  if (state.lens === 'controls') return orgClass(state.org);
+  const W = SHELL.data.where; if (!W) return 'unk';
+  const seen = new Set([...x.origins].map(o => originClass(o.split('|'), W)));
+  return seen.size === 1 ? [...seen][0] : 'unk';
+}
+function lensPanel() {
+  const L = LENSES[state.lens], waiting = state.lens !== 'controls' && !SHELL.data.where;
+  $('#b-lensnote').textContent = L.note() + (waiting ? ' Reading where each dependency runs; grey until then.' : '');
+  $('#b-key').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<span class="${c}"><i class="sw"></i>${L.labels[i]}</span>`).join('');
+  document.querySelectorAll('#b-panel .seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
+}
+function setLens(lens) { if (!LENSES[lens]) return; state.lens = lens; SHELL.link({ lens }); lensPanel(); if (M) render(true); }
 const fileCount = a => new Set(a.rows.filter(r => inWs(r.repo)).map(r => r.repo + '|' + r.file)).size;
 // What an account read found in front: one entry per repository and hostname, whatever chain it is on.
 const frontsOf = (a, keep = inView) => { const seen = new Set(); return a.fronts.filter(f => keep(f.repo) && !seen.has(f.repo + '|' + f.host) && seen.add(f.repo + '|' + f.host)); };
@@ -367,14 +425,14 @@ function build() {
   const nodes = new Map(), links = new Map();
   const node = (id, kind, label, dist) => {
     let n = nodes.get(id);
-    if (!n) nodes.set(id, n = { id, kind, label, dist: 0, files: new Set(), hosts: new Set(), fronts: [], ext: 0, q: [], dots: [], in: [], out: [] });
+    if (!n) nodes.set(id, n = { id, kind, label, dist: 0, files: new Set(), hosts: new Set(), fronts: [], ext: 0, q: [], dots: [], in: [], out: [], origins: new Set() });
     if (dist != null) n.dist = Math.max(n.dist, dist);
     return n;
   };
   const link = (a, b, kind) => {
     const id = a.id + '>' + b.id + '|' + kind;
     let l = links.get(id);
-    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), ext: 0, rows: [], meta: [] }); a.out.push(l); b.in.push(l); }
+    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), ext: 0, rows: [], meta: [], origins: new Set() }); a.out.push(l); b.in.push(l); }
     return l;
   };
   // the provider chain as nodes: services, then the organisation, then whoever acquired it
@@ -396,10 +454,11 @@ function build() {
     const fk = row.repo + '|' + row.file;
     const path = [node('R:' + row.repo, 'repo', row.repo), node('F:' + row.repo + '|' + row.feature, 'feature', row.feature), ...chainNodes(row.chain)];
     path.forEach(n => n.files.add(fk));
+    const from = row.repo + '|' + row.chain[0]; path.slice(2).forEach(n => n.origins.add(from));
     row.chain.slice(0, -1).forEach(s => reaches.add(row.repo + '|' + s));
     for (let i = 0; i + 1 < path.length; i++) {
       const l = link(path[i], path[i + 1], i < 2 ? 'use' : 'hop');
-      l.files.add(fk); l.rows.push(row);
+      l.files.add(fk); l.rows.push(row); l.origins.add(from);
       if (row.mode === 'call') l.calls.add(fk);
       if (i >= 2 && !l.meta.length) l.meta.push(hopMeta(row, i - 2, path[i], path[i + 1]));
     }
@@ -407,8 +466,9 @@ function build() {
   for (const d of A.deploys) {
     if (!inView(d.repo)) continue;
     const path = [node('R:' + d.repo, 'repo', d.repo), ...chainNodes(d.chain)];
-    link(path[0], path[1], 'deploy').meta.push(d);
-    for (let i = 1; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'hop'); if (!l.meta.length) l.meta.push(hopMeta(d, i - 1, path[i], path[i + 1])); }
+    const from = d.repo + '|' + d.chain[0]; path.slice(1).forEach(n => n.origins.add(from));
+    const dl = link(path[0], path[1], 'deploy'); dl.meta.push(d); dl.origins.add(from);
+    for (let i = 1; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'hop'); l.origins.add(from); if (!l.meta.length) l.meta.push(hopMeta(d, i - 1, path[i], path[i + 1])); }
   }
   // What an account read found in front of a repository: repository -> hostname -> the provider's chain.
   // Not in the code, so it adds hostnames to a bar and never files.
@@ -416,9 +476,10 @@ function build() {
     if (!inView(f.repo)) continue;
     const host = node('H:' + f.host, 'host', f.host), path = [node('R:' + f.repo, 'repo', f.repo), host, ...chainNodes(f.chain)];
     host.through = host.through || through(f);
+    const from = f.repo + '|' + f.service; path.slice(1).forEach(n => n.origins.add(from));
     path.forEach(n => { n.hosts.add(f.host); if (!n.fronts.some(x => x.repo === f.repo && x.host === f.host)) n.fronts.push(f); });
     for (let i = 0; i + 1 < path.length; i++) {
-      const l = link(path[i], path[i + 1], i < 2 ? 'front' : 'hop');
+      const l = link(path[i], path[i + 1], i < 2 ? 'front' : 'hop'); l.origins.add(from);
       if (i >= 2) { if (!l.meta.length) l.meta.push(hopMeta(f, i - 2, path[i], path[i + 1])); continue; }
       if (!l.meta.some(x => x.repo === f.repo && x.host === f.host)) l.meta.push(f);
       l.through = l.through || through(f);
@@ -426,10 +487,11 @@ function build() {
   }
   for (const g of A.regions) {
     if (!inView(g.repo)) continue;
+    const from = g.repo + '|' + g.service + '|' + (g.place || '');  // a region the repository names: where it runs is stated
     const path = [node('R:' + g.repo, 'repo', g.repo), node('S:' + g.service, 'service', g.service, 2),
                   node('G:' + g.code, 'region', g.code + (g.place ? ' · ' + g.place : ''), 1), node('O:' + state.org, 'org', state.org, 0)];
-    for (let i = 0; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'region'); l.ext += g.files; l.meta.push(g); }
-    path.forEach(n => n.ext += g.files);
+    for (let i = 0; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'region'); l.ext += g.files; l.meta.push(g); l.origins.add(from); }
+    path.forEach(n => { n.ext += g.files; n.origins.add(from); });
   }
   for (const b of A.behind) { const n = nodes.get('R:' + b.repo); if (n) n.dots.push({ hops: b.hops, n: b.files }); }
   // A call can lead on: every call on the way is a row of its own, and a repository that only passes one on is drawn
@@ -529,7 +591,7 @@ function ribbon(l) {
 const dotsLeft = n => n.x - 8 - n.dotCols * PITCH;
 const arcX = n => dotsLeft(n) - (n.dotN ? 40 : 8);
 function render(animate) {
-  const m = M, c = orgClass(state.org);
+  const m = M, c = orgClass(state.org), lc = tint;
   svg.setAttribute('width', m.W); svg.setAttribute('height', m.H); svg.setAttribute('viewBox', `0 0 ${m.W} ${m.H}`);
   const delay = col => `--d:${((m.nCols - 1 - col) * 0.16).toFixed(2)}s`;
   let h = '';
@@ -555,15 +617,15 @@ function render(animate) {
            `<path class="wire calls" data-link="${esc(l.id)}" style="stroke-dasharray:none" d="M${xb - 5},${yb - 4}L${xb},${yb}L${xb - 5},${yb + 4}"/>`;
     } else if (l.kind === 'front') {
       const xa = l.a.x + BAR, xb = l.b.x, xs = xa + leads[l.a.col], mx = (xs + xb) / 2, d = `M${xa},${l.ya}L${xs},${l.ya}C${mx},${l.ya} ${mx},${l.yb} ${xb},${l.yb}`;
-      h += `<g class="rail ${c}${l.through ? '' : ' named'}" data-link="${esc(l.id)}" style="${delay(l.b.col)}"><path class="o" d="${d}"/><path class="i" d="${d}"/></g><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
+      h += `<g class="rail ${lc(l)}${l.through ? '' : ' named'}" data-link="${esc(l.id)}" style="${delay(l.b.col)}"><path class="o" d="${d}"/><path class="i" d="${d}"/></g><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
     } else if (l.kind === 'deploy') {
       if ([...l.b.files].some(f => f.startsWith(l.a.label + '|'))) continue;
       const xa = l.a.x + BAR, xb = l.b.x, ya = l.a.y + l.a.h + 5, yb = l.b.y + l.b.h + 5, mx = (xa + xb) / 2;
       const d = `M${xa - BAR / 2},${l.a.y + l.a.h}L${xa - BAR / 2},${ya}C${mx},${ya} ${mx},${yb} ${xb + BAR / 2},${yb}L${xb + BAR / 2},${l.b.y + l.b.h}`;
-      h += `<path class="wire ${c}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
+      h += `<path class="wire ${lc(l)}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
     } else {
       const kind = l.kind === 'region' ? ' found' : (l.files.size && !l.calls.size ? ' fetch' : '');
-      h += `<path class="band ${c}${kind}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${ribbon(l)}"/>`;
+      h += `<path class="band ${lc(l)}${kind}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${ribbon(l)}"/>`;
     }
   }
   for (const n of m.nodes) {
@@ -578,7 +640,7 @@ function render(animate) {
       h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     }
     const kind = n.kind === 'elsewhere' || n.elsewhere ? 'hollow elsewhere' : n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
-    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : c}" data-node="${esc(n.id)}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
+    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : lc(n)}" data-node="${esc(n.id)}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
     const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
     if (n.kind === 'host') {  // the name above its line and, below it in plain words, what the provider does for it
       let name = n.label; const words = n.through ? 'requests pass through it' : 'it answers the name only';
@@ -812,13 +874,13 @@ function refresh(animate) {
   const fixed = D.repos.filter(r => !wsOf(r) && FIXED.has(r));  // a grown store: no workspace says so, the move that read it does
   if (!chosen && !examples.length && fixed.length) { $('#b-scope').hidden = false;
     $('#b-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Counted with the rest.`; }
-  SHELL.link({ org: state.org, ws: state.ws, repo: state.repo });
+  SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, lens: state.lens });
   M = build(); layout(M);
   // what was pointed at or kept open may be gone from a store read again
   const there = sel => !sel || (sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
   if (!there(state.pinned)) state.pinned = null;
   if (!there(state.hover)) state.hover = null;
-  render(animate); detail(); table(); $('#b-tablebtn').textContent = tableLabel();
+  lensPanel(); render(animate); detail(); table(); $('#b-tablebtn').textContent = tableLabel();
 }
 // what the organisation list says beside each name: counted for the workspace on screen, or for all of them
 const reach = a => { const deployed = new Set(a.deploys.filter(d => inWs(d.repo)).map(d => d.repo)).size, fronts = frontsOf(a, inWs).length;
@@ -840,6 +902,7 @@ const choose = () => {
 // the choice lives in the link: read on arrival, and again when a link to another view is opened on this page
 const fromLink = () => { const hash = new URLSearchParams(location.hash.slice(1));
   Object.assign(want, { ws: hash.get('ws') || '', org: hash.get('org') || '', repo: hash.get('repo') || '' });
+  state.lens = LENSES[hash.get('lens')] ? hash.get('lens') : 'controls';
   choose(); state.pinned = state.hover = null; };
 // everything on the page that comes from the data and from no choice: done once for a baked page, and again for each read
 function settle() {
@@ -866,6 +929,10 @@ $('#b-ws').addEventListener('change', e => { state.ws = want.ws = e.target.value
 $('#b-org').addEventListener('change', e => { state.org = want.org = e.target.value; state.pinned = state.hover = null; refresh(true); });
 $('#b-repo').addEventListener('change', e => { state.repo = want.repo = e.target.value; state.pinned = state.hover = null; refresh(true); });
 $('#b-replay').addEventListener('click', () => { if (M) render(true); });
+document.querySelectorAll('#b-panel .seg button').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
+addEventListener('keydown', e => { if (SHELL.view !== 'breaks') return; const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
+// Where it runs has read the store: the bands it colours can now be coloured
+addEventListener('shell:data', () => { if (!M) return; lensPanel(); if (state.lens !== 'controls') render(false); });
 const tableLabel = () => $('#b-table').hidden ? (M && frontsOf(M.A).length ? 'Show every file and hostname as a table' : 'Show every file as a table') : 'Hide the table';
 $('#b-tablebtn').addEventListener('click', e => { const t = $('#b-table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = tableLabel(); });
 const pick = e => { const g = e.target.closest('[data-node],[data-link]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { link: g.dataset.link }) : null; };
@@ -882,9 +949,9 @@ const FOOT = () => 'A band is as thick as the number of files on it. Dashed band
 const LIVE = !BAKED, EVERY = 3000;
 let have = null, heard = false;
 const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false });
-  return d.toDateString() === new Date().toDateString() ? 'at ' + t : 'on ' + d.toLocaleDateString() + ' at ' + t; };
+  return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
 function say(r) {
-  const el = $('#b-live'); el.hidden = false;
+  const el = $('#live-breaks'); el.hidden = false;
   if (!r) { el.textContent = 'The local server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
   el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
     (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
@@ -897,12 +964,12 @@ async function ask() {
     if (r && r.data && r.version !== have) { have = r.version; take(r.data, r.moves || []); settle(); choose(); refresh(first); }
     else if (heard !== was) refresh(false);  // the first answer, and it carries no data: say what is known now
     say(r);
-  } catch (e) { console.error(e); $('#b-live').hidden = false; $('#b-live').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
+  } catch (e) { console.error(e); $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
   setTimeout(ask, EVERY);
 }
 take(BAKED || { as_of: '', eu: [], answers: {}, orgs: {}, acquired: [], services: {}, questions: [], repos: [], workspaces: null });
 settle(); fromLink(); refresh(true);
-if (LIVE) { $('#b-live').hidden = false; $('#b-live').textContent = 'Asking the local server for the store.'; SHELL.start('breaks', ask); }
+if (LIVE) { $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'Asking the local server for the store.'; SHELL.start('breaks', ask); }
 })();
 // ==== Where it runs
 (function () {
@@ -932,7 +999,7 @@ const LENS = {
     note: 'The group parent behind that company, coloured by where it is incorporated. Thin lines are hidden hops: what the dependency itself runs on, or whose model it serves.',
     labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world' },
 };
-const state = { lens: 'runs', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
+const state = { lens: 'controls', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
 const wsOf = repo => WS.of.Repo[repo] || null;
 const wsLabel = key => (WS.workspaces.find(w => w.key === key) || { label: 'no workspace' }).label;  // a constructed example says so in its label
 const inWs = repo => !state.ws || wsOf(repo) === state.ws;
@@ -1262,7 +1329,7 @@ function panel() {
   for (const n of nodes) count[nodeClass(n)]++;
   $('#w-note').textContent = L.note;
   $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span><i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>${L.labels[i]}</span></div>`).join('');
-  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
+  document.querySelectorAll('#w-panel .seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   $('#w-sub').textContent = `${nodes.length} dependencies in ${state.repo || (chosen ? chosen.repos.length : D.repos.length) + ' repositories'}, read from the graph on ${D.generated}`;
   // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
@@ -1308,12 +1375,12 @@ function panel() {
   detail();
 }
 function setLens(lens) {
-  state.lens = lens; state.pinned = state.hover = null;
+  state.lens = lens; state.pinned = state.hover = null; SHELL.link({ lens });
   panel();
   if (LENS[lens].view !== state.zoom) { $('#w-arcs').innerHTML = ''; flyTo(LENS[lens].view, () => render(true)); } else render(true);
 }
 
-document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
+document.querySelectorAll('#w-panel .seg button').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
 addEventListener('keydown', e => { if (SHELL.view !== 'where') return; const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
 // What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
 // (served by serve.py, it grows) shows the same workspace and project, or shows them once they are there.
@@ -1323,7 +1390,8 @@ const choose = () => {
   state.repo = D.repos.some(r => r.name === want.repo && inWs(r.name)) ? want.repo : ''; };
 // the choice of workspace and project lives in the link, so a view can be passed on
 const fromLink = () => { const hash = new URLSearchParams(location.hash.slice(1));
-  Object.assign(want, { ws: hash.get('ws') || '', repo: hash.get('repo') || '' }); choose(); state.pinned = state.hover = null; };
+  Object.assign(want, { ws: hash.get('ws') || '', repo: hash.get('repo') || '' }); choose();
+  state.lens = LENS[hash.get('lens')] ? hash.get('lens') : 'controls'; state.pinned = state.hover = null; };
 // A document with no address of its own (a preview) cannot have one written: the page draws all the same.
 const remember = link => { try { history.replaceState(null, '', link); } catch (e) {} };
 function choices() {
@@ -1332,7 +1400,7 @@ function choices() {
   $('#w-repo').innerHTML = `<option value="">All projects${state.ws ? ' (' + repos.length + ')' : ''}</option>` + repos.map(r => `<option value="${esc(r.name)}"${r.name === state.repo ? ' selected' : ''}>${esc(r.name)}${!state.ws && ((WS.workspaces.find(w => w.key === wsOf(r.name)) || {}).constructed || FIXED.has(r.name)) ? ' · constructed example' : ''}</option>`).join('');
   $('#w-ws').value = state.ws;
   const link = new URLSearchParams({ ...(state.ws ? { ws: state.ws } : {}), ...(state.repo ? { repo: state.repo } : {}) }).toString();
-  SHELL.link({ ws: state.ws, repo: state.repo });
+  if (D.repos.length) SHELL.link({ ws: state.ws, repo: state.repo, lens: state.lens });
 }
 // everything on the page that comes from the data and from no choice: done once for a baked page, and again for each read
 function settle() {
@@ -1359,7 +1427,9 @@ function trail() {
 $('#w-ws').addEventListener('change', e => { state.ws = want.ws = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
 $('#w-repo').addEventListener('change', e => { state.repo = want.repo = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
 // a link to another view, opened while this page is showing
-addEventListener('hashchange', () => { fromLink(); choices(); build(); panel(); if (state.view) render(true); });
+addEventListener('hashchange', () => { const was = state.lens; fromLink(); choices(); build(); panel();
+  if (state.view && state.lens !== was && LENS[state.lens].view !== state.zoom) { $('#w-arcs').innerHTML = ''; flyTo(LENS[state.lens].view, () => render(true)); }
+  else if (state.view) render(true); });
 $('#w-zoom').addEventListener('click', () => { if (state.view) flyTo(state.zoom === 'europe' ? 'world' : 'europe'); });
 $('#w-tablebtn').addEventListener('click', e => { const t = $('#w-table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = t.hidden ? 'Show everything as a table' : 'Hide the table'; });
 const pick = e => { const g = e.target.closest('[data-node],[data-target]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { target: g.dataset.target }) : null; };
@@ -1392,9 +1462,9 @@ addEventListener('resize', () => { W = innerWidth; H = innerHeight - SHELL.top; 
 const LIVE = !BAKED, EVERY = 3000;
 let have = null, heard = false;
 const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false });
-  return d.toDateString() === new Date().toDateString() ? 'at ' + t : 'on ' + d.toLocaleDateString() + ' at ' + t; };
+  return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
 function say(r) {
-  const el = $('#w-live'); el.hidden = false;
+  const el = $('#live-where'); el.hidden = false;
   if (!r) { el.textContent = 'The local server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
   el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
     (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
@@ -1411,16 +1481,17 @@ async function ask() {
   try { r = await (await fetch('map.json?have=' + (have || ''), { cache: 'no-store' })).json(); } catch (e) {}
   try {
     const was = heard; heard = heard || !!r;
-    if (r && r.data && r.version !== have) { have = r.version; take(r.data, r.moves || []); settle(); redraw(); }
+    if (r && r.data && r.version !== have) { have = r.version; take(r.data, r.moves || []); SHELL.share('where', D); settle(); redraw(); }
     else if (heard !== was) panel();  // the first answer, and it carries no data: say what is known now
     say(r);
-  } catch (e) { console.error(e); $('#w-live').hidden = false; $('#w-live').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
+  } catch (e) { console.error(e); $('#live-where').hidden = false; $('#live-where').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
   setTimeout(ask, EVERY);
 }
 W = innerWidth; H = innerHeight - SHELL.top;
 take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, orgs: {}, services: {}, assets: [], uses: {}, deploys: {}, world: { eu: [], other: [] } });
-settle(); fromLink(); choices(); build(); panel(); flyTo('europe', () => render(true));
-if (LIVE) { $('#w-live').hidden = false; $('#w-live').textContent = 'Asking the local server for the store.'; SHELL.start('where', ask); }
+if (BAKED) SHELL.share('where', D);
+settle(); fromLink(); choices(); build(); panel(); flyTo(LENS[state.lens].view, () => render(true));
+if (LIVE) { $('#live-where').hidden = false; $('#live-where').textContent = 'Asking the local server for the store.'; SHELL.start('where', ask); }
 })();
 </script>
 </body>
