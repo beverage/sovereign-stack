@@ -105,6 +105,7 @@
   .told summary:hover::after { border-color: var(--text); }
   .told summary:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
   .told .fold { padding: 0 0 12px; }
+  .told .qid { color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
   .told .fold > :first-child { margin-top: 0; }
   .told .light { margin: 0 0 8px; }
   #v-breaks #b-detail .light[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
@@ -219,8 +220,9 @@
   #v-where .arc.through { stroke-width: 1.1; opacity: .55; }
   #v-where .arc.solid { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1.15s cubic-bezier(.45, 0, .2, 1); }
   #v-where .pre .arc.solid { stroke-dashoffset: 1; }
-  #v-where .arc.loose { stroke-dasharray: 2 5; opacity: .5; transition: opacity .9s .25s; }
-  #v-where .arc.loose.through { opacity: .32; }
+  /* from a dependency with no region: faint until it is pointed at, so what is least known is not drawn loudest */
+  #v-where .arc.loose { stroke-dasharray: 2 5; opacity: .18; transition: opacity .9s .25s; }
+  #v-where .arc.loose.through { opacity: .12; }
   #v-where .pre .arc.loose { opacity: 0; }
   #v-where .pin circle.dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
   #v-where .pin.guess circle.dot { stroke-dasharray: 2.5 2; stroke: var(--text); stroke-width: 1.2; }
@@ -597,7 +599,7 @@ function take(data, moves = []) {
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const svg = $('#b-g'), LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
+const svg = $('#b-g'), LEFT = 200, RIGHT = 170, LABEL = 140, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
 const state = { org: null, ws: '', repo: '', lens: 'controls', hover: null, pinned: null };
 // Colour by: the same three choices as Where it runs. Controlled by is the organisation this page is about, so one
 // colour; the other two are read band by band, for the dependency the code names, from Where it runs' data.
@@ -793,16 +795,30 @@ function layout(m) {
   const maxDist = Math.max(1, ...m.nodes.filter(n => !left.has(n.kind)).map(n => n.dist));
   // a hostname is a long label: with hostnames on screen the columns keep room for one, and the page scrolls sideways if it must
   SHELL.below('breaks');
-  const box = $('#b-wrap'), nCols = 3 + maxDist, W = Math.max(760, box.clientWidth, hasHosts ? LEFT + RIGHT + HOSTW * (nCols - 1) : 0), H = Math.max(360, box.clientHeight), x0 = LEFT, x1 = W - RIGHT;
+  const box = $('#b-wrap'), nCols = 3 + maxDist, H = Math.max(360, box.clientHeight);
   m.links.forEach(l => l.w = Math.max(l.files.size, l.ext));
   m.nodes.forEach(n => {
     n.col = n.kind === 'repo' || n.kind === 'caller' || n.kind === 'elsewhere' ? 0 : n.kind === 'feature' || n.kind === 'host' ? 1 : 2 + maxDist - n.dist;
-    n.x = x0 + (x1 - x0) * n.col / (nCols - 1);
     n.v = n.files.size + n.ext;  // a file on two chains is one file: its bands overlap on the bar rather than stack
     n.dotN = n.dots.reduce((s, d) => s + d.n, 0);
     n.dotRows = n.dotN ? Math.min(n.dotN, Math.max(4, Math.min(12, Math.ceil(n.dotN / 20)))) : 0;
     n.dotCols = n.dotN ? Math.ceil(n.dotN / n.dotRows) : 0;
   });
+  // Each column takes the room its own labels need, not an equal share: a repository's name is longer than a folder's.
+  // What is left over is shared out evenly; with too little, the columns give up to 15% and the longest labels
+  // are shortened. Past that the graph scrolls sideways rather than print one label over another.
+  const strong = n => n.kind === 'repo' || n.kind === 'org';
+  const wants = n => n.kind === 'host' ? HOSTW : textWidth(n.label, 12, strong(n) ? 650 : 400) + (n.v ? textWidth(' · ' + n.v, 11) : 0);
+  // a folder is the least of a path: its column gives up its room first
+  const need = Array.from({ length: nCols - 1 }, (_, c) => BAR + 22 + Math.min(c === 1 && !hasHosts ? 90 : LABEL, Math.max(40, ...m.nodes.filter(n => n.col === c).map(wants))));
+  const org = m.nodes.find(n => n.col === nCols - 1);
+  const right = org ? Math.min(RIGHT, BAR + 14 + Math.max(textWidth(org.label, 12, 650), org.ext ? textWidth(`${org.files.size}, and ${org.ext} more by region`, 11) : textWidth(' · ' + org.v, 11) + textWidth(org.label, 12, 650))) : RIGHT;
+  const lx = m.nodes.some(n => n.dotN) ? LEFT : 90, sum = need.reduce((a, b) => a + b, 0);
+  const W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + sum * .85)), span = W - lx - right;
+  const gaps = need.map(g => span >= sum ? g + (span - sum) / (nCols - 1) : g * span / sum);
+  m.colX = [lx]; gaps.forEach(g => m.colX.push(m.colX[m.colX.length - 1] + g));
+  const x0 = lx, x1 = m.colX[nCols - 1];
+  m.nodes.forEach(n => n.x = m.colX[n.col]);
   const cols = Array.from({ length: nCols }, (_, c) => m.nodes.filter(n => n.col === c));
   const avail = H - TOP - BOTTOM;
   const first = Math.max(2, Math.min(32, ...cols.filter(c => c.length).map(c => (avail - (c.length - 1) * GAP) / Math.max(1, c.reduce((s, n) => s + n.v, 0)))));
@@ -868,13 +884,15 @@ function render(animate) {
   let h = '';
   // column heads
   const head = (x, text, anchor = 'start') => `<text class="head" x="${x}" y="${TOP - 34}" text-anchor="${anchor}">${text}</text>`;
-  const colX = col => m.x0 + (m.x1 - m.x0) * col / (m.nCols - 1);
+  const colX = col => m.colX[col];
   if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, 'files that import them', 'end');
   const hosts = m.nodes.some(n => n.kind === 'host'), features = m.nodes.some(n => n.kind === 'feature');
   const named = m.nodes.filter(n => n.col === 2), inCode = named.some(n => n.in.some(l => l.kind !== 'front')), inFront = named.some(n => n.in.some(l => l.kind === 'front'));
   h += head(colX(0), 'repository') + head(colX(1), hosts ? (features ? 'folder · hostname' : colX(1) - colX(0) > 210 ? 'hostname, by an account' : 'hostname') : 'folder') +
        head(colX(2), inFront ? (inCode ? 'named in the code · in front' : 'in front of it') : m.nCols < 5 ? 'named in the code' : colX(m.nCols - 1) - colX(2) > 340 ? 'named in the code, then what stands behind it' : 'provider chain') + head(colX(m.nCols - 1), 'organisation');
-  const room = colX(1) - colX(0) - BAR - 22;  // what a label in one column may take before it meets the next
+  // what a label may take before it meets the next column
+  const roomAt = c => c < m.nCols - 1 ? colX(c + 1) - colX(c) - BAR - 16 : m.W - colX(c) - BAR - 10, room = roomAt(0);
+  const fit = (text, px, weight, w) => { if (textWidth(text, px, weight) <= w) return text; let t = text; while (t.length > 3 && textWidth(t + '…', px, weight) > w) t = t.slice(0, -1); return t + '…'; };
   // a line an account read adds runs level past the labels of its column before it turns, so it crosses no text
   const lead = col => Math.min((colX(1) - colX(0) - BAR) * .72, 14 + Math.max(0, ...m.nodes.filter(n => n.col === col && n.out.some(l => l.kind === 'front'))
     .map(n => n.kind === 'host' ? Math.max(textWidth(n.label, 12), textWidth(n.through ? 'requests pass through it' : 'it answers the name only', 11)) : textWidth(n.label, 12, 650) + 30)));
@@ -915,9 +933,9 @@ function render(animate) {
     const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
     if (n.kind === 'host') {  // the name above its line and, below it in plain words, what the provider does for it
       let name = n.label; const words = n.through ? 'requests pass through it' : 'it answers the name only';
-      while (name.length > 4 && textWidth(name, 12) > room) name = name.slice(0, -2).replace(/.$/, '…');
+      while (name.length > 4 && textWidth(name, 12) > roomAt(1)) name = name.slice(0, -2).replace(/.$/, '…');
       h += `<text class="label" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 - 7}"><title>${esc(n.label)}</title>${esc(name)}` +
-           (textWidth(words, 11) <= room ? `<tspan class="n" x="${n.x + BAR + 6}" dy="21">${words}</tspan>` : '') + `</text>`;
+           (textWidth(words, 11) <= roomAt(1) ? `<tspan class="n" x="${n.x + BAR + 6}" dy="21">${words}</tspan>` : '') + `</text>`;
       continue;
     }
     let count = n.kind === 'elsewhere' ? ` · in ${esc(where(n.label))}`
@@ -930,7 +948,14 @@ function render(animate) {
     if (n.kind === 'caller' || n.kind === 'repo' && textWidth(n.label, 12, 650) + textWidth(count + mark(n.label), 11) <= room) count += mark(n.label);
     // the organisation stands in the last column, by the right edge: what does not fit beside its name goes under it
     const under = n.kind === 'org' && count && textWidth(n.label, 12, 650) + textWidth(count, 11) > m.W - n.x - BAR - 14;
-    h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${esc(n.label)}` +
+    // a label stays in its own column: the count goes first (the panel and the table keep it), then the name is shortened
+    let name = n.label;
+    if (n.kind !== 'org') {
+      const r = roomAt(n.col), weight = strong ? 650 : 400;
+      if (textWidth(name, 12, weight) + textWidth(count, 11) > r) count = '';
+      name = fit(name, 12, weight, r);
+    }
+    h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${name !== n.label ? `<title>${esc(n.label)}</title>` : ''}${esc(name)}` +
          (under ? `<tspan class="n" x="${n.x + BAR + 6}" dy="15">${count.replace(/^ · /, '')}</tspan>` : `<tspan class="n">${count}</tspan>`) + `</text>`;
     const marks = [];
     if (n.q.length) marks.push(['?', plural(n.q.length, 'open question', 'open questions')]);
@@ -970,16 +995,20 @@ function highlight() {
 
 // ---- the panel
 // One entry per file, with each piece of evidence found in it under its name: a file is named once, as it is counted once.
-const evidence = rs => { const r = rs[0];
+const reason = b => { const i = (b || '').indexOf(': '); return i < 0 ? [b || '', ''] : [b.slice(0, i), b.slice(i + 2)]; };
+const evidence = (rs, shared) => { const r = rs[0];
   return `<li><b>${state.repo ? '' : esc(r.repo) + '/'}${esc(r.file)}</b>${rs.every(x => x.mode === 'download') ? ' <span class="hint">(fetches a file, does not call)</span>' : ''}` +
-    rs.map(x => `<div class="ev">${esc(x.evidence)} (${esc(x.via)})<br>because ${esc(x.basis)}<br>${esc(x.confidence)} confidence` +
+    rs.map(x => `<div class="ev">${esc(x.evidence)} (${esc(x.via)})<br>${shared && reason(x.basis)[0] === shared ? 'confirmed at ' + esc(reason(x.basis)[1]) : 'because ' + esc(x.basis)}<br>${esc(x.confidence)} confidence` +
       (x.alt_local ? `<br>local alternative documented: ${esc(x.alt_local)}` : '') + '</div>').join('') + '</li>'; };
 function rowsList(rows, limit = 6) {
   const seen = new Set(), files = new Map();
   for (const r of rows) { const k = r.repo + '|' + r.file + '|' + r.via; if (seen.has(k)) continue; seen.add(k);
     const f = r.repo + '|' + r.file; files.set(f, [...(files.get(f) || []), r]); }
-  const list = [...files.values()];
-  return `<ul>${list.slice(0, limit).map(evidence).join('')}</ul>` + (list.length > limit ? `<p class="hint">and ${plural(list.length - limit, 'more file', 'more files')}; the table lists every one.</p>` : '');
+  // the reason most lines give, with the line that confirms it: said once, above them; each line keeps where
+  const list = [...files.values()], tally = new Map();
+  list.slice(0, limit).flat().forEach(x => { const [k, at] = reason(x.basis); if (at) tally.set(k, (tally.get(k) || 0) + 1); });
+  const [shared, times] = [...tally].sort((a, b) => b[1] - a[1])[0] || ['', 0];
+  return (times > 1 ? `<p class="hint">Where a line says “confirmed at”: because ${esc(shared)}, at that line.</p>` : '') + `<ul>${list.slice(0, limit).map(rs => evidence(rs, times > 1 ? shared : '')).join('')}</ul>` + (list.length > limit ? `<p class="hint">and ${plural(list.length - limit, 'more file', 'more files')}; the table lists every one.</p>` : '');
 }
 // Questions often give the same reason after the question ("No region is written …"): it is said once, after them.
 function questionList(qs) {
@@ -987,7 +1016,7 @@ function questionList(qs) {
   const by = new Map(); qs.forEach(q => { const why = split(q)[1]; if (why) by.set(why, [...(by.get(why) || []), q.id]); });
   const shared = new Map([...by].filter(([, ids]) => ids.length > 1));
   const and = ids => ids.length > 1 ? ids.slice(0, -1).join(', ') + ' and ' + ids[ids.length - 1] : ids[0];
-  return `<ul>${qs.map(q => `<li><b>${esc(q.id)}</b> ${esc(shared.has(split(q)[1]) ? split(q)[0] : q.text)}${q.looks ? ` <span class="hint">(searched ${q.looks}×, nothing found)</span>` : ''}</li>`).join('')}</ul>` +
+  return `<ul>${qs.map(q => `<li><span class="qid">${esc(q.id)}</span> ${esc(shared.has(split(q)[1]) ? split(q)[0] : q.text)}${q.looks ? ` <span class="hint">(searched ${q.looks}×, nothing found)</span>` : ''}</li>`).join('')}</ul>` +
     [...shared].map(([why, ids]) => `<p class="hint">${ids.length === qs.length ? 'For each' : 'For ' + esc(and(ids))}: ${esc(why)}</p>`).join('');
 }
 function orgFacts(name) {
@@ -1037,7 +1066,7 @@ function nodeDetail(n) {
   const rows = [...new Set(n.in.concat(n.out).flatMap(l => l.rows))];
   if ((n.kind === 'repo' || n.kind === 'caller') && mark(n.label)) h += `<p class="hint">${origin(n.label)}</p>`;
   if (n.kind === 'org') h += orgFacts(n.label);
-  if (n.kind === 'service') { const s = D.services[n.label] || {}; h += `<p>${esc(s.kind || '')} service${s.operators && s.operators.length ? ', ' + esc(s.operators.join('; ')) : ''}.</p>`;
+  if (n.kind === 'service') { const s = D.services[n.label] || {}; h += `<p>${esc(s.kind || '')} service${s.operators && s.operators.length ? ', ' + esc(s.operators.join('; ').replace(/\.$/, '')) : ''}.</p>`;
     if (n.col === 2 && n.in.some(l => l.kind === 'use')) h += `<p class="go"><a href="${SHELL.href({ view: 'where', dep: n.label })}">Where ${esc(n.label)} runs, who you sign with →</a></p>`; }
   if (n.kind === 'region') return linkDetail(n.in[0]);
   if (n.kind === 'host') return linkDetail(n.out[0]);
@@ -1048,9 +1077,9 @@ function nodeDetail(n) {
     if (n.dotN) h += `<p>${plural(n.dotN, 'more file sits', 'more files sit')} behind them through imports: ${n.dots.slice().sort((a, b) => a.hops - b.hops).map(d => `${d.n} at ${d.hops}`).join(', ')} imports away.</p>`;
     n.out.filter(l => l.kind === 'deploy').forEach(l => h += `<p>Deployed on ${esc(l.b.label)}: <span class="ev">${esc(l.meta.map(d => d.evidence).join('; '))}</span></p>`);
     n.in.filter(l => l.kind === 'calls').forEach(l => h += `<p>Called by ${esc(l.a.label)}.</p>`);
-    if (n.settings) h += `<h3>Settings with nobody evidenced behind</h3><p class="hint">So possibly further paths.</p>` + questionList(n.settings.slice(0, 5)) + (n.settings.length > 5 ? `<p class="hint">and ${n.settings.length - 5} more.</p>` : '');
+    if (n.settings) h += fold('settings', 'Settings with nobody evidenced behind', n.settings.length, `<p class="hint">So possibly further paths.</p>` + questionList(n.settings));
   }
-  if (n.q.length) h += '<h3>Not evidenced</h3>' + questionList(n.q);
+  if (n.q.length) h += fold('nq', 'Not evidenced', n.q.length, questionList(n.q));
   if (rows.length && n.kind !== 'org') h += '<h3>Evidence</h3>' + rowsList(rows, 4);
   if (n.fronts.length) { const pass = n.fronts.filter(through).length;
     h += `<h3>In front of it</h3><p>${plural(n.fronts.length, 'hostname', 'hostnames')}: ${pass} with requests passing through ${esc(n.fronts[0].service)}, ${n.fronts.length - pass} where it answers the name only.</p>` + frontNote(n.fronts) + frontList(n.fronts, 6); }
@@ -1291,7 +1320,7 @@ const rove = SHELL.rove(svg, '[data-rove]', {
   reach: el => { state.hover = { node: el.dataset.node }; highlight(); detail(); },
   leave: () => { state.hover = null; highlight(); detail(); },
   keep: el => { state.pinned = el ? { node: el.dataset.node } : null; highlight(); detail();
-    SHELL.say('breaks', el ? el.getAttribute('aria-label') + ': kept open in the panel.' : 'Let go. The panel shows the whole graph again.'); },
+    SHELL.say('breaks', el ? el.getAttribute('aria-label') + ': kept open in the panel.' : 'Nothing kept open. The panel shows the whole graph again.'); },
 }, { columns: true });
 addEventListener('resize', () => { if (M) { layout(M); render(false); } else nothing(); });
 // the legend under the graph says what each mark is; this says only what no mark can
@@ -1405,8 +1434,11 @@ function fit(box, pad) {
 // Beside the panel, margins for the company names, smaller as the room left of the panel shrinks. Across a narrow
 // page, no margin: the names run over the land instead.
 const margin = (most, part) => Math.min(most, (W - PANEL) * part);
+const namePen = document.createElement('canvas').getContext('2d');  // a name, measured as it will be drawn
+const measure = (text, px) => { namePen.font = `${px}px system-ui, -apple-system, "Segoe UI", sans-serif`; return namePen.measureText(text).width; };
 const VIEWS = {
-  world: () => fit([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: margin(210, .2), r: PANEL + margin(150, .15), t: 30, b: 120 }),
+  // the companies of the US west coast are named to its left: the world keeps room for a column of names there
+  world: () => fit([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
   europe: () => fit([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
 };
 // Only the latest flight moves the map: one begun while another is under way stops it.
@@ -1597,7 +1629,15 @@ function render(animate) {
   }
   $('#w-dock').innerHTML = dock;
 
-  // pins
+  // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
+  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}`, taken = [];
+  const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+  if (close) for (const n of nodes.filter(n => n.located).sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const r = radius(n), w = measure(n.service, 12) + measure(tail(n), 11), wp = n.first ? measure(n.place, 11) : 0;
+    const boxes = dy => [{ x0: n.x + r + 5, x1: n.x + r + 9 + w, y0: n.y + dy - 9, y1: n.y + dy + 5 }, ...(wp ? [{ x0: n.x - r - 11 - wp, x1: n.x - r - 7, y0: n.y + dy - 9, y1: n.y + dy + 5 }] : [])];
+    let dy = 0; while (dy < 84 && !boxes(dy).every(clear)) dy += 14;
+    n.dy = dy; taken.push(...boxes(dy), { x0: n.x - r, x1: n.x + r, y0: n.y - r, y1: n.y + r });
+  }
   let pins = '';
   for (const n of nodes) {
     const c = nodeClass(n), r = n.located ? radius(n) : radius(n) - 1.2;
@@ -1606,8 +1646,10 @@ function render(animate) {
       (hop ? `<circle class="ring" style="--c2:var(--${hop})" cx="${n.x}" cy="${n.y}" r="${r + 4}"/>` : '') +
       `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/><circle class="hit" cx="${n.x}" cy="${n.y}" r="${r + 7}"/>`;
     if (n.located && close) {
-      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)"> · ${esc(n.code)} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}</tspan></text>`;
-      if (n.first) pins += `<text class="label quiet" x="${n.x - r - 9}" y="${n.y + 4}" text-anchor="end">${esc(n.place)}</text>`;
+      const dy = n.dy || 0;
+      if (dy) pins += `<line class="lead" x1="${n.x + r}" y1="${n.y}" x2="${n.x + r + 5}" y2="${n.y + dy - 2}" stroke="var(--text-2)" stroke-width=".8"/>`;
+      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + dy + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)">${esc(tail(n))}</tspan></text>`;
+      if (n.first) pins += `<text class="label quiet" x="${n.x - r - 9}" y="${n.y + dy + 4}" text-anchor="end">${esc(n.place)}</text>`;
     }
     pins += '</g>';
   }
@@ -1617,6 +1659,12 @@ function render(animate) {
   // Under Controlled by a pin is the head office: where that is not the country of incorporation, the label says so
   const elsewhere = t => t.role === 'control' && t.country && D.places[t.place] && D.places[t.place].country !== t.country;
   const label = t => t.name + (elsewhere(t) ? ' · incorporated in ' + t.country : '');
+  // under a group of names, the place they share: the most named first, and how many others are near it
+  // on two lines when there are others, so the place is never wider than the names above it
+  const placeLine = lines => { const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
+    const places = Object.keys(tally).sort((a, b) => tally[b] - tally[a]), more = places.length - 1;
+    return [places[0], ...(more ? [`and ${more} ${more === 1 ? 'place' : 'places'} near it`] : [])]; };
+  const nameWidth = text => measure(text, 12) + 4;
   for (const c of clusters) {
     c.named = c.items.filter(t => !t.way).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
     const ways = c.items.filter(t => t.way);
@@ -1624,10 +1672,10 @@ function render(animate) {
     c.colour = c.named.length ? cls(c.named[0].country) : cls(ways[0].country);
     c.lines = c.named.length ? c.named : (close ? ways : []);
     // names go left of markers on the left of the map, and of any marker whose names would run under the panel
-    const wide = Math.max(0, ...c.lines.map(t => label(t).length * 6.6));
+    const wide = c.lines.length ? Math.max(...c.lines.map(t => nameWidth(label(t))), ...placeLine(c.lines).map(nameWidth)) : 0;
     // and never off the left edge: a name with no room on the left goes right, over the land if it must
     c.left = (c.x < (W - PANEL) * .42 || c.x + c.size + 14 + wide > W - PANEL - 12) && c.x - c.size - 14 - wide > 8;
-    c.h = c.lines.length * 15 + 16;
+    c.h = c.lines.length * 15 + 16 + (placeLine(c.lines).length - 1) * 14; c.wide = wide;
   }
   for (const left of [true, false]) {
     const side = clusters.filter(c => c.left === left && c.lines.length).sort((a, b) => a.y - b.y), groups = [];
@@ -1647,6 +1695,14 @@ function render(animate) {
       }
     }
   }
+  // a column of names on one side can still reach one on the other: the lower moves down, on a leader, until they are clear
+  const span = c => ({ x0: c.left ? c.lx - c.wide - 8 : c.lx - 8, x1: c.left ? c.lx + 8 : c.lx + c.wide + 8, y0: c.ly - 12, y1: c.ly + c.h - 8 });
+  const set = [];
+  for (const c of clusters.filter(c => c.lines.length).sort((a, b) => a.ly - b.ly)) {
+    const hits = () => { const b = span(c); return set.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1); };
+    while (hits() && c.ly + c.h < H - 60) { c.ly += 15; c.lead = true; }
+    set.push(span(c));
+  }
   let who = '';
   for (const c of clusters) {
     const left = c.left, x = c.lx, y0 = c.ly, lines = c.lines;
@@ -1659,9 +1715,8 @@ function render(animate) {
              `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}" data-rove role="button">${esc(t.name)}${elsewhere(t) ? `<tspan class="aside"> · incorporated in ${esc(t.country)}</tspan>` : ''}</text>`;
     });
     if (lines.length) {
-      const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
-      const places = Object.keys(tally).sort((a, b) => tally[b] - tally[a]), more = places.length - 1;
-      who += `<text class="place" x="${x + (left ? -4 : 4)}" y="${y0 + lines.length * 15 + 3}" text-anchor="${left ? 'end' : 'start'}">${esc(places[0])}${more ? ` and ${more} ${more === 1 ? 'place' : 'places'} near it` : ''}</text>`;
+      const [place, near] = placeLine(lines), px = x + (left ? -4 : 4);
+      who += `<text class="place" x="${px}" y="${y0 + lines.length * 15 + 3}" text-anchor="${left ? 'end' : 'start'}">${esc(place)}${near ? `<tspan x="${px}" dy="14">${esc(near)}</tspan>` : ''}</text>`;
     }
     who += '</g>';
   }
@@ -1688,7 +1743,7 @@ const country = c => c || 'not stated';
 function orgFacts(name) {
   const o = D.orgs[name];
   if (!o) return '';
-  const head = o.offices.head, where = head ? `${esc(head.place)} (${esc(head.kind || 'address')})` : 'no office address on the pages read';
+  const head = o.offices.head, where = head ? `${esc(head.place)}, ${esc(head.kind || 'address')}` : 'no office address on the pages read';
   let h = `<p><b>${esc(o.entity || name)}</b>: incorporated in ${esc(o.incorporated_in === 'unknown' ? 'a place its sources do not state' : o.incorporated_in)}; office: ${where}.</p>`;
   if (o.eu_entity) h += `<p>EU customers sign with ${esc(o.eu_entity)} (${esc(o.eu_in)}).</p>`;
   if (o.default_entity) h += `<p>Customers sign by default with ${esc(o.default_entity)} (${esc(o.default_in)}).</p>`;
@@ -1866,7 +1921,7 @@ const rove = SHELL.rove(svg, '[data-rove]', {
   reach: el => { state.hover = whose(el); highlight(); detail(); },
   leave: () => { state.hover = null; highlight(); detail(); },
   keep: el => { state.pinned = el ? whose(el) : null; highlight(); detail();
-    SHELL.say('where', el ? (el.getAttribute('aria-label') || el.textContent) + ': kept open in the panel.' : 'Let go. The panel shows the whole map again.'); },
+    SHELL.say('where', el ? (el.getAttribute('aria-label') || el.textContent) + ': kept open in the panel.' : 'Nothing kept open. The panel shows the whole map again.'); },
 });
 svg.addEventListener('keydown', e => {
   const f = { '+': 1.25, '=': 1.25, '-': 0.8 }[e.key]; if (!f || !state.view) return;
