@@ -36,6 +36,11 @@ DATED = "coalesce({q}.date, '') <= $as_of"
 # weights, a dataset), 'call' otherwise. Both reach the provider; only a call needs it on every request.
 # A store built before the mark existed has none, and every use in it reads as a call.
 CALLS_IT = "coalesce(u.mode, 'call') = 'call'"
+# A use the code confirms, as against a candidate: a provider that only prose names, for a setting whose name
+# names no provider (scan/attribute.py). A candidate still reaches the provider, so it stays in every reach
+# below, and is counted apart: "N files, M of them only through a candidate". A store built before the mark
+# existed has none, and every use in it reads as confirmed.
+CONFIRMED = "u.candidate IS NULL"
 # Code in a feature that reaches a hosted service. Test files are left out, and so are benchmark,
 # probe and spike scripts (File.probe): both are recognised by path, and their links stay in the graph.
 REACH = """
@@ -53,6 +58,8 @@ RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, 
        collect(DISTINCT CASE WHEN op <> o THEN op.name + ' (' + op.incorporated_in + ')' END) AS through,
        collect(DISTINCT b.role) AS roles, count(DISTINCT feat) AS features, count(DISTINCT f) AS files,
        count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling,
+       count(DISTINCT CASE WHEN {CONFIRMED} THEN f END) AS confirmed,
+       collect(DISTINCT CASE WHEN NOT ({CONFIRMED}) THEN s.name END) AS candidates,
        collect(DISTINCT repo.name) AS repos, collect(DISTINCT s.name) AS called
 ORDER BY features DESC, org
 """
@@ -79,7 +86,8 @@ RETURN repo.name AS repo, feat.name AS feature, [n IN nodes(p) | n.name] AS chai
        count(DISTINCT f) AS files, collect(DISTINCT u.confidence) AS confidence,
        min(u.evidence + '  (' + u.via + ')  because  ' + u.basis) AS example,
        count(DISTINCT CASE WHEN u.alt_local IS NOT NULL THEN f END) AS files_with_local_alternative,
-       count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling
+       count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling,
+       count(DISTINCT CASE WHEN {CONFIRMED} THEN f END) AS confirmed, min(u.candidate) AS candidate
 ORDER BY repo, feature, size(chain), chain
 """
 
@@ -94,7 +102,9 @@ ORDER BY repo
 
 
 # The same reach, counted once per file: a file on two chains is in two rows above but is one file.
-WHAT_IF_FILES = WHAT_IF[:WHAT_IF.index("RETURN")] + "RETURN repo.name AS repo, count(DISTINCT f) AS files ORDER BY repo"
+WHAT_IF_FILES = WHAT_IF[:WHAT_IF.index("RETURN")] + (
+    f"RETURN repo.name AS repo, count(DISTINCT f) AS files, count(DISTINCT CASE WHEN {CONFIRMED} THEN f END) AS confirmed "
+    "ORDER BY repo")
 
 # Assets a repository itself places in a region of a cloud that $org operates, where the provider's own
 # chain does not lead there. The region says where the dependency runs, so it is one more hop to $org.
@@ -239,7 +249,8 @@ def exposure(conn, as_of: str, ws: dict | None = None) -> None:
     for d in ask(conn, EXPOSURE_DEPLOYS, {"inside": EU, "as_of": as_of}, ws):
         deployed.setdefault(d["org"], []).append(d)
     # A host nothing calls still belongs in the list when a repository is deployed on it.
-    rows += [{**ds[0], "features": 0, "files": 0, "calling": 0, "repos": [], "called": [], "roles": ["operator"], "through": []}
+    rows += [{**ds[0], "features": 0, "files": 0, "calling": 0, "confirmed": 0, "candidates": [], "repos": [], "called": [],
+              "roles": ["operator"], "through": []}
              for org, ds in deployed.items() if org not in {r["org"] for r in rows}]
     known = [r for r in rows if r["incorporated_in"] != "unknown"]
     for r in known:
@@ -251,6 +262,9 @@ def exposure(conn, as_of: str, ws: dict | None = None) -> None:
             print(f"      {fetch_only(r)}")
         if r["files"]:
             print(f"      reached {'by calling' if r['calling'] else 'by fetching files from'}: {', '.join(sorted(r['called']))}")
+        if r["confirmed"] < r["files"]:
+            print(f"      {r['files'] - r['confirmed']} of the files only through a candidate (documented, not confirmed): "
+                  f"{', '.join(sorted(c for c in r['candidates'] if c))}")
         if r["org"] in deployed:
             print(f"      deployed on it, by a config file in the repository: {'; '.join(_deploy(d) for d in deployed[r['org']])}")
         print(f"      {sourced(r)}")
@@ -265,6 +279,17 @@ def exposure(conn, as_of: str, ws: dict | None = None) -> None:
         print(f"      {sourced(r)}")
         if eu_entity(r):
             print(f"      {eu_entity(r)}")
+
+
+def candidate_only(row) -> str | None:
+    """What to say when some of the files reach the provider only through a candidate: a provider the documents
+    name for a setting, which nothing in the code confirms."""
+    n = row["files"] - row["confirmed"]
+    if not n:
+        return None
+    how = "only through a candidate (documented, not confirmed by the code or an account)"
+    lead = "all of them" if n == row["files"] else f"{n} of them"
+    return f"{lead} {how}" + (f": {row['candidate'].removeprefix('documented, not confirmed: ')}" if row.get("candidate") else "")
 
 
 def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None = None) -> None:
@@ -283,6 +308,8 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
         print(f"      {r['files']} files ({', '.join(sorted(r['confidence']))} confidence){local}")
         if fetch_only(r):
             print(f"      {fetch_only(r)}")
+        if candidate_only(r):
+            print(f"      {candidate_only(r)}")
         print(f"      e.g. {r['example']}")
     deploys = ask(conn, WHAT_IF_DEPLOYS, p, ws)
     fronts = ask(conn, WHAT_IF_FRONTS, p, ws)
@@ -294,7 +321,8 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
     elif not rows:
         print("  no file in the scanned code calls it" if deploys or fronts or runs else "  nothing in the scanned code reaches it")
     else:
-        once = ", ".join(f"{r['repo']} {r['files']}" for r in ask(conn, WHAT_IF_FILES, p, ws))
+        once = ", ".join(f"{r['repo']} {r['files']}" + (f" ({r['files'] - r['confirmed']} only through a candidate)" if r["confirmed"] < r["files"] else "")
+                         for r in ask(conn, WHAT_IF_FILES, p, ws))
         print(f"  Distinct files (a file on two chains is counted once): {once}")
     if deploys:
         print("\n  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code,")

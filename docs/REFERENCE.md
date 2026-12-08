@@ -311,6 +311,16 @@ file, or is a README or compose line that names it. A vendor's word in a variabl
 attributes by itself. `DATABASE_URL` is Supabase in one of these repositories and Aiven in another,
 and only the evidence says which.
 
+**Candidates.** When only prose names the provider, and the setting's name names none
+(`DATABASE_URL`, `HACKATHON_AI_BASE_URL`), the edge is kept but marked `candidate`, with the reason:
+documented, not confirmed. The code shows a generic client (move-together talks plain Postgres, and
+`db/client.ts:1` says the same code runs against Supabase, a Postgres on AWS or a local one); only the
+documents say who is behind it. The mark goes when the code names the provider itself (its hostname or
+its SDK, anywhere in the repository) or a default value points at it. A candidate still reaches the
+provider, so it stays on every chain, and every answer counts it apart: in move-together, 10 files reach
+Amazon and 5 of them only through a candidate (Supabase and the Qovery AI gateway). 15 settings in 10
+repositories are candidates. On the pages, a candidate's band is dash-dot.
+
 Every `USES` edge is marked `download` or `call`, from what its evidence shows. It is a download when
 the address is a file to fetch: a path the seed table marks as a provider's file route (Hugging Face's
 `/resolve/`), or one ending like a model, dataset or archive; or when the line that ties a setting to

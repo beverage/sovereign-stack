@@ -485,7 +485,9 @@ function detail() {
     for (const repo of n.repos) {
       const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
       h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` +
-        (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') : '');
+        (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') +
+        (use.confirmed === undefined || use.confirmed === use.files ? '' : `, ${use.confirmed === 0 ? (use.files === 1 ? 'only' : 'all only') : use.files - use.confirmed + ' only'} through a candidate` +
+          (use.candidate ? `<div class="ev">a candidate, ${esc(use.candidate)}</div>` : '')) : '');
       for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file)' : ''}</div>`;
       if (!mine.some(x => x.evidence) && use) h += `<div class="ev">e.g. ${esc(use.example)}</div>`;
       h += '</li>';

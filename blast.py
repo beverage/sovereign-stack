@@ -31,6 +31,7 @@ MATCH p = (s)-{Q.HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(o:Org)
 WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {Q.DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
 RETURN repo.name AS repo, feat.name AS feature, f.path AS file, u.via AS via, u.evidence AS evidence, u.basis AS basis,
        u.confidence AS confidence, u.alt_local AS alt_local, coalesce(u.mode, 'call') AS mode, u.mode_basis AS mode_basis,
+       u.candidate AS candidate,
        [n IN nodes(p) | n.name] AS chain, [r IN relationships(p) | type(r)] AS rels,
        [r IN relationships(p) | r.source] AS sources, [r IN relationships(p) | r.as_of] AS dates, [r IN relationships(p) | r.note] AS notes, b.role AS role
 ORDER BY repo, feature, file, via

@@ -116,7 +116,8 @@ def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MATCH (f:File {key: $repo + ':' + r.file}), (s:Service {name: r.service}) "
                 "MERGE (f)-[u:USES {via: r.via}]->(s) "
                 "SET u.direct = r.direct, u.evidence = r.evidence, u.basis = r.basis, "
-                "    u.confidence = r.confidence, u.alt_local = r.alt_local, u.mode = r.mode, u.mode_basis = r.mode_basis",
+                "    u.confidence = r.confidence, u.alt_local = r.alt_local, u.mode = r.mode, u.mode_basis = r.mode_basis, "
+                "    u.candidate = r.candidate",
           [{**u, **facts.files[u["file"]]} for u in uses], repo=repo)
     _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (s:Service {name: r.service}) "
                 "MERGE (repo)-[d:DEPLOYS_TO {evidence: r.evidence}]->(s) SET d.confidence = r.confidence, d.detail = r.detail",

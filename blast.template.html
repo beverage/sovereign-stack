@@ -27,6 +27,7 @@
   .band { fill: var(--c); opacity: .34; transition: opacity .5s var(--d, 0s); cursor: pointer; }
   .band.fetch { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3; stroke-opacity: 1; }
   .band.found { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 1.5 3; }
+  .band.cand { fill-opacity: .3; stroke: var(--c); stroke-width: 1.4; stroke-dasharray: 8 3 1.5 3; }
   .wire { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 6 4; opacity: .85; transition: opacity .5s var(--d, 0s); cursor: pointer; }
   .wire.calls { stroke: var(--text-2); stroke-dasharray: 3 4; stroke-width: 1.3; }
   .rail { opacity: .92; transition: opacity .5s var(--d, 0s); cursor: pointer; }
@@ -169,7 +170,7 @@ function build() {
   const link = (a, b, kind) => {
     const id = a.id + '>' + b.id + '|' + kind;
     let l = links.get(id);
-    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), ext: 0, rows: [], meta: [] }); a.out.push(l); b.in.push(l); }
+    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), sure: new Set(), ext: 0, rows: [], meta: [] }); a.out.push(l); b.in.push(l); }
     return l;
   };
   // the provider chain as nodes: services, then the organisation, then whoever acquired it
@@ -196,6 +197,7 @@ function build() {
       const l = link(path[i], path[i + 1], i < 2 ? 'use' : 'hop');
       l.files.add(fk); l.rows.push(row);
       if (row.mode === 'call') l.calls.add(fk);
+      if (!row.candidate) l.sure.add(fk);  // a use the code confirms; a candidate only the documents name
       if (i >= 2 && !l.meta.length) l.meta.push(hopMeta(row, i - 2, path[i], path[i + 1]));
     }
   }
@@ -357,7 +359,7 @@ function render(animate) {
       const d = `M${xa - BAR / 2},${l.a.y + l.a.h}L${xa - BAR / 2},${ya}C${mx},${ya} ${mx},${yb} ${xb + BAR / 2},${yb}L${xb + BAR / 2},${l.b.y + l.b.h}`;
       h += `<path class="wire ${c}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
     } else {
-      const kind = l.kind === 'region' ? ' found' : (l.files.size && !l.calls.size ? ' fetch' : '');
+      const kind = l.kind === 'region' ? ' found' : (l.files.size && !l.calls.size ? ' fetch' : l.files.size && !l.sure.size ? ' cand' : '');
       h += `<path class="band ${c}${kind}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${ribbon(l)}"/>`;
     }
   }
@@ -427,7 +429,8 @@ function highlight() {
 // ---- the panel
 const evidence = r => `<li><b>${state.repo ? '' : esc(r.repo) + '/'}${esc(r.file)}</b>${r.mode === 'download' ? ' <span class="hint">(fetches a file, does not call)</span>' : ''}` +
   `<div class="ev">${esc(r.evidence)} (${esc(r.via)})<br>because ${esc(r.basis)}<br>${esc(r.confidence)} confidence` +
-  (r.alt_local ? `<br>local alternative documented: ${esc(r.alt_local)}` : '') + `</div></li>`;
+  (r.alt_local ? `<br>local alternative documented: ${esc(r.alt_local)}` : '') +
+  (r.candidate ? `<br><b>a candidate</b>, ${esc(r.candidate)}` : '') + `</div></li>`;
 function rowsList(rows, limit = 6) {
   const seen = new Set(), unique = rows.filter(r => { const k = r.repo + r.file + r.via; return !seen.has(k) && seen.add(k); });
   return `<ul>${unique.slice(0, limit).map(evidence).join('')}</ul>` + (unique.length > limit ? `<p class="hint">and ${unique.length - limit} more; the table lists every one.</p>` : '');
@@ -470,7 +473,9 @@ function linkDetail(l) {
       `<p class="hint">${g.confidence === 'agent' ? 'Found by the agent; the quoted line was checked against the file before the graph changed.' : esc(g.confidence) + ' confidence'}</p>`; }
   const head = `<h2>${esc(l.a.label)} → ${esc(l.b.label)}</h2>`;
   const fetch = l.files.size - l.calls.size;
-  const count = `<p>${plural(l.files.size, 'file', 'files')}` + (fetch ? (l.calls.size ? `; ${fetch} of them only fetch files from it` : ': fetched from, never called') : '') + `.</p>`;
+  const unsure = l.files.size - l.sure.size;
+  const count = `<p>${plural(l.files.size, 'file', 'files')}` + (fetch ? (l.calls.size ? `; ${fetch} of them only fetch files from it` : ': fetched from, never called') : '') +
+    (unsure ? `; ${unsure === l.files.size ? (unsure === 1 ? 'it reaches' : 'all of them reach') : unsure + ' of them reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms` : '') + `.</p>`;
   const names = [...l.a.hosts].filter(x => l.b.hosts.has(x)).length;  // hostnames an account read puts on this hop: said beside the files, never added to them
   const front = names ? `<p>${l.files.size ? 'Also on it, not in the code' : 'Not in the code'}: ${plural(names, 'hostname', 'hostnames')} from an account read.</p>` : '';
   return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + (names && !l.files.size ? '' : count) + front + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '');
@@ -500,12 +505,12 @@ function nodeDetail(n) {
 }
 function overview() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
-  const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dotN, 0), questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
+  const n = files ? files.files.size : 0, unsure = files ? [...files.files].filter(f => !m.links.some(l => l.sure.has(f))).length : 0, behind = repos.reduce((s, r) => s + r.dotN, 0), questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
   const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
   // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
   $('#stats').innerHTML = (fronts.length ? '<div class="cap">In the code</div>' : '') +
-    [[n, n === 1 ? 'file reaches it' : 'files reach it'], [behind, 'more behind them, through imports'], [questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') +
+    [[n, n === 1 ? 'file reaches it' : 'files reach it'], ...(unsure ? [[unsure, 'of them only through a candidate (documented, not confirmed)']] : []), [behind, 'more behind them, through imports'], [questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') +
     (fronts.length ? `<div class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</div>` +
       [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') : '');
   let h = '';
@@ -669,7 +674,7 @@ svg.addEventListener('mousemove', e => { const a = pick(e); if (JSON.stringify(a
 svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
 svg.addEventListener('click', e => { state.pinned = pick(e); highlight(); detail(); });
 addEventListener('resize', () => { if (M) { layout(M); render(false); } else nothing(); });
-const FOOT = () => 'A band is as thick as the number of files on it. Dashed band: files that only fetch a file from the provider. Dotted band: a region the repository itself names. ' +
+const FOOT = () => 'A band is as thick as the number of files on it. Dashed band: files that only fetch a file from the provider. Dotted band: a region the repository itself names. Dash-dot band: a candidate, a provider only the documents name for a setting, which nothing in the code confirms. ' +
   'Dashed line: deployed on it, where no file calls it. ' + (WS.workspaces.length ? 'Hollow bar with a broken outline, when one workspace is shown: a repository in another workspace, on a call that crosses between them. ' : '') + (READS.length ? `Double line: not in the code. A hostname in a connected account (read ${READS.join(', ')}) leads to an app the repository deploys; ` +
   'solid where requests pass through the provider, broken where it answers the name only. Hostnames are counted as hostnames, never as files, and their bars have no size. ' : '') + 'Grey dots: files that import their way to a file on the path, fainter the further away. “?” marks something the graph does not know; ✓ something the agent found and code checked.';
 
