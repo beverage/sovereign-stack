@@ -29,11 +29,15 @@
   .band.found { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 1.5 3; }
   .wire { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 6 4; opacity: .85; transition: opacity .5s var(--d, 0s); cursor: pointer; }
   .wire.calls { stroke: var(--text-2); stroke-dasharray: 3 4; stroke-width: 1.3; }
+  .rail { opacity: .92; transition: opacity .5s var(--d, 0s); cursor: pointer; }
+  .rail path { fill: none; } .rail .o { stroke: var(--c); stroke-width: 4.2; } .rail .i { stroke: var(--surface); stroke-width: 1.6; }
+  .rail.named .o { stroke-dasharray: 5 5; }
   .hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
   .bar { fill: var(--c); stroke: var(--surface); stroke-width: 2; cursor: pointer; transition: opacity .5s var(--d, 0s); }
   .bar.repo, .bar.feature { fill: var(--text); }
   .bar.hollow { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5; }
   .bar.region { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; stroke-dasharray: 2 2; }
+  .bar.host { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; } .bar.host.through { fill: var(--c); }
   .dot { fill: var(--text-2); transition: opacity .6s var(--d, 0s); }
   .label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3.5px; stroke-linejoin: round; pointer-events: none; }
   .label.strong { font-weight: 650; }
@@ -41,12 +45,12 @@
   .head { fill: var(--text-2); font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; }
   .mark circle { fill: var(--surface); stroke: var(--text); stroke-width: 1.3; }
   .mark text { fill: var(--text); font-size: 10px; font-weight: 700; text-anchor: middle; pointer-events: none; }
-  .pre .band, .pre .wire, .pre .dot { opacity: 0; }
+  .pre .band, .pre .wire, .pre .rail, .pre .dot { opacity: 0; }
   .pre .bar.ripple { opacity: 0; }
-  .dim .band, .dim .wire, .dim .bar, .dim .dot, .dim .label, .dim .mark { opacity: .1; transition: opacity .15s; }
+  .dim .band, .dim .wire, .dim .rail, .dim .bar, .dim .dot, .dim .label, .dim .mark { opacity: .1; transition: opacity .15s; }
   .dim .band.on { opacity: .62; } .dim .band.fetch.on, .dim .band.found.on { opacity: .3; }
-  .dim .wire.on, .dim .bar.on, .dim .label.on, .dim .mark.on { opacity: 1; } .dim .dot.on { opacity: .7; }
-  @media (prefers-reduced-motion: reduce) { .band, .wire, .bar, .dot { transition: none; } }
+  .dim .wire.on, .dim .rail.on, .dim .bar.on, .dim .label.on, .dim .mark.on { opacity: 1; } .dim .dot.on { opacity: .7; }
+  @media (prefers-reduced-motion: reduce) { .band, .wire, .rail, .bar, .dot { transition: none; } }
 
   #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
            border-left: 1px solid var(--line); overflow-y: auto; }
@@ -60,6 +64,8 @@
   .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
   .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
   .stat span { display: block; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
+  .stats .cap { grid-column: 1 / -1; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+  .stats .cap + .stat ~ .cap { margin-top: 6px; }
   #detail { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
   #detail h2 { font-size: 14px; margin: 0 0 2px; }
   #detail h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 3px; font-weight: 600; }
@@ -102,12 +108,19 @@ const EU = new Set(D.eu);
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const svg = $('#g'), PANEL = 330, LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6;
+const svg = $('#g'), PANEL = 330, LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
 const state = { org: null, repo: '', hover: null, pinned: null };
 let M = null;  // the model on screen
 
 const orgClass = name => { const o = D.orgs[name], c = o && o.incorporated_in !== 'unknown' ? o.incorporated_in : null; return c ? (EU.has(c) ? 'eu' : 'out') : 'unk'; };
 const fileCount = a => new Set(a.rows.map(r => r.repo + '|' + r.file)).size;
+// What an account read found in front: one entry per repository and hostname, whatever chain it is on.
+const frontsOf = (a, repo) => { const seen = new Set(); return a.fronts.filter(f => (!repo || f.repo === repo) && !seen.has(f.repo + '|' + f.host) && seen.add(f.repo + '|' + f.host)); };
+const through = f => f.mode === 'proxied';
+const how = f => through(f) ? 'requests pass through it' : 'it answers the name only';
+const READS = [...new Set(Object.values(D.answers).flatMap(a => a.fronts.map(f => f.read)))].sort();
+const pen = document.createElement('canvas').getContext('2d');
+const textWidth = (text, px, weight = 400) => { pen.font = `${weight} ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`; return pen.measureText(text).width; };
 
 // ---- the model: nodes and links for one organisation, optionally one repository
 function build() {
@@ -115,7 +128,7 @@ function build() {
   const nodes = new Map(), links = new Map();
   const node = (id, kind, label, dist) => {
     let n = nodes.get(id);
-    if (!n) nodes.set(id, n = { id, kind, label, dist: 0, files: new Set(), ext: 0, q: [], dots: [], in: [], out: [] });
+    if (!n) nodes.set(id, n = { id, kind, label, dist: 0, files: new Set(), hosts: new Set(), fronts: [], ext: 0, q: [], dots: [], in: [], out: [] });
     if (dist != null) n.dist = Math.max(n.dist, dist);
     return n;
   };
@@ -156,7 +169,21 @@ function build() {
     if (!inView(d.repo)) continue;
     const path = [node('R:' + d.repo, 'repo', d.repo), ...chainNodes(d.chain)];
     link(path[0], path[1], 'deploy').meta.push(d);
-    for (let i = 1; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'hop'); if (!l.meta.length) l.meta.push(hopMeta({}, 99, path[i], path[i + 1])); }
+    for (let i = 1; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'hop'); if (!l.meta.length) l.meta.push(hopMeta(d, i - 1, path[i], path[i + 1])); }
+  }
+  // What an account read found in front of a repository: repository -> hostname -> the provider's chain.
+  // Not in the code, so it adds hostnames to a bar and never files.
+  for (const f of A.fronts) {
+    if (!inView(f.repo)) continue;
+    const host = node('H:' + f.host, 'host', f.host), path = [node('R:' + f.repo, 'repo', f.repo), host, ...chainNodes(f.chain)];
+    host.through = host.through || through(f);
+    path.forEach(n => { n.hosts.add(f.host); if (!n.fronts.some(x => x.repo === f.repo && x.host === f.host)) n.fronts.push(f); });
+    for (let i = 0; i + 1 < path.length; i++) {
+      const l = link(path[i], path[i + 1], i < 2 ? 'front' : 'hop');
+      if (i >= 2) { if (!l.meta.length) l.meta.push(hopMeta(f, i - 2, path[i], path[i + 1])); continue; }
+      if (!l.meta.some(x => x.repo === f.repo && x.host === f.host)) l.meta.push(f);
+      l.through = l.through || through(f);
+    }
   }
   for (const g of A.regions) {
     if (!inView(g.repo)) continue;
@@ -187,12 +214,13 @@ function build() {
 
 // ---- layout: columns by distance from the organisation, heights by number of files
 function layout(m) {
-  const W = Math.max(760, innerWidth - PANEL), H = innerHeight;
-  const maxDist = Math.max(1, ...m.nodes.filter(n => n.kind !== 'repo' && n.kind !== 'feature' && n.kind !== 'caller').map(n => n.dist));
-  const nCols = 3 + maxDist, x0 = LEFT, x1 = W - RIGHT;
+  const left = new Set(['repo', 'caller', 'feature', 'host']), hasHosts = m.nodes.some(n => n.kind === 'host');
+  const maxDist = Math.max(1, ...m.nodes.filter(n => !left.has(n.kind)).map(n => n.dist));
+  // a hostname is a long label: with hostnames on screen the columns keep room for one, and the page scrolls sideways if it must
+  const nCols = 3 + maxDist, W = Math.max(760, innerWidth - PANEL, hasHosts ? LEFT + RIGHT + HOSTW * (nCols - 1) : 0), H = innerHeight, x0 = LEFT, x1 = W - RIGHT;
   m.links.forEach(l => l.w = Math.max(l.files.size, l.ext));
   m.nodes.forEach(n => {
-    n.col = n.kind === 'repo' || n.kind === 'caller' ? 0 : n.kind === 'feature' ? 1 : 2 + maxDist - n.dist;
+    n.col = n.kind === 'repo' || n.kind === 'caller' ? 0 : n.kind === 'feature' || n.kind === 'host' ? 1 : 2 + maxDist - n.dist;
     n.x = x0 + (x1 - x0) * n.col / (nCols - 1);
     n.v = n.files.size + n.ext;  // a file on two chains is one file: its bands overlap on the bar rather than stack
     n.dotN = n.dots.reduce((s, d) => s + d.n, 0);
@@ -203,10 +231,10 @@ function layout(m) {
   const avail = H - TOP - BOTTOM;
   const first = Math.max(2, Math.min(32, ...cols.filter(c => c.length).map(c => (avail - (c.length - 1) * GAP) / Math.max(1, c.reduce((s, n) => s + n.v, 0)))));
   const size = u => {
-    m.links.forEach(l => l.t = l.kind === 'deploy' || l.kind === 'calls' ? 0 : Math.max(1.5, l.w * u));
+    m.links.forEach(l => l.t = l.kind === 'deploy' || l.kind === 'calls' || l.kind === 'front' ? 0 : Math.max(1.5, l.w * u));
     m.nodes.forEach(n => {
       n.h = Math.max(MINH, n.v * u);
-      n.slot = Math.max(n.h, n.dotRows * PITCH);
+      n.slot = Math.max(n.h, n.dotRows * PITCH, n.kind === 'host' ? 32 : 0);  // a hostname's label has two lines, one each side of its line
     });
     return Math.max(...cols.map(c => c.reduce((s, n) => s + n.slot, 0) + Math.max(0, c.length - 1) * GAP));
   };
@@ -237,6 +265,9 @@ function layout(m) {
       const squeeze = sum > n.h + .5 ? Math.max(0, (n.h - last) / (sum - last)) : 1;
       let y = Math.max(0, (n.h - sum) / 2);
       ls.forEach(l => { l[side === 'out' ? 'ya' : 'yb'] = n.y + Math.max(0, Math.min(y * squeeze, n.h - l.t)); y += l.t; });
+      // the lines an account read adds have no thickness: they spread along the bar
+      const fs = n[side].filter(l => l.kind === 'front').sort((p, q) => (p[far].y + p[far].h / 2) - (q[far].y + q[far].h / 2));
+      fs.forEach((l, i) => l[side === 'out' ? 'ya' : 'yb'] = n.y + n.h * (i + 1) / (fs.length + 1));
     }
   });
   m.W = W; m.H = Math.max(H, TOP + tallest + BOTTOM); m.nCols = nCols; m.maxDist = maxDist; m.x0 = x0; m.x1 = x1;
@@ -258,7 +289,15 @@ function render(animate) {
   const head = (x, text, anchor = 'start') => `<text class="head" x="${x}" y="${TOP - 34}" text-anchor="${anchor}">${text}</text>`;
   const colX = col => m.x0 + (m.x1 - m.x0) * col / (m.nCols - 1);
   if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, 'files behind, by imports', 'end');
-  h += head(colX(0), 'repository') + head(colX(1), 'feature') + head(colX(2), m.nCols < 5 ? 'named in the code' : colX(m.nCols - 1) - colX(2) > 340 ? 'named in the code, then what stands behind it' : 'provider chain') + head(colX(m.nCols - 1), 'organisation');
+  const hosts = m.nodes.some(n => n.kind === 'host'), features = m.nodes.some(n => n.kind === 'feature');
+  const named = m.nodes.filter(n => n.col === 2), inCode = named.some(n => n.in.some(l => l.kind !== 'front')), inFront = named.some(n => n.in.some(l => l.kind === 'front'));
+  h += head(colX(0), 'repository') + head(colX(1), hosts ? (features ? 'feature · hostname' : colX(1) - colX(0) > 210 ? 'hostname, by an account' : 'hostname') : 'feature') +
+       head(colX(2), inFront ? (inCode ? 'named in the code · in front' : 'in front of it') : m.nCols < 5 ? 'named in the code' : colX(m.nCols - 1) - colX(2) > 340 ? 'named in the code, then what stands behind it' : 'provider chain') + head(colX(m.nCols - 1), 'organisation');
+  const room = colX(1) - colX(0) - BAR - 22;  // what a label in one column may take before it meets the next
+  // a line an account read adds runs level past the labels of its column before it turns, so it crosses no text
+  const lead = col => Math.min((colX(1) - colX(0) - BAR) * .72, 14 + Math.max(0, ...m.nodes.filter(n => n.col === col && n.out.some(l => l.kind === 'front'))
+    .map(n => n.kind === 'host' ? Math.max(textWidth(n.label, 12), textWidth(n.through ? 'requests pass through it' : 'it answers the name only', 11)) : textWidth(n.label, 12, 650) + 30)));
+  const leads = [lead(0), lead(1)];
 
   for (const l of m.links) {
     if (l.kind === 'calls') {
@@ -266,6 +305,9 @@ function render(animate) {
       const d = `M${xa},${ya}C${bow},${ya} ${bow},${yb} ${xb},${yb}`;
       h += `<path class="wire calls" data-link="${esc(l.id)}" style="${delay(0)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>` +
            `<path class="wire calls" data-link="${esc(l.id)}" style="stroke-dasharray:none" d="M${xb - 5},${yb - 4}L${xb},${yb}L${xb - 5},${yb + 4}"/>`;
+    } else if (l.kind === 'front') {
+      const xa = l.a.x + BAR, xb = l.b.x, xs = xa + leads[l.a.col], mx = (xs + xb) / 2, d = `M${xa},${l.ya}L${xs},${l.ya}C${mx},${l.ya} ${mx},${l.yb} ${xb},${l.yb}`;
+      h += `<g class="rail ${c}${l.through ? '' : ' named'}" data-link="${esc(l.id)}" style="${delay(l.b.col)}"><path class="o" d="${d}"/><path class="i" d="${d}"/></g><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
     } else if (l.kind === 'deploy') {
       if ([...l.b.files].some(f => f.startsWith(l.a.label + '|'))) continue;
       const xa = l.a.x + BAR, xb = l.b.x, ya = l.a.y + l.a.h + 5, yb = l.b.y + l.b.h + 5, mx = (xa + xb) / 2;
@@ -287,12 +329,21 @@ function render(animate) {
       });
       h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     }
-    const kind = n.kind === 'caller' ? 'hollow' : n.kind;
+    const kind = n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
     h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' ? '' : c}" data-node="${esc(n.id)}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
     const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
-    const count = n.kind === 'caller' ? ` · calls ${esc([...new Set(n.out.map(l => l.b.label))].join(', '))}`
+    if (n.kind === 'host') {  // the name above its line and, below it in plain words, what the provider does for it
+      let name = n.label; const words = n.through ? 'requests pass through it' : 'it answers the name only';
+      while (name.length > 4 && textWidth(name, 12) > room) name = name.slice(0, -2).replace(/.$/, '…');
+      h += `<text class="label" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 - 7}"><title>${esc(n.label)}</title>${esc(name)}` +
+           (textWidth(words, 11) <= room ? `<tspan class="n" x="${n.x + BAR + 6}" dy="21">${words}</tspan>` : '') + `</text>`;
+      continue;
+    }
+    let count = n.kind === 'caller' ? ` · calls ${esc([...new Set(n.out.map(l => l.b.label))].join(', '))}`
       : n.files.size ? ` · ${n.files.size}` + (n.ext && n.kind === 'org' ? ` + ${n.ext} by region` : '') + (n.out.some(l => l.kind === 'deploy') ? ', deployed on it' : '')
       : n.ext ? ` · ${n.ext}` : n.out.some(l => l.kind === 'deploy') ? ' · deployed on it' : '';
+    // hostnames are named as hostnames, beside any count of files and never added to it; a repository's own are drawn next to it
+    if (n.hosts.size && n.kind !== 'repo') count += (count ? ', ' : ' · ') + plural(n.hosts.size, 'hostname', 'hostnames');
     h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${esc(n.label)}<tspan class="n">${count}</tspan></text>`;
     const marks = [];
     if (n.q.length) marks.push(['?', plural(n.q.length, 'open question', 'open questions')]);
@@ -343,6 +394,13 @@ function orgFacts(name) {
     (o.eu_entity ? `<p>EU customers contract with ${esc(o.eu_entity)} (${esc(o.eu_in || '')}${o.eu_law ? ', ' + esc(o.eu_law) + ' law' : ''}).</p>` : '') +
     `<p class="ev">${esc(o.source)}, read ${esc(o.as_of)}</p>`;
 }
+// what an account read found in front: each hostname, what the provider does for it, the app it leads to, and the evidence
+function frontList(fs, limit = 8) {
+  return `<ul>${fs.slice(0, limit).map(f => `<li><b>${esc(f.host)}</b> → app ${esc(f.app)}${state.repo ? '' : ' (' + esc(f.repo) + ')'}: ${how(f)}` +
+    `<div class="ev">${esc(f.evidence)}${f.basis ? '<br>leads to the app because ' + esc(f.basis) : ''}</div></li>`).join('')}</ul>` +
+    (fs.length > limit ? `<p class="hint">and ${fs.length - limit} more; the table lists every one.</p>` : '');
+}
+const frontNote = fs => `<p class="hint">Not in the code: a hostname in a connected account leads to an app the repository deploys. Account read ${esc([...new Set(fs.map(f => f.read))].sort().join(', '))}; it may have changed since.</p>`;
 const hopText = (l, x) => {
   const verb = { ROUTES_TO: 'routes to', SERVES: 'serves', HOSTED_ON: 'is hosted on', OPERATED_BY: x.role && x.role !== 'operator' ? `is made by (${x.role})` : 'is operated by', ACQUIRED_BY: 'was acquired by' }[x.rel] || x.rel;
   const src = x.rel === 'OPERATED_BY' ? 'from the seed table; see the organisation for its source' : x.source ? `${x.source}, ${x.rel === 'ACQUIRED_BY' ? 'on' : 'read'} ${x.date || 'an unrecorded date'}` : 'no source on record for this hop';
@@ -353,6 +411,8 @@ function linkDetail(l) {
     return `<h2>${esc(x.caller)} calls ${esc(x.callee)}</h2><p>${plural(x.files, 'file names', 'files name')} the address of an app that ${esc(x.callee)} deploys (${esc(x.apps.join(', '))})` +
       (x.behind ? `; ${plural(x.behind, 'more file imports', 'more files import')} them, up to ${x.deepest} imports away` : '') + `.</p><p class="ev">${esc(x.example)}</p>` +
       `<p class="hint">The call reaches whatever ${esc(x.callee)}'s code reaches. Which request needs which provider is not modelled.</p>`; }
+  if (l.kind === 'front') { const host = l.a.kind === 'host' ? l.a : l.b, s = l.meta[0].service;
+    return `<h2>${esc(s)} is in front of ${esc(host.label)}</h2><p>${host.through ? `Requests for this name pass through ${esc(s)}` : `${esc(s)} answers this name only`}.</p>` + frontNote(l.meta) + frontList(l.meta); }
   if (l.kind === 'deploy') return `<h2>${esc(l.a.label)} is deployed on ${esc(l.b.label)}</h2>` +
     `<ul>${l.meta.map(d => `<li class="ev">${esc(d.evidence)}${d.detail ? ' (' + esc(d.detail) + ')' : ''}</li>`).join('')}</ul>` +
     `<p class="hint">A deploy config in the repository. Whether that deployment is live today is not in the code.</p>`;
@@ -363,7 +423,9 @@ function linkDetail(l) {
   const head = `<h2>${esc(l.a.label)} → ${esc(l.b.label)}</h2>`;
   const fetch = l.files.size - l.calls.size;
   const count = `<p>${plural(l.files.size, 'file', 'files')}` + (fetch ? (l.calls.size ? `; ${fetch} of them only fetch files from it` : ': fetched from, never called') : '') + `.</p>`;
-  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + count + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '');
+  const names = [...l.a.hosts].filter(x => l.b.hosts.has(x)).length;  // hostnames an account read puts on this hop: said beside the files, never added to them
+  const front = names ? `<p>${l.files.size ? 'Also on it, not in the code' : 'Not in the code'}: ${plural(names, 'hostname', 'hostnames')} from an account read.</p>` : '';
+  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + (names && !l.files.size ? '' : count) + front + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '');
 }
 function nodeDetail(n) {
   let h = `<h2>${esc(n.label)}</h2>`;
@@ -371,6 +433,7 @@ function nodeDetail(n) {
   if (n.kind === 'org') h += orgFacts(n.label);
   if (n.kind === 'service') { const s = D.services[n.label] || {}; h += `<p>${esc(s.kind || '')} service${s.operators && s.operators.length ? ', ' + esc(s.operators.join('; ')) : ''}.</p>`; }
   if (n.kind === 'region') return linkDetail(n.in[0]);
+  if (n.kind === 'host') return linkDetail(n.out[0]);
   if (n.kind === 'caller') return h + `<p>Does not reach ${esc(state.org)} itself. It calls a repository that does.</p>` + n.out.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
   if (n.files.size) h += `<p>${plural(n.files.size, 'file', 'files')} on the path to ${esc(state.org)}.</p>`;
   if (n.kind === 'repo') {
@@ -381,19 +444,27 @@ function nodeDetail(n) {
   }
   if (n.q.length) h += '<h3>Not evidenced</h3>' + questionList(n.q);
   if (rows.length && n.kind !== 'org') h += '<h3>Evidence</h3>' + rowsList(rows, 4);
+  if (n.fronts.length) { const pass = n.fronts.filter(through).length;
+    h += `<h3>In front of it</h3><p>${plural(n.fronts.length, 'hostname', 'hostnames')}: ${pass} with requests passing through ${esc(n.fronts[0].service)}, ${n.fronts.length - pass} where it answers the name only.</p>` + frontNote(n.fronts) + frontList(n.fronts, 6); }
   return h;
 }
 function overview() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
   const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dotN, 0), questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
-  $('#stats').innerHTML = [[n, n === 1 ? 'file reaches it' : 'files reach it'], [behind, 'more behind them, through imports'], [questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']]
-    .map(([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`).join('');
+  const fronts = frontsOf(A, state.repo), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
+  const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
+  // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
+  $('#stats').innerHTML = (fronts.length ? '<div class="cap">In the code</div>' : '') +
+    [[n, n === 1 ? 'file reaches it' : 'files reach it'], [behind, 'more behind them, through imports'], [questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') +
+    (fronts.length ? `<div class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</div>` +
+      [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') : '');
   let h = '';
   const fetchOnly = files && [...files.files].every(f => !m.links.some(l => l.calls.has(f)));
-  if (!n) h += `<p>No file in the scanned code calls it.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + (A.regions.length ? ' A repository places a dependency in one of its regions (dotted band).' : '') + '</p>';
+  if (!n) h += `<p>No file in the scanned code calls it.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + (A.regions.length ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '') + '</p>';
   else if (fetchOnly) h += `<p>None of the files calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.</p>`;
   A.regions.filter(g => !state.repo || g.repo === state.repo).forEach(g => h += `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
     `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`);
+  if (fronts.length) h += '<h3>In front of it</h3>' + frontNote(fronts) + frontList(fronts);
   if (questions.size) h += '<h3>Not evidenced, on this path</h3>' + questionList([...questions.values()].slice(0, 5)) + (questions.size > 5 ? `<p class="hint">and ${questions.size - 5} more; point at a “?” to see which.</p>` : '');
   const chain = A.longest.find(x => m.byId.has('R:' + x.callee) && (!state.repo || x.caller === state.repo || x.callee === state.repo));
   if (chain) h += '<h3>The longest chain, end to end</h3><ol class="ev">' + chain.imports.slice(0, -1).map(s => `<li>${esc(chain.caller)}/${esc(s)} imports</li>`).join('') +
@@ -415,21 +486,26 @@ function table() {
   $('#table').innerHTML = '<table><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>How</th><th>Evidence</th></tr>' +
     rows.map(r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td><td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`).join('') + '</table>' +
     (rows.length ? '' : '<p class="hint">No file calls it.</p>');
+  const fronts = frontsOf(M.A, state.repo);
+  if (fronts.length) $('#table').innerHTML += '<p class="hint" style="margin:14px 0 0">In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys).</p>' +
+    '<table><tr><th>Repository</th><th>Hostname</th><th>Leads to the app</th><th>Chain</th><th>How</th><th>Evidence</th></tr>' +
+    fronts.map(f => `<tr><td>${esc(f.repo)}</td><td>${esc(f.host)}</td><td>${esc(f.app)}</td><td>${esc(f.chain.join(' → '))}</td><td>${how(f)}</td><td>${esc(f.evidence)}${f.basis ? '; leads to the app because ' + esc(f.basis) : ''}</td></tr>`).join('') + '</table>';
 }
 
 // ---- controls
 function refresh(animate) {
   const A = D.answers[state.org];
-  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo)))].sort();
+  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].sort();
   if (state.repo && !repos.includes(state.repo)) state.repo = '';
   $('#repo').innerHTML = `<option value="">All projects (${repos.length})</option>` + repos.map(r => `<option${r === state.repo ? ' selected' : ''}>${esc(r)}</option>`).join('');
   $('#org').value = state.org;
   $('#note').textContent = `Ownership as of ${D.as_of}. Tests, benchmarks and spikes are left out. Fallbacks are not subtracted: a documented local alternative is noted in the evidence.`;
   history.replaceState(null, '', '#' + new URLSearchParams(state.repo ? { org: state.org, repo: state.repo } : { org: state.org }));
-  M = build(); layout(M); render(animate); detail(); table();
+  M = build(); layout(M); render(animate); detail(); table(); $('#tablebtn').textContent = tableLabel();
 }
 const names = Object.keys(D.answers).sort((a, b) => fileCount(D.answers[b]) - fileCount(D.answers[a]) || a.localeCompare(b));
-const reach = a => fileCount(a) ? plural(fileCount(a), 'file', 'files') : a.deploys.length ? plural(new Set(a.deploys.map(d => d.repo)).size, 'deployment', 'deployments') : 'a region a repository names';
+const reach = a => [fileCount(a) ? plural(fileCount(a), 'file', 'files') : a.deploys.length ? plural(new Set(a.deploys.map(d => d.repo)).size, 'deployment', 'deployments') : '',
+  a.fronts.length ? plural(frontsOf(a).length, 'hostname', 'hostnames') + ' by an account' : ''].filter(Boolean).join(', ') || 'a region a repository names';
 $('#org').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} · ${reach(D.answers[n])}</option>`).join('');
 const hash = new URLSearchParams(location.hash.slice(1));
 state.org = D.answers[hash.get('org')] ? hash.get('org') : (D.answers.Amazon ? 'Amazon' : names[0]);
@@ -438,14 +514,16 @@ $('#org').addEventListener('change', e => { state.org = e.target.value; state.pi
 $('#repo').addEventListener('change', e => { state.repo = e.target.value; state.pinned = state.hover = null; refresh(true); });
 $('#replay').addEventListener('click', () => render(true));
 $('#theme').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; });
-$('#tablebtn').addEventListener('click', e => { const t = $('#table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = t.hidden ? 'Show every file as a table' : 'Hide the table'; });
+const tableLabel = () => $('#table').hidden ? (M && M.A.fronts.length ? 'Show every file and hostname as a table' : 'Show every file as a table') : 'Hide the table';
+$('#tablebtn').addEventListener('click', e => { const t = $('#table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = tableLabel(); });
 const pick = e => { const g = e.target.closest('[data-node],[data-link]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { link: g.dataset.link }) : null; };
 svg.addEventListener('mousemove', e => { const a = pick(e); if (JSON.stringify(a) !== JSON.stringify(state.hover)) { state.hover = a; highlight(); detail(); } });
 svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
 svg.addEventListener('click', e => { state.pinned = pick(e); highlight(); detail(); });
 addEventListener('resize', () => { layout(M); render(false); });
 $('#foot').textContent = 'A band is as thick as the number of files on it. Dashed band: files that only fetch a file from the provider. Dotted band: a region the repository itself names. ' +
-  'Dashed line: deployed on it, where no file calls it. Grey dots: files that import their way to a file on the path, fainter the further away. “?” marks something the graph does not know; ✓ something the agent found and code checked.';
+  'Dashed line: deployed on it, where no file calls it. ' + (READS.length ? `Double line: not in the code. A hostname in a connected account (read ${READS.join(', ')}) leads to an app the repository deploys; ` +
+  'solid where requests pass through the provider, broken where it answers the name only. Hostnames are counted as hostnames, never as files, and their bars have no size. ' : '') + 'Grey dots: files that import their way to a file on the path, fainter the further away. “?” marks something the graph does not know; ✓ something the agent found and code checked.';
 refresh(true);
 </script>
 </body>

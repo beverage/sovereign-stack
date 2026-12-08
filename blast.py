@@ -4,8 +4,10 @@ Reads stack.rl read-only and writes one self-contained HTML page (blast.html). T
 any organisation the scanned code reaches, the same answer `queries.py --only what-if` prints:
 repository -> feature -> the service the code names -> the hops behind it -> the organisation, with
 the files that sit behind through imports, the repositories that call in from outside, and the open
-questions on the path. Nothing on the page is typed in by hand: every bar, band and label comes from
-a query below, most of them the very queries the command line runs.
+questions on the path. Beside what the code declares it draws what an account read observed in front
+of a repository (a hostname that leads to an app the repository deploys). Nothing on the page is
+typed in by hand: every bar, band and label comes from a query below, most of them the very queries
+the command line runs.
 """
 from __future__ import annotations
 
@@ -31,11 +33,34 @@ RETURN repo.name AS repo, feat.name AS feature, f.path AS file, u.via AS via, u.
 ORDER BY repo, feature, file, via
 """
 
-# Every organisation something reaches: by a file, by a deployment, or by a region a repository names.
+# What an account read shows in front of a repository, one row per hostname: the rows Q.WHAT_IF_FRONTS
+# prints, with the service, the date of the read, why the hostname leads to the app, and the sources
+# of the hops behind the service. None of this is in the code, so it never adds to a file count.
+FRONTS = f"""
+MATCH (repo:Repo)-[f:FRONTED_BY]->(s:Service)
+MATCH p = (s)-{Q.HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(o:Org)
+WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {Q.DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
+OPTIONAL MATCH (h:Host {{name: f.host}})-[pt:POINTS_TO]->(d) WHERE d.name = f.app
+RETURN repo.name AS repo, s.name AS service, f.host AS host, f.mode AS mode, f.app AS app, f.read AS read, f.evidence AS evidence,
+       min(pt.basis) AS basis, [n IN nodes(p) | n.name] AS chain, [r IN relationships(p) | type(r)] AS rels,
+       [r IN relationships(p) | r.source] AS sources, [r IN relationships(p) | r.as_of] AS dates, [r IN relationships(p) | r.note] AS notes, b.role AS role
+ORDER BY repo, host
+"""
+
+# Where a repository is deployed: query 2's own rows, with what each hop behind the host is and where
+# that was read, so a chain no file is on can still say "is operated by" rather than guess.
+_HOPS = ("[r IN relationships(p) | type(r)] AS rels, [r IN relationships(p) | r.source] AS sources, "
+         "[r IN relationships(p) | r.as_of] AS dates, [r IN relationships(p) | r.note] AS notes, last(relationships(p)).role AS role")
+DEPLOYS = Q.WHAT_IF_DEPLOYS.replace("d.detail AS detail", "d.detail AS detail, " + _HOPS)
+assert DEPLOYS != Q.WHAT_IF_DEPLOYS, "queries.WHAT_IF_DEPLOYS no longer returns d.detail: add the hop columns here another way"
+
+# Every organisation something reaches: by a file, by a deployment, by a region a repository names,
+# or by a hostname an account read found in front of a repository.
 TARGETS = f"""
 MATCH (o:Org) WHERE
   EXISTS {{ (:File)-[:USES]->(:Service {{kind: 'hosted'}})-{Q.HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o) }}
   OR EXISTS {{ (:Repo)-[:DEPLOYS_TO]->(:Service)-{Q.HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o) }}
+  OR EXISTS {{ (:Repo)-[:FRONTED_BY]->(:Service)-{Q.HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o) }}
   OR EXISTS {{ (:Org)-[:ACQUIRED_BY]->(o) }}
 RETURN o.name AS name ORDER BY name
 """
@@ -77,11 +102,12 @@ def build(store: Path, as_of: str) -> dict:
             "behind": rows(Q.BEHIND, **p),
             "across": rows(Q.ACROSS, **p),
             "longest": rows(Q.LONGEST, **p),
-            "deploys": rows(Q.WHAT_IF_DEPLOYS, **p),
+            "deploys": rows(DEPLOYS, **p),
             "regions": rows(Q.WHAT_IF_REGIONS, **p),
+            "fronts": rows(FRONTS, org=target, as_of=as_of),
             "aside": rows(Q.ASIDE, **p),
         }
-        if answer["rows"] or answer["deploys"] or answer["regions"]:
+        if answer["rows"] or answer["deploys"] or answer["regions"] or answer["fronts"]:
             if answer["rows"]:
                 answer["aside"] += rows(Q.ASIDE_CALLS, **p)
             else:  # the command line prints none of these when no file reaches the organisation
@@ -114,7 +140,8 @@ def main() -> None:
     page = template.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
     args.out.write_text(page, encoding="utf-8")
     print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['answers'])} organisations, "
-          f"{sum(len(a['rows']) for a in data['answers'].values())} chain rows, {len(data['questions'])} questions")
+          f"{sum(len(a['rows']) for a in data['answers'].values())} chain rows, "
+          f"{sum(len(a['fronts']) for a in data['answers'].values())} hostnames in front, {len(data['questions'])} questions")
 
 
 if __name__ == "__main__":

@@ -182,7 +182,10 @@ uv run python map.py
   repositories, features and provider chains that reach it, with the files behind them through imports,
   the repositories that call in from outside, and a "?" wherever the graph holds an open question. A
   band is as thick as the number of distinct files on it; pointing at any bar or band shows the evidence
-  line behind it. The numbers are the same queries `queries.py` runs.
+  line behind it. What an account read found in front of a repository is drawn apart, as a double line
+  through each hostname (solid where requests pass through the provider, broken where it answers the name
+  only), with the date of the read, and is counted in hostnames, never in files. The numbers are the same
+  queries `queries.py` runs.
 - `map.py` writes `map.html`, a single page showing where each dependency runs, who you sign with and
   who controls it. A dependency with no region written in the code is listed, never placed by guess.
   Country outlines come from `seed/world-110m.json` (`countries-110m.json` from the `world-atlas`
