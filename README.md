@@ -21,23 +21,10 @@ The agent starts with a store that knows about providers and nothing about you. 
 ends are its to-do list: a repository it has not read, an app the code calls that nobody deploys, a
 DNS zone, an account, an open question.
 
-```mermaid
-flowchart LR
-    L["One lead<br/>a repository or a domain"] --> F
-    F["Frontier<br/>what the graph leaves open"] -->|"the agent picks one entry<br/>and says why"| M
-    M["Move<br/>code does the read<br/>and checks the evidence"] --> J
-    J[("Journal<br/>one line per move")] --> G
-    G[("Relate store<br/>rebuilt from the journal")] --> F
-    G --> P["Live pages<br/>redraw as the store grows"]
-    G --> T["Trail<br/>how do you know?"]
-```
+![One lead, then a loop: the frontier lists what the graph leaves open, the agent picks one entry, code makes the move and checks the evidence, the journal records it, the store is rebuilt, and its open ends are the next frontier](docs/img/agent-loop.svg)
 
 The agent chooses; code does every read and every check. The agent never writes a query and cannot
 assert a fact: a fact enters the graph only when code has found the quoted line in the file.
-
-<table>
-<tr>
-<td width="62%">
 
 The prompt, in full:
 
@@ -64,14 +51,9 @@ m5  find-app   praxanto-billing  <- m4
     evidence: praxanto-booking app/billing_client.py:5 (env PRAXANTO_BILLING_URL)
 ```
 
-</td>
-<td>
+The page lists the same moves as they are made:
 
-<img src="docs/img/agent-moves.png" alt="The page lists the agent's moves as they are made, each with what it followed and what it found" />
-
-</td>
-</tr>
-</table>
+<p align="center"><img src="docs/img/agent-moves.png" width="440" alt="The page lists the agent's moves as they are made, each with the move it followed and what it found" /></p>
 
 **Scored against a full scan.** The committed store is the answer key. From one lead and 5 moves, the
 agent's store holds **79 of the 89** things the full scan holds for that stack. It names what it
@@ -93,10 +75,20 @@ clones nothing, and reads no web page yet.
 Where a dependency runs, who you sign with, and who controls it are three different questions with
 three different answers.
 
-| Runs in | Controlled by |
-|---|---|
-| ![Every dependency with a region written in the code runs in Paris or Frankfurt](docs/img/map-praxanto.png) | ![The same dependencies by where the group parent is incorporated: six outside the EU](docs/img/map-controlled-by.jpg) |
-| Every region the code writes down is in Paris or Frankfurt. Eight dependencies state no region and sit on the shelf below the map, not placed by guess. | The same stack by where each group parent is incorporated: 4 in the EU, 6 outside, 2 not stated. |
+<table>
+<tr>
+<th width="50%">Runs in</th>
+<th width="50%">Controlled by</th>
+</tr>
+<tr>
+<td><img src="docs/img/map-praxanto.png" alt="Every dependency with a region written in the code runs in Paris or Frankfurt" /></td>
+<td><img src="docs/img/map-controlled-by.png" alt="The same dependencies by where the group parent is incorporated: lines run from Europe to the United States and Singapore" /></td>
+</tr>
+<tr>
+<td>Every region the code writes down is in Paris or Frankfurt. Eight dependencies state no region and sit on the shelf below the map, not placed by guess.</td>
+<td>The same stack by where each group parent is incorporated: 4 in the EU, 6 outside, 2 not stated.</td>
+</tr>
+</table>
 
 Three rules hold on every screen:
 
