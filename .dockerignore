@@ -1,0 +1,13 @@
+# An allowlist: the build context holds only what the hosted pages and the Query API read. A deploy from
+# a working checkout must never upload demo-repos/ (cloned private repositories), a live store, account
+# snapshots, .env files or untracked notes, so everything is left out unless it is named here.
+*
+!.python-version
+!pyproject.toml
+!uv.lock
+!*.py
+!*.toml
+!*.template.html
+!stack.rl
+!seed/
+!hosted/start.sh

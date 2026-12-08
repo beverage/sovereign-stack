@@ -164,6 +164,50 @@ uv run python -m lead trail Amazon --store runs/replay.live
 To run the agent yourself, open this folder in a coding agent and paste a prompt from
 [`agent/START.md`](agent/START.md). The instructions name no particular agent.
 
+## The hosted version
+
+The same store, served read-only to anyone, with no password and no key. **Not deployed yet:** the
+address below is the one [`fly.toml`](fly.toml) asks for, and nothing answers there until it is.
+<!-- once `fly deploy` has run: say "at https://sovereign-stack.fly.dev" here and drop the line above -->
+
+- **The pages:** [`/blast.html`](https://sovereign-stack.fly.dev/blast.html) (what breaks) and
+  [`/map.html`](https://sovereign-stack.fly.dev/map.html) (where it runs, who you sign with, who
+  controls it), drawn from the committed `stack.rl`.
+- **The graph itself, in Cypher,** over Neo4j's HTTP Query API. Relate serves it; the database is
+  called `neo4j`. Every write is refused.
+
+```bash
+curl -s https://sovereign-stack.fly.dev/db/neo4j/query/v2 -H 'Content-Type: application/json' \
+  -d '{"statement": "MATCH (s:Service)-[:OPERATED_BY]->(o:Org {name: $org}) RETURN s.name", "parameters": {"org": "Amazon"}}'
+```
+
+From any web page, the same request with `fetch` works: cross-origin requests are allowed. A Query API
+client that asks for the discovery document at `/` with `Accept: application/json` gets Relate's.
+The labels, relationships and properties are in [`docs/REFERENCE.md`](docs/REFERENCE.md#the-graph).
+
+A statement runs for at most 10 seconds and may hold 192 MB of working memory. One that needs more is
+stopped with an error, and the query service starts again within a few seconds; the pages are served
+apart from it and stay up.
+
+**A copy goes to Neo4j Aura** for browsing in Neo4j's own tools: every node but packages, and the files
+that reach a service or another repository (841 nodes). Relate stays the store; the copy is pushed by
+[`hosted/aura_copy.py`](hosted/aura_copy.py) after a change. It has not been pushed yet.
+
+**How it is built.** One container ([`Dockerfile`](Dockerfile), [`fly.toml`](fly.toml)) on one Fly.io
+machine in Paris, behind Fly's TLS. [`hosted/start.sh`](hosted/start.sh) runs `relate serve --http`
+on the store loaded into memory, which makes it read-only, and `serve.py` for the pages, which also
+passes the Query API through so both share one address. The store is in the image, not on a volume:
+an image built from a commit serves that commit's `stack.rl` with that commit's pages and queries, and
+nothing on the machine can drift from the repository or be lost when it stops. A volume earns its place
+only when something written there must outlive the machine, which a read-only store never does. The
+same container runs locally:
+
+```bash
+docker build -t sovereign-stack . && docker run --rm -p 8080:8080 sovereign-stack
+```
+
+Live agent runs on the visitor's own key are designed, not built: [`docs/LIVE-RUNS.md`](docs/LIVE-RUNS.md).
+
 ## More
 
 | | |
