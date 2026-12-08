@@ -9,7 +9,7 @@
     color-scheme: dark;
     --surface: #191919; --panel: rgba(30, 30, 30, .92); --line: #3a3a3a;
     --text: #efefef; --text-2: #9c9c9c;
-    --land: #2b2b2b; --land-eu: #24364c; --coast: #191919;
+    --land: #363636; --land-eu: #27405f; --coast: #191919;
     --eu: #338ced; --out: #e76624; --unk: #8d8d8d;
   }
   :root[data-theme="light"] {
@@ -431,7 +431,8 @@ function detail() {
     h += '<h3>In these projects</h3><ul>';
     for (const repo of n.repos) {
       const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
-      h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` : '');
+      h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` +
+        (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') : '');
       for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file)' : ''}</div>`;
       if (!mine.some(x => x.evidence) && use) h += `<div class="ev">e.g. ${esc(use.example)}</div>`;
       h += '</li>';
@@ -491,10 +492,13 @@ let drag = null, moved = false;
 svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty }; moved = false; });
 addEventListener('pointermove', e => {
   if (!drag) return;
+  // A button released outside the window never reports pointerup; without this the map follows the pointer for good.
+  if (!e.buttons) { drag = null; svg.classList.remove('dragging'); return; }
   if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { moved = true; svg.classList.add('dragging'); }
   if (moved) { state.view = { ...state.view, tx: drag.tx + e.clientX - drag.x, ty: drag.ty + e.clientY - drag.y }; render(false); }
 });
-addEventListener('pointerup', () => { drag = null; svg.classList.remove('dragging'); });
+const drop = () => { drag = null; svg.classList.remove('dragging'); };
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 svg.addEventListener('wheel', e => {
   e.preventDefault();
   const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k;

@@ -67,6 +67,7 @@ USES = """
 MATCH (f:File)-[u:USES]->(s:Service {kind: 'hosted'})
 WHERE NOT f.test AND NOT f.probe
 RETURN f.repo AS repo, s.name AS service, count(DISTINCT f) AS files,
+       count(DISTINCT CASE WHEN coalesce(u.mode, 'call') = 'call' THEN f END) AS calling,
        min(u.evidence + '  (' + u.via + ')') AS example
 """
 
@@ -125,7 +126,7 @@ def collect(conn, outline: Path) -> dict:
         "orgs": orgs,
         "services": services,
         "assets": rows(ASSETS),
-        "uses": {f"{r['repo']}|{r['service']}": {"files": r["files"], "example": r["example"]} for r in rows(USES)},
+        "uses": {f"{r['repo']}|{r['service']}": {"files": r["files"], "calling": r["calling"], "example": r["example"]} for r in rows(USES)},
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
         "world": world_outline(outline),
     }
