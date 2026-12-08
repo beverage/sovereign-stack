@@ -1,5 +1,8 @@
 {
   "name": "flanova-web",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@teamhanko/hanko-elements": "*"
+  }
 }

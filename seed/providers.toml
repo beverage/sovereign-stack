@@ -1172,3 +1172,70 @@ operator = "Scaleway"
 tokens = ["scw", "scaleway"]
 hosts = ["smtp.tem.scaleway.com"]
 mentions = ['Scaleway Transactional Email']
+
+# ---- added for the sign-in role in the Flanova example (2026-12-08). Rows only; no row above is changed.
+
+[[org]]
+name = "Hanko"
+entity = "Hanko GmbH"
+incorporated_in = "DE"
+contract_law = "Germany"
+note = "German GmbH in the commercial register of the District Court of Kiel, HRB 19885 KI, per its legal notice and its terms. Terms of Service version 1.0, effective 2026-08-11, under German law (section 20.11); they cover the hosted service and not self-hosted Hanko software. No parent is named on the pages read; the register's list of shareholders was not read. Hosting: the data processing agreement says customer personal data 'is stored exclusively in data centers located in Germany' and authorises three subprocessors, each with processing location Germany: Amazon Web Services EMEA SARL and Hetzner Online GmbH for cloud hosting, and adesso as a service GmbH for managed cloud operations. It adds that a listed subprocessor is not necessarily processing data yet."
+source = "https://www.hanko.io/legal-notice ; https://www.hanko.io/terms ; https://www.hanko.io/dpa"
+office = "Kiel"
+office_kind = "address in the legal notice (Ringstraße 19)"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Hetzner"
+entity = "Hetzner Online GmbH"
+incorporated_in = "DE"
+note = "German GmbH, Ansbach register, HRB 6089, Industriestr. 25, Gunzenhausen, per its legal notice. Read only as the far end of a hop; its terms, ownership and data centres were not read."
+source = "https://www.hetzner.com/legal/legal-notice/"
+as_of = "2026-12-08"
+
+[[place]]
+name = "Kiel"
+country = "DE"
+lat = 54.32
+lon = 10.14
+
+# A tenant's address is <tenant id>.hanko.io, the id shaped like a UUID (https://docs.hanko.io/quickstarts/frontend/react).
+# The pattern asks for that shape so that docs.hanko.io or www.hanko.io in a comment is not read as a use.
+[[service]]
+name = "Hanko Cloud"
+kind = "hosted"
+operator = "Hanko"
+tokens = ["hanko"]
+hosts = ["*-*-*-*-*.hanko.io"]
+mentions = ['\bHanko Cloud\b']
+
+# The client library talks to whichever Hanko it is pointed at, hosted or self-hosted, so it is not a use of Hanko Cloud by itself.
+[[service]]
+name = "Hanko"
+kind = "self-hostable"
+tokens = ["hanko"]
+mentions = ['\bHanko\b(?! Cloud)']
+npm = ["@teamhanko/*"]
+
+# No pattern on this row: nothing in a repository is recognised as it. It exists as the far end of a hop.
+[[service]]
+name = "Hetzner"
+kind = "hosted"
+operator = "Hetzner"
+
+[[hop]]
+from = "Hanko Cloud"
+rel = "HOSTED_ON"
+to = "AWS"
+source = "https://www.hanko.io/dpa"
+as_of = "2026-12-08"
+note = "Schedule 3 of the data processing agreement authorises Amazon Web Services EMEA SARL for 'cloud hosting; computing; databases; storage; networking; backups; transactional email delivery through Amazon Simple Email Service (SES)', processing location Germany. The schedule says a listed subprocessor is not necessarily processing data yet, and lists Hetzner Online GmbH for the same activities, so which of the two carries a given tenant is not stated."
+
+[[hop]]
+from = "Hanko Cloud"
+rel = "HOSTED_ON"
+to = "Hetzner"
+source = "https://www.hanko.io/dpa"
+as_of = "2026-12-08"
+note = "Schedule 3 of the data processing agreement authorises Hetzner Online GmbH for 'cloud hosting; computing; databases; storage; networking; backups', processing location Germany, with the same caveat as for Amazon Web Services."
