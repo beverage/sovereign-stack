@@ -94,7 +94,7 @@ Click the bar **Qovery AI gateway**.
 > Each has its file and line. Sixty-eight more files import those ten. And four questions on that path
 > are open: the page lists them instead of guessing.
 
-They see: `10 files reach it · 68 more behind them, through imports · 4 open questions on the path`,
+They see: `10 files reach it · 68 more files import their way to them · 4 open questions on the path`,
 then the panel `Qovery AI gateway · hosted service, Qovery (BIRDSIGHT SAS) · 1 file on the path to
 Amazon`, with `q38` and `q76` under "Not evidenced" and `apps/web/src/server/model.ts` under "Evidence".
 **[room]** The evidence lines show setting names from the repository's `.env.example`
@@ -134,7 +134,7 @@ m3 scan-repo     par-hack-game
 
 and on L1: `Read from the store stage.live`, the list "Moves so far in this store" growing from `m0` to
 `m3`, then the bands `par-hack-game · 7 → Gradium · 7 → AWS · 7 → Amazon · 7` with
-`7 files reach it · 5 more behind them, through imports · 1 open question on the path`.
+`7 files reach it · 5 more files import their way to them · 1 open question on the path`.
 **[room]** The moves print the Cloudflare account id `1fce8a17`, the Vercel team id `39fc4845` and the
 public DNS target `88544ee5a6b49de7.vercel-dns-017.com`. The two ids are what `queries.py --only account`
 already prints. Your call whether they go on the projector.
