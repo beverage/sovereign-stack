@@ -173,6 +173,7 @@
   #v-where .who.way rect.mark { fill: var(--surface); stroke: var(--c); stroke-width: 1.6; }
   #v-where .who text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; }
   #v-where .who text.place { fill: var(--text-2); font-size: 11px; }
+  #v-where .who text tspan.aside { fill: var(--text-2); }
   #v-where .who circle.key { fill: var(--c); }
   #v-where .who line.lead { stroke: var(--text-2); stroke-width: .8; opacity: .7; }
   #v-where .dim .arc, #v-where .dim .pin, #v-where .dim .who text.name, #v-where .dim .who circle.key, #v-where .dim .who line.lead { opacity: .12; }
@@ -287,7 +288,7 @@
   <p class="lens-note" id="w-scope" hidden></p>
   <div class="row">
     <select id="w-repo" aria-label="Project"></select>
-    <button class="ghost" id="w-zoom" title="Switch between Europe and the world">Europe</button>
+    <button class="ghost" id="w-zoom" title="Switch between Europe and the world">Show Europe</button>
   </div>
   <div class="seg" role="group" aria-label="Colour by">
     <button data-lens="runs" aria-pressed="false">Runs in</button>
@@ -642,7 +643,7 @@ function render(animate) {
   if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, 'files behind, by imports', 'end');
   const hosts = m.nodes.some(n => n.kind === 'host'), features = m.nodes.some(n => n.kind === 'feature');
   const named = m.nodes.filter(n => n.col === 2), inCode = named.some(n => n.in.some(l => l.kind !== 'front')), inFront = named.some(n => n.in.some(l => l.kind === 'front'));
-  h += head(colX(0), 'repository') + head(colX(1), hosts ? (features ? 'feature · hostname' : colX(1) - colX(0) > 210 ? 'hostname, by an account' : 'hostname') : 'feature') +
+  h += head(colX(0), 'repository') + head(colX(1), hosts ? (features ? 'folder · hostname' : colX(1) - colX(0) > 210 ? 'hostname, by an account' : 'hostname') : 'folder') +
        head(colX(2), inFront ? (inCode ? 'named in the code · in front' : 'in front of it') : m.nCols < 5 ? 'named in the code' : colX(m.nCols - 1) - colX(2) > 340 ? 'named in the code, then what stands behind it' : 'provider chain') + head(colX(m.nCols - 1), 'organisation');
   const room = colX(1) - colX(0) - BAR - 22;  // what a label in one column may take before it meets the next
   // a line an account read adds runs level past the labels of its column before it turns, so it crosses no text
@@ -692,7 +693,7 @@ function render(animate) {
     }
     let count = n.kind === 'elsewhere' ? ` · in ${esc(where(n.label))}`
       : n.kind === 'caller' ? ` · calls ${esc([...new Set(n.out.map(l => l.b.label))].join(', '))}` + (n.elsewhere ? ` · from ${esc(where(n.label))}` : '')
-      : n.files.size ? ` · ${n.files.size}` + (n.ext && n.kind === 'org' ? ` + ${n.ext} by region` : '') + (n.out.some(l => l.kind === 'deploy') ? ', deployed on it' : '')
+      : n.files.size ? ` · ${n.files.size}` + (n.ext && n.kind === 'org' ? `, and ${n.ext} more by region` : '') + (n.out.some(l => l.kind === 'deploy') ? ', deployed on it' : '')
       : n.ext ? ` · ${n.ext}` : n.out.some(l => l.kind === 'deploy') ? ' · deployed on it' : '';
     // hostnames are named as hostnames, beside any count of files and never added to it; a repository's own are drawn next to it
     if (n.hosts.size && n.kind !== 'repo') count += (count ? ', ' : ' · ') + plural(n.hosts.size, 'hostname', 'hostnames');
@@ -733,14 +734,27 @@ function highlight() {
 }
 
 // ---- the panel
-const evidence = r => `<li><b>${state.repo ? '' : esc(r.repo) + '/'}${esc(r.file)}</b>${r.mode === 'download' ? ' <span class="hint">(fetches a file, does not call)</span>' : ''}` +
-  `<div class="ev">${esc(r.evidence)} (${esc(r.via)})<br>because ${esc(r.basis)}<br>${esc(r.confidence)} confidence` +
-  (r.alt_local ? `<br>local alternative documented: ${esc(r.alt_local)}` : '') + `</div></li>`;
+// One entry per file, with each piece of evidence found in it under its name: a file is named once, as it is counted once.
+const evidence = rs => { const r = rs[0];
+  return `<li><b>${state.repo ? '' : esc(r.repo) + '/'}${esc(r.file)}</b>${rs.every(x => x.mode === 'download') ? ' <span class="hint">(fetches a file, does not call)</span>' : ''}` +
+    rs.map(x => `<div class="ev">${esc(x.evidence)} (${esc(x.via)})<br>because ${esc(x.basis)}<br>${esc(x.confidence)} confidence` +
+      (x.alt_local ? `<br>local alternative documented: ${esc(x.alt_local)}` : '') + '</div>').join('') + '</li>'; };
 function rowsList(rows, limit = 6) {
-  const seen = new Set(), unique = rows.filter(r => { const k = r.repo + r.file + r.via; return !seen.has(k) && seen.add(k); });
-  return `<ul>${unique.slice(0, limit).map(evidence).join('')}</ul>` + (unique.length > limit ? `<p class="hint">and ${unique.length - limit} more; the table lists every one.</p>` : '');
+  const seen = new Set(), files = new Map();
+  for (const r of rows) { const k = r.repo + '|' + r.file + '|' + r.via; if (seen.has(k)) continue; seen.add(k);
+    const f = r.repo + '|' + r.file; files.set(f, [...(files.get(f) || []), r]); }
+  const list = [...files.values()];
+  return `<ul>${list.slice(0, limit).map(evidence).join('')}</ul>` + (list.length > limit ? `<p class="hint">and ${plural(list.length - limit, 'more file', 'more files')}; the table lists every one.</p>` : '');
 }
-const questionList = qs => `<ul>${qs.map(q => `<li><b>${esc(q.id)}</b> ${esc(q.text)}${q.looks ? ` <span class="hint">(searched ${q.looks}×, nothing found)</span>` : ''}</li>`).join('')}</ul>`;
+// Questions often give the same reason after the question ("No region is written …"): it is said once, after them.
+function questionList(qs) {
+  const split = q => { const i = q.text.indexOf('? '); return i < 0 ? [q.text, ''] : [q.text.slice(0, i + 1), q.text.slice(i + 2)]; };
+  const by = new Map(); qs.forEach(q => { const why = split(q)[1]; if (why) by.set(why, [...(by.get(why) || []), q.id]); });
+  const shared = new Map([...by].filter(([, ids]) => ids.length > 1));
+  const and = ids => ids.length > 1 ? ids.slice(0, -1).join(', ') + ' and ' + ids[ids.length - 1] : ids[0];
+  return `<ul>${qs.map(q => `<li><b>${esc(q.id)}</b> ${esc(shared.has(split(q)[1]) ? split(q)[0] : q.text)}${q.looks ? ` <span class="hint">(searched ${q.looks}×, nothing found)</span>` : ''}</li>`).join('')}</ul>` +
+    [...shared].map(([why, ids]) => `<p class="hint">${ids.length === qs.length ? 'For each' : 'For ' + esc(and(ids))}: ${esc(why)}</p>`).join('');
+}
 function orgFacts(name) {
   const o = D.orgs[name]; if (!o) return '';
   const where = o.incorporated_in !== 'unknown' ? `incorporated in ${esc(o.incorporated_in)}` : 'incorporated in a place its sources do not state' + (o.located_in ? `; address given: ${esc(o.located_in)}` : '');
@@ -1048,13 +1062,21 @@ const svg = $('#w-map'), PANEL = 330, RAD = Math.PI / 180, L0 = -10;
 const LENS = {
   runs: {
     note: 'Where each dependency runs, taken only from a region the code or its deploy config writes down. Nothing is placed by guess: the rest sit on the shelf below the map.',
-    labels: ['run in the EU', 'run outside the EU', 'no region in the code'], view: 'europe' },
+    labels: ['runs in the EU', 'runs outside the EU', 'no region in the code'], view: 'europe',
+    // under a number the verb agrees with it: 1 runs, 0 and 6 run
+    counted: [n => (n === 1 ? 'runs' : 'run') + ' in the EU', n => (n === 1 ? 'runs' : 'run') + ' outside the EU', () => 'no region in the code'],
+    known: (k, t, scope) => `A region is written in the code for ${k} of ${t} in ${scope}`,
+    rest: n => `${n} ${n === 1 ? 'has none and is' : 'have none and are'} not placed on the map.` },
   signs: {
     note: 'The company an EU customer signs the contract with, at the address its own terms or a public register give. A lens you choose, not a verdict.',
-    labels: ['sign with an EU entity', 'sign with one outside the EU', 'entity or address not stated'], view: 'world' },
+    labels: ['sign with an EU entity', 'sign with one outside the EU', 'entity or address not stated'], view: 'world',
+    known: (k, t, scope) => `The company you sign with is stated for ${k} of ${t} in ${scope}`,
+    rest: n => `For ${n}, it is not.` },
   controls: {
-    note: 'The group parent behind that company, coloured by where it is incorporated. Thin lines are hidden hops: what the dependency itself runs on, or whose model it serves.',
-    labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world' },
+    note: 'The group parent behind that company, pinned at its head office and coloured by where it is incorporated. Thin lines are hidden hops: what the dependency itself runs on, or whose model it serves.',
+    labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world',
+    known: (k, t, scope) => `Where the group parent is incorporated is stated for ${k} of ${t} in ${scope}`,
+    rest: n => `For ${n}, it is not.` },
 };
 const state = { lens: 'controls', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
 const wsOf = repo => WS.of.Repo[repo] || null;
@@ -1100,7 +1122,7 @@ const VIEWS = {
 // Only the latest flight moves the map: one begun while another is under way stops it.
 let flight = 0;
 function flyTo(name, done) {
-  state.zoom = name; $('#w-zoom').textContent = name === 'europe' ? 'World' : 'Europe';
+  state.zoom = name; $('#w-zoom').textContent = name === 'europe' ? 'Show the world' : 'Show Europe';
   const from = state.view, to = VIEWS[name](), start = performance.now(), ms = from ? 900 : 0, turn = ++flight;
   let landed = false;
   const step = now => {
@@ -1278,13 +1300,18 @@ function render(animate) {
   $('#w-pins').innerHTML = pins;
 
   // company markers; their names sit in a column beside each group of markers, so they never run into each other
+  // Under Controlled by a pin is the head office: where that is not the country of incorporation, the label says so
+  const elsewhere = t => t.role === 'control' && t.country && D.places[t.place] && D.places[t.place].country !== t.country;
+  const label = t => t.name + (elsewhere(t) ? ' · incorporated in ' + t.country : '');
   for (const c of clusters) {
     c.named = c.items.filter(t => !t.way).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
     const ways = c.items.filter(t => t.way);
     c.size = c.named.length ? 5 + Math.min(5, c.named.length * .6) : 3.6;
     c.colour = c.named.length ? cls(c.named[0].country) : cls(ways[0].country);
     c.lines = c.named.length ? c.named : (close ? ways : []);
-    c.left = c.x < (W - PANEL) * .42;
+    // names go left of markers on the left of the map, and of any marker whose names would run under the panel
+    const wide = Math.max(0, ...c.lines.map(t => label(t).length * 6.6));
+    c.left = c.x < (W - PANEL) * .42 || c.x + c.size + 14 + wide > W - PANEL - 12;
     c.h = c.lines.length * 15 + 16;
   }
   for (const left of [true, false]) {
@@ -1314,7 +1341,7 @@ function render(animate) {
     lines.forEach((t, i) => {
       const y = y0 + i * 15;
       who += `<circle class="key" style="fill:var(--${cls(t.country)})" cx="${x + (left ? 4 : -4)}" cy="${y}" r="3" data-target="${esc(t.key)}"/>` +
-             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}">${esc(t.name)}</text>`;
+             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}">${esc(t.name)}${elsewhere(t) ? `<tspan class="aside"> · incorporated in ${esc(t.country)}</tspan>` : ''}</text>`;
     });
     if (lines.length) {
       const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
@@ -1396,11 +1423,14 @@ function panel() {
   for (const n of nodes) count[nodeClass(n)]++;
   $('#w-note').textContent = L.note;
   const sw = c => `<i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>`;
-  $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span>${sw(c)}${L.labels[i]}</span></div>`).join('');
+  $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span>${sw(c)}${L.counted ? L.counted[i](count[c]) : L.labels[i]}</span></div>`).join('');
   $('#w-key').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<span class="${c}">${sw(c)}${L.labels[i]}</span>`).join('');
   document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
   const chosen = WS.workspaces.find(w => w.key === state.ws);
-  $('#w-sub').textContent = `${nodes.length} dependencies in ${state.repo || (chosen ? chosen.repos.length : D.repos.length) + ' repositories'}, read from the graph on ${D.generated}`;
+  // the answer: what the lens can say, split inside and outside the EU, and for how many it cannot say anything
+  const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : 'all workspaces');
+  $('#w-sub').textContent = !total ? `No dependency has been read in ${scope}.`
+    : L.known(known, total === 1 ? '1 dependency' : total + ' dependencies', scope) + (known ? `: ${count.eu} in the EU, ${count.out} outside it.` : '.') + (count.unk ? ' ' + L.rest(count.unk) : '');
   // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
   if (!D.repos.length) $('#w-sub').textContent = LIVE && !heard ? 'Reading the store: the first read has not come back yet.'
     : 'Nothing has been read yet. ' + (LIVE && !have ? 'The store could not be read: see the next line.'
@@ -1478,7 +1508,7 @@ function settle() {
   $('#w-ws').innerHTML = '<option value="">All workspaces</option>' + WS.workspaces.map(w => `<option value="${esc(w.key)}">${esc(w.label)} · ${w.repos.length} ${w.repos.length === 1 ? 'repository' : 'repositories'}</option>`).join('');
   $('#w-wsrow').hidden = !WS.workspaces.length;  // a store built before workspaces existed: nothing to choose
   $('#w-foot').textContent = (D.world.missing ? 'Country outlines are missing (' + D.world.missing + '). ' : '') +
-    'Tests, benchmarks and spikes are left out. Dashed pins have a region from a default value, or from a line the agent found in the project\'s documents; dotted lines start from a dependency whose location is not known. Blue and orange say inside or outside the EU under the lens above, nothing more.';
+    (D.generated ? `Read from the graph on ${D.generated}. ` : '') + 'Tests, benchmarks and spikes are left out. Dashed pins have a region from a default value, or from a line the agent found in the project\'s documents; dotted lines start from a dependency whose location is not known. Blue and orange say inside or outside the EU under the lens above, nothing more.';
   drawLand(); trail();
 }
 // The moves made so far in the store on screen, read from the graph: which lead, which move, what it found.

@@ -254,17 +254,19 @@ uv run python -m lead replay runs/afterflow.jsonl --store runs/stage.live
 | 4:40 to 4:55 | 6. Close | |
 
 **1b. Whose is it?** On S2, press `3` for "Controlled by". The lens is on screen: "The group parent behind
-that company, coloured by where it is incorporated." Click **Supabase, Inc.**
+that company, pinned at its head office and coloured by where it is incorporated." Click **Supabase, Inc.**
 
 > Same repository, another question: who stands behind each dependency. The lens is on screen and it is
 > the only one: where the group parent is incorporated. Two inside the EU, five outside. Supabase: you
 > sign with a Singapore company, the parent is incorporated in the US, and both sources are on the panel
 > with the date they were read.
 
-They see: `7 dependencies in move-together`, `2 parent incorporated in the EU · 5 parent incorporated
-outside the EU · 0 incorporation not stated`, and the panel `Supabase, Inc.: incorporated in US; office:
-Singapore … Customers sign by default with Supabase Pte. Ltd. (SG).` The pin stays in Singapore under
-this lens; say "the parent is incorporated in the US" and do not point at the pin as if it were the US.
+They see: `Where the group parent is incorporated is stated for 7 of 7 dependencies in move-together: 2 in
+the EU, 5 outside it.`, `2 parent incorporated in the EU · 5 parent incorporated outside the EU · 0
+incorporation not stated`, the map label `Supabase, Inc. · incorporated in US`, and the panel `Supabase,
+Inc.: incorporated in US; office: Singapore … Customers sign by default with Supabase Pte. Ltd. (SG).` The
+pin is the head office the SEC record gives, in Singapore, and its label says where the parent is
+incorporated: point at the label, not at the pin as if it were the US.
 
 **3b. The moves are in the graph.**
 
