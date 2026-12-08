@@ -1,0 +1,266 @@
+{
+ "service": "Fly.io",
+ "cloud": "fly",
+ "org": "levelang-staging",
+ "read": "2026-12-08",
+ "by": "fly CLI v0.5.10",
+ "apps": [
+  {
+   "name": "levelang-backend-staging",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "stopped",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/levelang-backend-staging",
+     "built_from": "beverage/levelang-backend",
+     "commit": "d40d0db01d00"
+    },
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/levelang-backend-staging",
+     "built_from": "beverage/levelang-backend",
+     "commit": "d40d0db01d00"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "DEBUG",
+    "ENVIRONMENT",
+    "FLY_PROCESS_GROUP",
+    "GOOGLE_CLOUD_PROJECT",
+    "OTEL_DEPLOYMENT_ENVIRONMENT",
+    "OTEL_SERVICE_NAME",
+    "OTEL_SERVICE_NAMESPACE",
+    "PRIMARY_REGION",
+    "REQUIRE_AUTH"
+   ],
+   "secret_names": [
+    "GEMINI_API_KEY",
+    "GEMINI_BACKEND",
+    "GOOGLE_CLOUD_PROJECT",
+    "GOOGLE_CREDENTIALS_B64",
+    "GOOGLE_SA_JSON",
+    "GRADIUM_API_KEY",
+    "GRAFANA_CLOUD_API_KEY",
+    "GRAFANA_CLOUD_INSTANCE_ID",
+    "LEVELANG_DEFAULT_MODEL",
+    "LEVELANG_DEFAULT_PROVIDER",
+    "LEVELANG_LANGUAGE_MODELS",
+    "MISTRAL_API_KEY",
+    "OPENAI_API_KEY",
+    "OPENAI_PRIORITY_TIER",
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "REDIS_HOST",
+    "REDIS_PASSWORD",
+    "SERVICE_API_KEY",
+    "SUPABASE_ANON_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_URL",
+    "TRANSCRIPTION_MODEL",
+    "TRANSCRIPTION_PROVIDER",
+    "WORDS_PICK_MODEL"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 224,
+    "status": "complete",
+    "at": "2026-12-08"
+   }
+  },
+  {
+   "name": "levelang-datadog-staging",
+   "status": "suspended",
+   "machines": [],
+   "volumes": [],
+   "env_names": [],
+   "secret_names": [
+    "DD_API_KEY"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 7,
+    "status": "complete",
+    "at": "2026-04-23"
+   }
+  },
+  {
+   "name": "levelang-mcp-app-staging",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-07",
+     "image": "registry.fly.io/levelang-mcp-app-staging",
+     "built_from": "beverage/levelang-mcp-app",
+     "commit": "e68ccb0da75f"
+    },
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-07",
+     "image": "registry.fly.io/levelang-mcp-app-staging",
+     "built_from": "beverage/levelang-mcp-app",
+     "commit": "e68ccb0da75f"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "LEVELANG_API_BASE_URL",
+    "NODE_ENV",
+    "PRIMARY_REGION",
+    "__HOST",
+    "__PORT"
+   ],
+   "secret_names": [
+    "LEVELANG_API_BASE_URL",
+    "LEVELANG_API_KEY",
+    "MCP_APP_PUBLIC_URL",
+    "SUPABASE_URL"
+   ],
+   "hostnames": [
+    "mcp-app.levelang.app"
+   ],
+   "last_release": {
+    "version": 26,
+    "status": "complete",
+    "at": "2026-12-07"
+   }
+  },
+  {
+   "name": "levelang-mcp-staging",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-07",
+     "image": "registry.fly.io/levelang-mcp-staging",
+     "built_from": "beverage/levelang-mcp",
+     "commit": "dd6bb647e3ee"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "LEVELANG_API_BASE_URL",
+    "LOG_FORMAT",
+    "LOG_LEVEL",
+    "MCP_HOST",
+    "MCP_PORT",
+    "MCP_TRANSPORT",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "LEVELANG_API_KEY",
+    "MCP_API_KEYS"
+   ],
+   "hostnames": [
+    "mcp.levelang.app"
+   ],
+   "last_release": {
+    "version": 25,
+    "status": "complete",
+    "at": "2026-12-07"
+   }
+  },
+  {
+   "name": "levelang-monitor-staging",
+   "status": "suspended",
+   "machines": [],
+   "volumes": [],
+   "env_names": [],
+   "secret_names": [
+    "API_BASE_URL",
+    "REDIS_HOST",
+    "REDIS_PASSWORD",
+    "SERVICE_API_KEY"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 38,
+    "status": "complete",
+    "at": "2026-07-01"
+   }
+  },
+  {
+   "name": "levelang-redis-staging",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-11-09",
+     "image": "registry.fly.io/levelang-redis-staging",
+     "built_from": "beverage/levelang-backend",
+     "commit": "e1b378da73c1"
+    },
+    {
+     "region": "ams",
+     "state": "started",
+     "updated": "2026-11-09",
+     "image": "registry.fly.io/levelang-redis-staging",
+     "built_from": "beverage/levelang-backend",
+     "commit": "e1b378da73c1"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "ENVIRONMENT",
+    "FLY_PROCESS_GROUP",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "REDIS_PASSWORD"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 37,
+    "status": "complete",
+    "at": "2026-11-04"
+   }
+  },
+  {
+   "name": "levelang-voice-demo",
+   "status": "suspended",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "suspended",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/levelang-voice-demo",
+     "built_from": null,
+     "commit": null
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "BACKEND_URL",
+    "FLY_PROCESS_GROUP",
+    "PORT",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "DEMO_EMAIL",
+    "DEMO_PASSWORD",
+    "PASSCODE",
+    "SESSION_SECRET",
+    "SUPABASE_ANON_KEY",
+    "SUPABASE_URL"
+   ],
+   "hostnames": [
+    "voice.levelang.app"
+   ],
+   "last_release": {
+    "version": 3,
+    "status": "complete",
+    "at": "2026-10-20"
+   }
+  }
+ ]
+}

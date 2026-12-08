@@ -54,6 +54,10 @@ reconnect. Without it the server shows the committed snapshot `stack.rl`, which 
 (Question {id, kind, status, text, repo, subject, opened, looks})-[:ABOUT]->(Asset|Org|Repo|Service)
 (Fact {id, value, quote, evidence, checked, by, as_of})-[:ANSWERS]->(Question)
 (Look {places, note, on})-[:FOR]->(Question)
+(Account {org, read, by})-[:WITH]->(Service)                          a provider account that was read
+(Account)-[:RUNS]->(Deployment {name, status, machines, started, built_from, commit, last_release, secret_names, env_names})
+(Deployment)-[:RUNS_IN {machines, started, read, evidence}]->(Region)   observed, beside the declared (Asset)-[:IN]->(Region)
+(Asset)-[:OBSERVED_AS]->(Deployment)-[:BUILT_FROM {commit, evidence}]->(Repo)
 ```
 
 - `File.test` and `File.probe` mark tests and benchmark or spike scripts. Leave both out of every

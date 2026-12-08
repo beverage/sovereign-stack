@@ -1,0 +1,49 @@
+{
+ "service": "Fly.io",
+ "cloud": "fly",
+ "org": "levelang-app",
+ "read": "2026-12-08",
+ "by": "fly CLI v0.5.10",
+ "apps": [
+  {
+   "name": "levelang-website",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "suspended",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/levelang-website",
+     "built_from": "beverage/levelang-website",
+     "commit": "cdcb436dd829"
+    },
+    {
+     "region": "cdg",
+     "state": "suspended",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/levelang-website",
+     "built_from": "beverage/levelang-website",
+     "commit": "cdcb436dd829"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "PUBLIC_SIGNUP_ENABLED",
+    "PUBLIC_WAITLIST_API_URL"
+   ],
+   "hostnames": [
+    "levelang.app",
+    "www.levelang.app"
+   ],
+   "last_release": {
+    "version": 65,
+    "status": "complete",
+    "at": "2026-11-04"
+   }
+  }
+ ]
+}

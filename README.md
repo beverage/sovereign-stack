@@ -287,6 +287,10 @@ Three node types sit beside the code and provider graph:
 (Repo)-[:HAS_ASSET]->(Asset)-[:OF]->(Service)
 (Asset)-[:IN {evidence, confidence}]->(Region)-[:AT]->(Place)
 (Org)-[:OFFICE {role, entity}]->(Place)
+(Account {org, read, by})-[:WITH]->(Service)             a provider account that has been read
+(Account)-[:RUNS]->(Deployment {status, machines, started, commit, secret_names, env_names})
+(Deployment)-[:RUNS_IN {machines, started, read, evidence}]->(Region)
+(Asset)-[:OBSERVED_AS]->(Deployment)-[:BUILT_FROM {commit, evidence}]->(Repo)
 ```
 
 How a `USES` edge is decided (`scan/attribute.py`): a hostname written in code or an SDK import is the
@@ -303,6 +307,47 @@ Hugging Face. The queries say so: under the lens, Hugging Face is reached by 6 f
 
 Test files, and benchmark or spike scripts, are flagged by path and left out of every count. Their
 edges stay in the graph and the queries print them on a separate line.
+
+## A second source: the account
+
+The code says what a repository is set up to do. A provider account says what is running. `account/`
+reads a Fly.io organisation through the `fly` command line and keeps what it shows beside what the
+code declares, never in place of it:
+
+```bash
+uv run python -m account fly levelang-staging levelang-app
+```
+
+```bash
+uv run python queries.py --only account
+```
+
+It runs read-only listings only (apps, machines, volumes, releases, certificates, and the names of
+secrets and environment variables). A setting's value is never kept: the collector drops it before
+anything is written. Each read is saved under `account/snapshots/` and replayed by every scan, so the
+store rebuilds from a clone without access to the account.
+
+On the two organisations read on 8 December 2026 (8 apps), the comparison shows:
+
+- **Where it runs.** `levelang-redis-staging` is declared in `cdg` (Paris) and has one machine there
+  and one in `ams` (Amsterdam).
+- **Whether it is live.** Each declared deployment gets a line: deployed or suspended, how many
+  machines were started at the read, the date of the last release. Six apps that deploy configs
+  declare are in neither organisation.
+- **Which code is running.** Images built in GitHub Actions carry the repository and commit as labels.
+  Three running apps were built from the commit the scan read; two were built from another.
+- **What nobody declared.** One app runs in the account and no scanned repository has a config for it.
+- **Which paths are configured.** The setting names the code reads on its way to a provider are set
+  against the names the running apps have. `levelang-backend` reads `ANTHROPIC_API_KEY` and no app
+  read has it set; the apps have `GRADIUM_API_KEY` set and the scan tied it to no provider there.
+
+What the owner says about a declared deployment is a third, weaker source, kept in
+`account/stated.json` with who said it and when. Three production apps that `levelang-backend`'s
+configs declare are in neither organisation, and the owner has stated there is no production stack;
+the queries print that as a statement, not as something read from an account.
+
+The match between an app and a repository is by app name (the name in the deploy config) and by the
+image label; an app with neither stays unmatched and is listed as such.
 
 ## Rebuild it
 
@@ -339,7 +384,8 @@ uv run python -m scan demo-repos/* --store stack.live
   recorded as equal uses, not as alternatives.
 - **A download says what is fetched, not when.** Whether the file is fetched at install, at build or
   in a user's browser is not modelled, and an SDK import always counts as a call.
-- **Whether a deployment is live is not in the code.** A deploy config is reported as a deployment.
+- **Whether a deployment is live is not in the code.** A deploy config is reported as a deployment,
+  and an account read adds what was running for the organisations read (two Fly.io ones so far).
   `edth-hackathon` still carries its `vercel.json`; its decision log says the site was paused on
   23 November. The flag is right about what the repository is set up to do and silent on whether it
   is running today.
@@ -364,7 +410,8 @@ uv run python -m scan demo-repos/* --store stack.live
 | `seed/providers.toml` | Outside facts: services, organisations, hidden hops, clouds and regions, each with source and date |
 | `scan/` | Reads repositories into the store: lockfiles, imports, settings, hostnames, deploy configs |
 | `memory/` | Questions, checked facts and recorded searches; `journal.jsonl` is the replayable record |
-| `queries.py` | Exposure, what-if and memory queries |
+| `queries.py` | Exposure, what-if, memory and account queries |
+| `account/` | Reads a provider account read-only; `snapshots/` holds each read, replayed by every scan |
 | `blast.py`, `blast.template.html`, `blast.html` | The what-breaks page |
 | `map.py`, `map.template.html`, `map.html` | The map page |
 | `.claude/skills/sovereignty-analyst/SKILL.md` | The agent's prompt |

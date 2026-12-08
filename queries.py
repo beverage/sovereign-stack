@@ -265,10 +265,21 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
         once = ", ".join(f"{r['repo']} {r['files']}" for r in conn.execute(WHAT_IF_FILES, {"org": org, "as_of": as_of, "repo": repo}))
         print(f"  Distinct files (a file on two chains is counted once): {once}")
     if deploys:
-        print("\n  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code):")
+        print("\n  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code,")
+        print("  so where an account has been read, what it showed is on the line below):")
+        seen = {(repo_, d["app"]): d for d in conn.execute(OBSERVED) for repo_ in d["repos"]}
+        read = {c["service"]: c for c in conn.execute(ACCOUNTS)}
+        told = {(a["repo"], a["app"]): a for a in conn.execute(NOT_FOUND) if a["stated"]}
         for r in deploys:
             detail = f" ({r['detail']})" if r["detail"] else ""
             print(f"      {r['repo']}: {' -> '.join(r['chain'])}{detail}; evidence {r['evidence']}")
+            app = (r["detail"] or "")[5:] if (r["detail"] or "").startswith("app: ") else None
+            if (r["repo"], app) in seen:
+                print(f"          account, read {seen[(r['repo'], app)]['read']}: {observed(seen[(r['repo'], app)])}")
+            elif (r["repo"], app) in told:
+                print(f"          not in the organisations read; {stated(told[(r['repo'], app)])}")
+            elif app and r["chain"][0] in read:
+                print("          account: not in the organisations read")
     placed = list(conn.execute(WHAT_IF_REGIONS, {"org": org, "as_of": as_of, "repo": repo}))
     if placed:
         print(f"\n  Also running in a region of a cloud {org} operates, by the repository's own account")
@@ -358,6 +369,123 @@ def memory(conn) -> None:
         print(f"      in all: {need} provider needs across {len(repos)} repositories were met by {looked} lookups")
 
 
+# ---- what an account shows, beside what the code declares
+
+ACCOUNTS = """
+MATCH (c:Account)-[:WITH]->(s:Service) OPTIONAL MATCH (c)-[:RUNS]->(d:Deployment)
+RETURN c.org AS org, s.name AS service, c.read AS read, c.by AS by, count(d) AS apps ORDER BY org
+"""
+OBSERVED = """
+MATCH (c:Account)-[:RUNS]->(d:Deployment)
+OPTIONAL MATCH (d)-[i:RUNS_IN]->(g:Region)
+WITH c, d, collect(g.code) AS codes, collect(i.machines) AS counts, collect(i.started) AS up
+OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(d) OPTIONAL MATCH (a)-[:IN]->(dg:Region)
+WITH c, d, codes, counts, up, collect(DISTINCT a.repo) AS repos, collect(DISTINCT dg.code) AS declared
+OPTIONAL MATCH (d)-[:BUILT_FROM]->(r:Repo)
+RETURN c.org AS org, d.name AS app, d.status AS status, d.machines AS machines, d.started AS started, codes, counts, up,
+       repos, declared, d.built_from AS built_from, d.commit AS commit, r.commit AS scanned, d.last_release AS released,
+       d.read AS read, size(d.secret_names) AS secrets
+ORDER BY org, app
+"""
+NOT_FOUND = """
+MATCH (a:Asset {kind: 'deploy'})-[:OF]->(s:Service)<-[:WITH]-(c:Account)
+WHERE NOT EXISTS { (a)-[:OBSERVED_AS]->(:Deployment) }
+OPTIONAL MATCH (a)-[:IN]->(g:Region)
+OPTIONAL MATCH (f:File)-[:CALLS {app: a.name}]->(:Repo {name: a.repo}) WHERE NOT f.test AND NOT f.probe
+RETURN a.repo AS repo, a.name AS app, s.name AS service, collect(DISTINCT g.code) AS declared, collect(DISTINCT c.org) AS orgs,
+       a.stated AS stated, a.stated_text AS text, a.stated_by AS by, a.stated_on AS said_on, count(DISTINCT f) AS callers
+ORDER BY repo, app
+"""
+# Settings the code reads on its way to a provider, against the names the running apps have set.
+SETTINGS = """
+MATCH (a:Asset)-[:OBSERVED_AS]->(d:Deployment)
+WITH a.repo AS repo, collect(DISTINCT d) AS apps
+MATCH (:Repo {name: repo})-[:HAS]->(:Feature)<-[:PART_OF]-(f:File)-[u:USES]->(s:Service)
+WHERE u.via STARTS WITH 'env ' AND NOT f.test AND NOT f.probe
+WITH repo, apps, s, substring(u.via, 4) AS name, count(DISTINCT f) AS files
+RETURN repo, s.name AS service, s.kind AS kind, name, files,
+       [d IN apps WHERE name IN d.secret_names OR name IN d.env_names | d.name] AS set_in,
+       [d IN apps | d.name] AS apps, reduce(all = [], d IN apps | all + d.secret_names) AS secrets
+ORDER BY repo, service, name
+"""
+
+
+def observed(d) -> str:
+    """One line for what an account showed of an app."""
+    if not d["machines"]:
+        up = "no machines"
+    else:
+        where = ", ".join(f"{code} x{n}" for code, n in zip(d["codes"], d["counts"]))
+        up = f"{d['started']} of {d['machines']} machine{'' if d['machines'] == 1 else 's'} started, in {where}"
+    return f"{d['status']}, {up}; last release {d['released'] or 'not on record'}"
+
+
+def stated(a) -> str:
+    return f"{a['stated']}, {a['by']} said on {a['said_on']}: \"{a['text']}\""
+
+
+def account(conn) -> None:
+    print("\n=== 4. What the account shows, beside what the code declares ===")
+    accounts = list(conn.execute(ACCOUNTS))
+    if not accounts:
+        print("    no account has been read (uv run python -m account fly <organisation>)")
+        return
+    print("    (read-only listings; setting names only, never values; started machines are counted at the moment of the read,")
+    print("     and an app set to start on demand can show none)")
+    print("    A setting baked into an image at build time is not in the account, so 'set in none' can also mean that.")
+    for c in accounts:
+        print(f"    {c['service']} organisation {c['org']}: {c['apps']} apps, {c['by']}, read {c['read']}")
+    rows = list(conn.execute(OBSERVED))
+    print("\n  Running, and declared by a scanned repository:")
+    for d in (d for d in rows if d["repos"]):
+        print(f"      {d['app']} ({', '.join(d['repos'])}): {observed(d)}")
+        if d["codes"] and sorted(d["codes"]) != sorted(d["declared"]):
+            print(f"          differs: the deploy config names {', '.join(d['declared']) or 'no region'}; machines run in {', '.join(sorted(d['codes']))}")
+        if d["commit"] and d["scanned"] and d["commit"] != d["scanned"]:
+            print(f"          differs: the running image was built from commit {d['commit']} of {d['built_from']}; the scan read {d['scanned']}")
+        elif d["commit"] and d["scanned"]:
+            print(f"          the running image was built from the commit the scan read ({d['commit']})")
+        elif d["machines"] and not d["commit"]:
+            print("          the image carries no label naming the repository or commit it was built from")
+    undeclared = [d for d in rows if not d["repos"]]
+    if undeclared:
+        print("\n  Running, and declared by no scanned repository (so nothing in the graph says what it reaches):")
+        for d in undeclared:
+            built = f"; image built from {d['built_from']}" if d["built_from"] else ""
+            print(f"      {d['app']} ({d['org']}): {observed(d)}; {d['secrets']} secret name{'' if d['secrets'] == 1 else 's'} set{built}")
+    missing = list(conn.execute(NOT_FOUND))
+    said = [a for a in missing if a["stated"]]
+    if said:
+        print("\n  Declared by a deploy config, not in the organisations read, and stated by the owner (a statement, not a read):")
+        for a in said:
+            called = f"; {a['callers']} file{'' if a['callers'] == 1 else 's'} in other repositories name its address" if a["callers"] else ""
+            print(f"      {a['app']} ({a['repo']}): config names {', '.join(a['declared']) or 'no region'}; {stated(a)}{called}")
+    unknown = [a for a in missing if not a["stated"]]
+    if unknown:
+        print("\n  Declared by a deploy config, and not in the organisations read (it may run in one not read, or not at all):")
+        for a in unknown:
+            print(f"      {a['app']} ({a['repo']}): config names {', '.join(a['declared']) or 'no region'}; read: {', '.join(sorted(a['orgs']))}")
+    by_repo: dict[str, list] = {}
+    for r in conn.execute(SETTINGS):
+        by_repo.setdefault(r["repo"], []).append(r)
+    if by_repo:
+        print("\n  Settings the code reads on the way to a provider, against the names set in the running apps:")
+    for repo, names in by_repo.items():
+        print(f"      {repo} (apps read: {', '.join(names[0]['apps'])})")
+        hosted = [n for n in names if n["kind"] == "hosted"]
+        for label, keep in (("set", lambda n: n["set_in"]), ("read by the code, set in none of them", lambda n: not n["set_in"])):
+            services: dict[str, list[str]] = {}
+            for n in hosted:
+                if keep(n):
+                    services.setdefault(n["service"], []).append(n["name"])
+            if services:
+                print(f"          {label}: " + "; ".join(f"{svc} ({', '.join(sorted(set(v)))})" for svc, v in sorted(services.items())))
+        tied = {n["name"] for n in names}
+        loose = sorted(set(names[0]["secrets"]) - tied)
+        if loose:
+            print(f"          set in the account, tied to no provider by the scan: {', '.join(loose)}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--store", default="stack.rl")
@@ -365,7 +493,7 @@ def main() -> None:
     ap.add_argument("--as-of", default=date.today().isoformat(), metavar="YYYY-MM-DD",
                     help="follow ownership as it stood on this date (default: today)")
     ap.add_argument("--repo", help="answer query 2 for one repository only")
-    ap.add_argument("--only", choices=("exposure", "what-if", "memory"), help="run one query")
+    ap.add_argument("--only", choices=("exposure", "what-if", "memory", "account"), help="run one query")
     args = ap.parse_args()
     conn = relate.connect(args.store, read_only=True)
     if args.only in (None, "exposure"):
@@ -375,6 +503,8 @@ def main() -> None:
             what_if(conn, org, args.as_of, args.repo)
     if args.only in (None, "memory"):
         memory(conn)
+    if args.only in (None, "account"):
+        account(conn)
     conn.close()
 
 

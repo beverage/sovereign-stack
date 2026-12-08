@@ -1,0 +1,10 @@
+[
+ {
+  "service": "Fly.io",
+  "apps": ["levelang-backend", "levelang-monitor", "levelang-redis"],
+  "status": "not deployed",
+  "text": "There is no production stack for levelang.",
+  "by": "the owner",
+  "on": "2026-12-08"
+ }
+]
