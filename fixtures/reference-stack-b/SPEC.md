@@ -19,7 +19,7 @@ Three, in `fixtures/reference-stack-b/<name>/`. Code layer only.
 | Repository | What, language | Deploys to | Providers it reaches (how) |
 |---|---|---|---|
 | `flanova-web` | The website; TypeScript | Scaleway Serverless Containers (a comment in `docker-compose.yml`) | Scaleway Serverless Containers, `fr-par` (the address of the Flanova API, written in `src/api.ts`) |
-| `flanova-api` | Catalogue and purchases; Python | Scaleway Serverless Containers (same) | Aiven for PostgreSQL (setting `DATABASE_URL`); Aiven for Apache Kafka (setting `KAFKA_BOOTSTRAP_SERVERS`); Mollie (import `mollie`, setting `MOLLIE_API_KEY`); Scaleway Object Storage, `fr-par` (bucket address in `app/audio.py`) |
+| `flanova-api` | Catalogue and purchases; Python | Scaleway Serverless Containers (same) | Aiven for PostgreSQL (setting `DATABASE_URL`); Aiven for Apache Kafka (setting `KAFKA_BOOTSTRAP_SERVERS`); Mollie (import `mollie`, setting `MOLLIE_API_KEY`); Scaleway Object Storage, `fr-par` (bucket address in `app/audio.py`); Scaleway Transactional Email, `fr-par` (setting `SCW_SECRET_KEY`; the region from the default given to `SCW_DEFAULT_REGION` in `app/receipts.py`) |
 | `flanova-narrator` | Worker that writes, speaks and stores a narration; Python | Scaleway Serverless Containers (same) | Aiven for Apache Kafka (same setting); Overpass API (address in code); Mistral API (import `mistralai`); Gradium (settings `GRADIUM_API_URL`, `GRADIUM_API_KEY`); Scaleway Object Storage, `fr-par` (address in code, settings `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`) |
 
 Each README's first line says it is a constructed example. `.env.example` files hold names only.
@@ -34,6 +34,7 @@ api  app/main.py → routes.py → db.py        ⟶ Aiven for PostgreSQL (Aiven 
                              → payments.py  ⟶ Mollie (Mollie B.V., NL) ⟶ Google Cloud, in part (Alphabet Inc., US)
                              → audio.py     ⟶ Scaleway Object Storage, fr-par (Scaleway SAS, FR)
                              → jobs.py      ⟶ Aiven for Apache Kafka (Aiven Oy, FI)
+                             → receipts.py  ⟶ Scaleway Transactional Email, fr-par
 narrator  app/worker.py                     ⟵ Aiven for Apache Kafka
           → places.py   ⟶ Overpass API (FOSSGIS e.V., DE)
           → script.py   ⟶ Mistral API (Mistral AI, FR)
@@ -49,15 +50,16 @@ narrator  app/worker.py                     ⟵ Aiven for Apache Kafka
 | Which cloud the Aiven services run on | Both `.env.example` files say "created in the Aiven cloud aws-eu-west-3". Aiven's rows carry no cloud, so the scan cannot attach a region to them, and the question "where does Aiven for PostgreSQL run" stays open. | A setting the scan reads for an Aiven cloud name, split into a cloud and a region. |
 | Where the three deployments run | A deployment read from a compose comment carries no region. | Read a region for a deployment from a setting in the same file. |
 | The queue link from `flanova-api` to `flanova-narrator` | As in Praxanto: two ends, no line. | As in Praxanto. |
+| The address the email is sent to, `api.scaleway.com` | Every Scaleway API shares that host, so it is not a pattern in the seed and the scan lists it as a hostname it does not know. The email service is recognised from the comment above its settings (medium), and its region from the region setting. | Let a seed row match an address by host and path. |
 | The S3 client a team would normally use | `import boto3` is attributed to AWS whatever endpoint it is pointed at, so `flanova-narrator` uses the `minio` client to reach Scaleway Object Storage and no AWS edge appears. | Attribute an S3 client by the endpoint it is given, when one is written. |
 
 ## What the seed says about these providers
 
 Rows added to `seed/providers.toml` for this stack, all read on 8 December 2026: the organisations
-Scaleway and Mollie; the services Scaleway Serverless Containers, Scaleway Object Storage, Mollie and
-Google Cloud (the last has no pattern and exists as the far end of a hop); the hop from Mollie to
+Scaleway and Mollie; the services Scaleway Serverless Containers, Scaleway Object Storage, Scaleway
+Transactional Email, Mollie and Google Cloud (the last has no pattern and exists as the far end of a hop); the hop from Mollie to
 Google Cloud; the cloud `scaleway` with the regions `fr-par` and `nl-ams`; three open questions. No
-existing row was changed. The roles sign-in and email are left out: no provider for them was checked.
+existing row was changed. The sign-in role is left out: no provider for it was checked.
 
 | Operator | Entity, where incorporated | Parent | Where it runs, as far as a page says |
 |---|---|---|---|
@@ -70,10 +72,10 @@ existing row was changed. The roles sign-in and email are left out: no provider 
 
 ## How the stack stands, as checked
 
-An illustration on a constructed example, from the store as scanned on 8 December 2026. Of the eight
+An illustration on a constructed example, from the store as scanned on 8 December 2026. Of the nine
 hosted services the three repositories reach, none has an operator whose group parent is incorporated
 outside the EU; one (Mollie) is EU-operated with a recorded hop to a company incorporated outside the
-EU; seven are EU-operated with no hop recorded, which for Aiven, Mistral AI and Gradium is a gap in
+EU; eight are EU-operated with no hop recorded, which for Aiven, Mistral AI and Gradium is a gap in
 the seed and not a finding about them; none has an operator whose incorporation the source does not
 state. Section 1 of `queries.py` names one of the three repositories, `flanova-api`, under Google.
 

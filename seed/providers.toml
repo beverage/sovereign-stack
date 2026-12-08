@@ -1158,3 +1158,17 @@ opened = "2026-12-08"
 about_service = "Mollie"
 text = "Where does Mollie's payments API run? Its sub-processor list names Google Cloud Platform for disputes, invoicing and receipt capture only."
 opened = "2026-12-08"
+
+# ---- added for the email role in the Flanova example (2026-12-08). One row; no row above is changed.
+# Source, read 2026-12-08: https://www.scaleway.com/en/developers/api/transactional-email : the API is at
+# api.scaleway.com/transactional-email/v1alpha1/regions/<region>/..., "An SMTP relay is available at
+# smtp.tem.scaleway.com", and "Transactional Email is available in the Paris region". api.scaleway.com
+# is shared by every Scaleway API, so it is not a pattern here: only the relay's own host is.
+[[service]]
+name = "Scaleway Transactional Email"
+cloud = "scaleway"
+kind = "hosted"
+operator = "Scaleway"
+tokens = ["scw", "scaleway"]
+hosts = ["smtp.tem.scaleway.com"]
+mentions = ['Scaleway Transactional Email']

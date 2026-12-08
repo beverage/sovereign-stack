@@ -5,6 +5,7 @@ from .audio import audio_url
 from .db import record_purchase, walks_in
 from .jobs import request_narration
 from .payments import checkout_url
+from .receipts import send_receipt
 
 
 router = APIRouter()
@@ -28,4 +29,5 @@ def purchase(body: Purchase):
     url, payment_id = checkout_url(body.walkId)
     record_purchase(body.walkId, body.email, payment_id)
     request_narration(body.walkId)
+    send_receipt(body.email, body.walkId, url)
     return {"checkoutUrl": url}
