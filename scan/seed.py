@@ -29,6 +29,7 @@ class Service:
     pypi: tuple[str, ...] = ()
     py_modules: tuple[str, ...] = ()
     config_files: tuple[str, ...] = ()
+    downloads: tuple[str, ...] = ()  # path fragments that mark an address on its hosts as a file to fetch, not an API
 
 
 def _best(candidates: list[tuple[str, Service]]) -> Service | None:
@@ -90,7 +91,7 @@ class Seed:
         for row in data.get("service", []):
             row = dict(row)
             row["mentions"] = tuple(re.compile(m, re.IGNORECASE) for m in row.get("mentions", []))
-            for key in ("tokens", "hosts", "npm", "pypi", "py_modules", "config_files"):
+            for key in ("tokens", "hosts", "npm", "pypi", "py_modules", "config_files", "downloads"):
                 row[key] = tuple(row.get(key, ()))
             svc = Service(**row)
             if svc.kind not in KINDS:

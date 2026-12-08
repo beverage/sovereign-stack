@@ -43,7 +43,7 @@ reconnect. Without it the server shows the committed snapshot `stack.rl`, which 
 ```
 (Repo)-[:HAS]->(Feature)<-[:PART_OF]-(File)
 (File)-[:IMPORTS]->(File|Package)            (Repo)-[:DECLARES]->(Package)-[:DEPENDS_ON]->(Package)
-(File)-[:USES {via, evidence, basis, confidence, alt_local}]->(Service)
+(File)-[:USES {via, evidence, basis, confidence, alt_local, mode, mode_basis}]->(Service)
 (File)-[:CALLS {app, via, evidence}]->(Repo)            a file names an app another repository deploys
 (Repo)-[:DEPLOYS_TO {evidence}]->(Service)
 (Service)-[:ROUTES_TO|SERVES|HOSTED_ON {source, as_of}]->(Service)      hidden hops
@@ -61,6 +61,11 @@ reconnect. Without it the server shows the committed snapshot `stack.rl`, which 
 - `Service.kind` is `hosted`, `self-hostable`, `library`, `model` or `unknown`.
 - `Org.incorporated_in` is a country code or `unknown`. `Org.eu_entity` is the company an EU
   customer contracts with, a separate fact from the parent. Each `Org` has `source` and `as_of`.
+- `USES.mode` is `download` when the evidence is the address of a file to fetch (model weights, a
+  dataset) and `call` otherwise; `mode_basis` says why. Both reach the provider. Say which it is: if
+  a provider that is only downloaded from goes dark, a fresh install or build cannot fetch the file,
+  and nothing shows that a running copy needs it. When the fetch happens (install, build, or in a
+  user's browser) is not in the graph, so do not say "build time" unless a line in the repository does.
 - `confidence` on an edge is `high`, `medium`, `low`, or `agent` (found by you, quote checked).
 - Ownership is dated. An acquisition counts from its `date`; ask "as of" a date when it matters.
 

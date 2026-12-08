@@ -26,6 +26,10 @@ HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON]"
 # Ownership is a dated fact: an acquisition counts only from its date, so the same question can be asked
 # of last year. An acquisition with no date on record counts always.
 DATED = "coalesce({q}.date, '') <= $as_of"
+# A use is marked by what its evidence shows: 'download' when it is the address of a file to fetch (model
+# weights, a dataset), 'call' otherwise. Both reach the provider; only a call needs it on every request.
+# A store built before the mark existed has none, and every use in it reads as a call.
+CALLS_IT = "coalesce(u.mode, 'call') = 'call'"
 # Code in a feature that reaches a hosted service. Test files are left out, and so are benchmark,
 # probe and spike scripts (File.probe): both are recognised by path, and their links stay in the graph.
 REACH = """
@@ -42,8 +46,23 @@ RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, 
        o.eu_contract_law AS eu_law,
        collect(DISTINCT CASE WHEN op <> o THEN op.name + ' (' + op.incorporated_in + ')' END) AS through,
        collect(DISTINCT b.role) AS roles, count(DISTINCT feat) AS features, count(DISTINCT f) AS files,
+       count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling,
        collect(DISTINCT repo.name) AS repos, collect(DISTINCT s.name) AS called
 ORDER BY features DESC, org
+"""
+
+# Where repositories are deployed, under the same lens. A deploy config is not a file that calls anything,
+# so the reach above misses it: a project can call only European providers and still run on a host
+# whose group parent is elsewhere.
+EXPOSURE_DEPLOYS = f"""
+MATCH (repo:Repo)-[d:DEPLOYS_TO]->(s:Service {{kind: 'hosted'}})
+MATCH (s)-{HOPS}->{{0,3}}(t:Service)-[:OPERATED_BY]->(op:Org)-[up:ACQUIRED_BY WHERE {DATED.format(q='up')}]->{{0,3}}(o:Org)
+WHERE NOT EXISTS {{ (o)-[later:ACQUIRED_BY]->(:Org) WHERE {DATED.format(q='later')} }} AND NOT o.incorporated_in IN $inside
+RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, o.as_of AS as_of, o.entity AS entity,
+       o.located_in AS located_in, o.location_kind AS location_kind,
+       o.eu_entity AS eu_entity, o.eu_entity_located_in AS eu_in, o.eu_location_kind AS eu_kind, o.eu_contract_law AS eu_law,
+       repo.name AS repo, count(d) AS configs, min(d.evidence) AS evidence, collect(DISTINCT d.detail) AS details
+ORDER BY org, repo
 """
 
 WHAT_IF = REACH + f"""
@@ -53,7 +72,8 @@ WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {DATED.format(q='ow
 RETURN repo.name AS repo, feat.name AS feature, [n IN nodes(p) | n.name] AS chain, b.role AS role,
        count(DISTINCT f) AS files, collect(DISTINCT u.confidence) AS confidence,
        min(u.evidence + '  (' + u.via + ')  because  ' + u.basis) AS example,
-       count(DISTINCT CASE WHEN u.alt_local IS NOT NULL THEN f END) AS files_with_local_alternative
+       count(DISTINCT CASE WHEN u.alt_local IS NOT NULL THEN f END) AS files_with_local_alternative,
+       count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling
 ORDER BY repo, feature, size(chain), chain
 """
 
@@ -159,6 +179,23 @@ RETURN c.repo AS repo, count(DISTINCT c) AS files, min(call.evidence) AS example
 """
 
 
+def fetch_only(row) -> str | None:
+    """What to say when some of the files only fetch files from the provider and never call it."""
+    n = row["files"] - row["calling"]
+    if not n:
+        return None
+    when = "when the fetch happens (install, build, or in a browser) is not modelled"
+    if not row["calling"]:
+        return f"none of them calls it: files are only fetched from it (models, data); {when}"
+    return f"{n} of them only fetch files from it (models, data) and do not call it; {when}"
+
+
+def _deploy(d) -> str:
+    more = f"{d['configs']} configs, e.g. " if d["configs"] > 1 else ""
+    detail = f", {d['details'][0]}" if d["configs"] == 1 and d["details"] else ""
+    return f"{d['repo']} ({more}{d['evidence']}{detail})"
+
+
 def sourced(row) -> str:
     return f"source {row['source']}, read {row['as_of']}" if row["source"] else "no source recorded yet"
 
@@ -175,12 +212,24 @@ def exposure(conn, as_of: str) -> None:
     print(f"    (a lens the reader chooses, not a verdict; through hidden hops; ownership as of {as_of};")
     print("     tests, benchmarks and spikes left out)\n")
     rows = list(conn.execute(EXPOSURE, {"inside": EU, "as_of": as_of}))
+    deployed: dict[str, list[dict]] = {}
+    for d in conn.execute(EXPOSURE_DEPLOYS, {"inside": EU, "as_of": as_of}):
+        deployed.setdefault(d["org"], []).append(d)
+    # A host nothing calls still belongs in the list when a repository is deployed on it.
+    rows += [{**ds[0], "features": 0, "files": 0, "calling": 0, "repos": [], "called": [], "roles": ["operator"], "through": []}
+             for org, ds in deployed.items() if org not in {r["org"] for r in rows}]
     known = [r for r in rows if r["incorporated_in"] != "unknown"]
     for r in known:
         role = "" if r["roles"] == ["operator"] else f" [{', '.join(r['roles'])}]"
         entity = f"{r['entity']}, " if r["entity"] and r["entity"] != r["org"] else ""
-        print(f"  {r['org']} ({entity}{r['incorporated_in']}){role}: {r['features']} features, {r['files']} files in {', '.join(sorted(r['repos']))}")
-        print(f"      reached by calling: {', '.join(sorted(r['called']))}")
+        reach = f"{r['features']} features, {r['files']} files in {', '.join(sorted(r['repos']))}" if r["files"] else "no file calls it"
+        print(f"  {r['org']} ({entity}{r['incorporated_in']}){role}: {reach}")
+        if fetch_only(r):
+            print(f"      {fetch_only(r)}")
+        if r["files"]:
+            print(f"      reached {'by calling' if r['calling'] else 'by fetching files from'}: {', '.join(sorted(r['called']))}")
+        if r["org"] in deployed:
+            print(f"      deployed on it, by a config file in the repository: {'; '.join(_deploy(d) for d in deployed[r['org']])}")
         print(f"      {sourced(r)}")
         if eu_entity(r):
             print(f"      {eu_entity(r)}")
@@ -206,12 +255,20 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
         local = f"; {r['files_with_local_alternative']} of them have a local alternative documented" if r["files_with_local_alternative"] else ""
         print(f"  {r['repo']} / {r['feature']}: {chain}{role}")
         print(f"      {r['files']} files ({', '.join(sorted(r['confidence']))} confidence){local}")
+        if fetch_only(r):
+            print(f"      {fetch_only(r)}")
         print(f"      e.g. {r['example']}")
+    deploys = list(conn.execute(WHAT_IF_DEPLOYS, {"org": org, "as_of": as_of, "repo": repo}))
     if not rows:
-        print("  nothing in the scanned code reaches it")
+        print("  no file in the scanned code calls it" if deploys else "  nothing in the scanned code reaches it")
     else:
         once = ", ".join(f"{r['repo']} {r['files']}" for r in conn.execute(WHAT_IF_FILES, {"org": org, "as_of": as_of, "repo": repo}))
         print(f"  Distinct files (a file on two chains is counted once): {once}")
+    if deploys:
+        print("\n  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code):")
+        for r in deploys:
+            detail = f" ({r['detail']})" if r["detail"] else ""
+            print(f"      {r['repo']}: {' -> '.join(r['chain'])}{detail}; evidence {r['evidence']}")
     placed = list(conn.execute(WHAT_IF_REGIONS, {"org": org, "as_of": as_of, "repo": repo}))
     if placed:
         print(f"\n  Also running in a region of a cloud {org} operates, by the repository's own account")
@@ -231,9 +288,6 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
     if unknown["n"]:
         scope = f"in {repo} " if repo else ""
         print(f"  {unknown['n']} setting{'s' if unknown['n'] != 1 else ''} {scope}with nobody evidenced behind, so possibly further paths: {', '.join(unknown['ids'])}{' …' if unknown['n'] > 8 else ''}")
-    for r in conn.execute(WHAT_IF_DEPLOYS, {"org": org, "as_of": as_of, "repo": repo}):
-        detail = f" ({r['detail']})" if r["detail"] else ""
-        print(f"  {r['repo']} is deployed on: {' -> '.join(r['chain'])}{detail}; evidence {r['evidence']}")
     aside = list(conn.execute(ASIDE, {"org": org, "as_of": as_of, "repo": repo})) + (list(conn.execute(ASIDE_CALLS, {"org": org, "as_of": as_of, "repo": repo})) if rows else [])
     if aside:
         print("\n  Set aside, not counted here (benchmark, probe and spike scripts, recognised by their path):")
@@ -249,10 +303,10 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
         behind.setdefault(r["repo"], []).append((r["hops"], r["files"]))
     if behind:
         print("\n  Behind those files, following imports (a file that imports one of them, and so on):")
-        for repo, steps in sorted(behind.items()):
+        for name, steps in sorted(behind.items()):  # not `repo`: the queries below still need the argument
             total = sum(n for _, n in steps)
             spread = ", ".join(f"{n} at {h}" for h, n in steps)
-            print(f"      {repo}: {total} more files, by imports away: {spread}")
+            print(f"      {name}: {total} more files, by imports away: {spread}")
 
     across = list(conn.execute(ACROSS, {"org": org, "as_of": as_of, "repo": repo}))
     if across:

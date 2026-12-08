@@ -461,6 +461,9 @@ hosts = ["huggingface.co", "*.huggingface.co", "*.hf.co"]
 mentions = ['\bHugging Face\b']
 pypi = ["huggingface-hub"]
 py_modules = ["huggingface_hub"]
+# The Hub serves a repository's files (model weights, datasets) at /<repo>/resolve/<revision>/<path>.
+# An address of that shape fetches a file; it is not a call to an API.
+downloads = ["/resolve/"]
 
 [[service]]
 name = "Vercel"

@@ -276,7 +276,8 @@ def apply_fact(conn, e: dict) -> None:
         conn.execute(
             "MATCH (f:File {repo: $repo})-[u:USES {via: $via}]->(:Service {kind: 'unknown'}), (s:Service {name: $service}) "
             "MERGE (f)-[n:USES {via: $via}]->(s) "
-            "SET n.direct = u.direct, n.evidence = u.evidence, n.alt_local = u.alt_local, n.basis = $basis, n.confidence = 'agent' "
+            "SET n.direct = u.direct, n.evidence = u.evidence, n.alt_local = u.alt_local, n.basis = $basis, n.confidence = 'agent', "
+            "    n.mode = u.mode, n.mode_basis = u.mode_basis "
             "DELETE u",
             {"repo": q["repo"], "via": q["subject"], "service": e["value"]["service"],
              "basis": f"{basis}: {e['evidence']['file']}:{e['evidence']['line']}"})

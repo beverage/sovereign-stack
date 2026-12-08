@@ -40,6 +40,10 @@ ASSIGN = re.compile(r"^\s*(#\s*)?(?:export\s+)?([A-Z][A-Z0-9_]{2,})=(.*)$")
 VALUE_HOST = re.compile(r"://(?:[^@/\s]*@)?\[?([A-Za-z0-9.:-]+?)\]?(?::\d+)?(?:[/?#\s]|$)")
 COMPOSE_ENV = re.compile(r"^\s+(?:-\s*)?([A-Z][A-Z0-9_]{2,})\s*[:=]")
 URL_HOST = re.compile(r"\b(?:https?|wss?)://([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+# The same, with what follows the host (port, path, query), to tell a file to fetch from an address to call.
+URL_REF = re.compile(r"""\b(?:https?|wss?)://([A-Za-z0-9.-]+\.[A-Za-z]{2,})([^\s"'`<>)\]]*)""")
+# Model weights, datasets and archives: an address ending in one of these names a file, not an API.
+ARTIFACT = re.compile(r"\.(bin|onnx|gguf|ggml|safetensors|pt|pth|ckpt|tflite|zip|tar|tgz|gz|bz2|xz|7z|whl|parquet|csv|pbf|wav|mp3)$", re.IGNORECASE)
 LOOPBACK_IN_TEXT = re.compile(r"\b(localhost|127\.0\.0\.1)\b")
 JS_IMPORT = re.compile(r"""(?:\bfrom\s+|\brequire\(\s*|\bimport\(\s*|^\s*import\s+)["']([^"'\s]+)["']""")
 PY_IMPORT = re.compile(r"^\s*(?:from|import)\s+([A-Za-z_]\w*)")
@@ -66,6 +70,24 @@ class Hit:
     line: int
     service: str
     via: str
+    mode: str = "call"  # "download": the evidence is the address of a file to fetch; "call": anything else
+    why: str = "SDK import"
+
+
+def fetch_mode(svc, rest: str) -> tuple[str, str]:
+    """Whether an address on a service's host names a file to fetch or something to call, and why.
+
+    Decided from the address alone: a path the seed table marks as that service's file route, or a
+    path ending like a model, dataset or archive. When the fetch happens (install, build, or in a
+    user's browser) is not known from this.
+    """
+    path = rest.split("?")[0].split("#")[0]
+    for fragment in svc.downloads:
+        if fragment in path + "/":
+            return "download", f"the address is a file on {svc.name} (its {fragment} route)"
+    if m := ARTIFACT.search(path.rstrip("/")):
+        return "download", f"the address ends in .{m.group(1).lower()}, a file to fetch"
+    return "call", "an address the code talks to"
 
 
 @dataclass
@@ -274,14 +296,14 @@ def _read_code(text: str, rel: str, suffix: str, facts: RepoFacts, seed: Seed, n
             _region_settings(line, rel, number, facts, seed)
         in_origin_list = in_origin_list or bool(ORIGIN_LIST.search(line))
         closes_list = in_origin_list and ("]" in line or "}" in line)
-        for host in () if in_origin_list else URL_HOST.findall(line):
+        for host, rest in () if in_origin_list else URL_REF.findall(line):
             host = host.lower()
             if host in LOOPBACK:
                 continue
             facts.host_refs.append((rel, number, host))
             svc = seed.by_host(host)
             if svc:
-                facts.hits.append(Hit(rel, number, svc.name, f"host {host}"))
+                facts.hits.append(Hit(rel, number, svc.name, f"host {host}", *fetch_mode(svc, rest)))
                 if svc.cloud and (code := seed.clouds[svc.cloud].region_in_host(host)):
                     facts.regions.append({"cloud": svc.cloud, "code": code, "file": rel, "line": number, "how": "host",
                                           "service": svc.name, "text": host})

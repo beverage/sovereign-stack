@@ -23,6 +23,7 @@ from .repo import LOOPBACK_IN_TEXT, RepoFacts
 from .seed import Seed
 
 UNKNOWN = "unknown"
+DOWNLOAD_WORD = re.compile(r"\bdownload", re.IGNORECASE)
 # Only a connection setting can point at a provider by itself. A switch or a model name whose
 # comment happens to mention a provider is not evidence that the code reading it talks to that provider.
 CONNECTION_SUFFIXES = ("_URL", "_URI", "_DSN", "_HOST", "_ENDPOINT", "_KEY", "_TOKEN", "_SECRET", "_PASSWORD",
@@ -36,6 +37,14 @@ class Attribution:
     confidence: str
     basis: str
     alt_local: str | None = None
+
+    @property
+    def mode(self) -> tuple[str, str]:
+        """A setting is something the code reads to reach a service, so a call, unless the very line
+        that ties it to the provider says it is a download."""
+        if DOWNLOAD_WORD.search(self.basis):
+            return "download", "the line that names the provider calls it a download"
+        return "call", "a setting the code reads to reach the service"
 
 
 def attribute_env(facts: RepoFacts, seed: Seed) -> tuple[list[Attribution], list[str]]:
@@ -134,10 +143,14 @@ def uses_edges(facts: RepoFacts, attributions: list[Attribution], seed: Seed) ->
     edges: dict[tuple[str, str, str], dict] = {}
     for hit in sorted(facts.hits, key=lambda h: (h.file, h.line)):
         basis = "hostname written in the code" if hit.via.startswith("host ") else "SDK import"
-        edges.setdefault((hit.file, hit.service, hit.via), {
+        edge = edges.setdefault((hit.file, hit.service, hit.via), {
             "file": hit.file, "service": hit.service, "via": hit.via, "direct": True,
             "evidence": f"{hit.file}:{hit.line}", "basis": basis, "confidence": "high", "alt_local": None,
+            "mode": hit.mode, "mode_basis": f"{hit.why} ({hit.file}:{hit.line})",
         })
+        # One edge can stand for several lines. If any of them is a call, the file calls the service.
+        if hit.mode == "call" and edge["mode"] == "download":
+            edge.update(mode="call", mode_basis=f"{hit.why} ({hit.file}:{hit.line})")
     by_var: dict[str, list[Attribution]] = {}
     for a in attributions:
         by_var.setdefault(a.var, []).append(a)
@@ -146,6 +159,7 @@ def uses_edges(facts: RepoFacts, attributions: list[Attribution], seed: Seed) ->
             edges.setdefault((file, a.service, f"env {name}"), {
                 "file": file, "service": a.service, "via": f"env {name}", "direct": True,
                 "evidence": f"{file}:{line}", "basis": a.basis, "confidence": a.confidence, "alt_local": a.alt_local,
+                "mode": a.mode[0], "mode_basis": a.mode[1],
             })
     # An SDK reads its vendor's variables itself (LANGFUSE_BASE_URL is never read by our code, the
     # langfuse SDK reads it). So a file importing the SDK also reaches whatever those variables select.
@@ -164,5 +178,6 @@ def uses_edges(facts: RepoFacts, attributions: list[Attribution], seed: Seed) ->
                 edges[(hit.file, a.service, via)] = {
                     "file": hit.file, "service": a.service, "via": via, "direct": True,
                     "evidence": f"{hit.file}:{hit.line}", "basis": a.basis, "confidence": a.confidence, "alt_local": a.alt_local,
+                    "mode": a.mode[0], "mode_basis": a.mode[1],
                 }
     return list(edges.values())
