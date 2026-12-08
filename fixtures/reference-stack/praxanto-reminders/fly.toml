@@ -1,0 +1,6 @@
+# Constructed example for the sovereign-stack demo. No such app exists on Fly.io.
+app = "praxanto-reminders"
+primary_region = "cdg"
+
+[processes]
+  worker = "python -m app.consumer"

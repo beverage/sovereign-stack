@@ -1,0 +1,132 @@
+# Reference stack: spec
+
+**A constructed example.** Praxanto is an invented company: no such company, product or deployment
+exists (one web search on 8 December 2026 found nothing under that name). It is written only so the
+sovereign-stack demo has a topology deeper than a star. No comparison figure may be taken from it.
+
+**The company.** Praxanto, in Lyon, sells online appointment booking to medical practices in France
+and Germany. Patients book and pay on a website; practices manage their calendar in a staff console.
+
+Status: approved by Alex and built on 8 December 2026. The expected answers below were checked against a
+throwaway store and match. Nothing here is in `stack.rl` yet.
+
+## Repositories
+
+All six live in `fixtures/reference-stack/<name>/`. Code layer only: no account snapshots, no owner's
+statements. Providers are seed rows only; nothing is added to `seed/providers.toml`.
+
+| Repository | What, language | Deploys to | Calls (how) | Providers it reaches (how) |
+|---|---|---|---|---|
+| `praxanto-web` | Patient site and staff console; TypeScript, four workspaces (`apps/patient`, `apps/clinic`, `packages/auth`, `packages/api-client`) | Vercel, `cdg1` (two `vercel.json`) | `praxanto-gateway` (address written in `packages/api-client`) | Clerk (import `@clerk/clerk-react`, only inside `packages/auth`) |
+| `praxanto-gateway` | Public API; TypeScript | Fly.io, `cdg` | `praxanto-booking`, `praxanto-assistant` (settings `PRAXANTO_BOOKING_URL`, `PRAXANTO_ASSISTANT_URL`; the comment above each names the app's address) | Clerk (import `@clerk/backend`) |
+| `praxanto-booking` | Appointments; Python | Fly.io, `cdg` | `praxanto-billing` (setting `PRAXANTO_BILLING_URL`) | Supabase (import `supabase`); Aiven for Apache Kafka (setting `KAFKA_BOOTSTRAP_SERVERS`, comment names it) |
+| `praxanto-billing` | Invoices and payment links; Python | Fly.io, `fra` | none | Payflows (settings `PAYFLOWS_API_URL`, `PAYFLOWS_CLIENT_ID`, `PAYFLOWS_CLIENT_SECRET`); Aiven for PostgreSQL (setting `DATABASE_URL`) |
+| `praxanto-assistant` | Suggests which kind of appointment to book; Python | Fly.io, `cdg` | none | Qovery AI gateway (settings `MODEL_GATEWAY_URL`, `MODEL_GATEWAY_KEY`); Amazon Bedrock (address `bedrock-runtime.eu-west-3.amazonaws.com` in code, setting `AWS_BEARER_TOKEN_BEDROCK`); Langfuse Cloud (address `cloud.langfuse.com` in code) |
+| `praxanto-reminders` | Worker that reads booking events and sends reminders; Python | Fly.io, `cdg` | none; nothing calls it | Aiven for Apache Kafka (same setting); Resend (import `resend`); an SMS setting `SMS_API_URL` with nobody evidenced behind it, left as unknown on purpose |
+
+Each repository has a README whose first line says it is a constructed example, a `.env.example` with
+names only, and 3 to 7 short source files. No lockfiles, so these repositories have no package nodes.
+The workspace label is not kept here: `workspaces.toml` at the repository root claims every directory
+under `fixtures/reference-stack/` for the workspace "Reference stack" and marks it `constructed = true`.
+
+## The chains
+
+`→` is an import inside a repository, `⇒` a call to an app another repository deploys, `⟶` a provider hop.
+
+```
+1. Four of our own services, then a hidden hop
+   web      apps/patient/src/main.tsx → book.tsx → packages/api-client/src/index.ts
+   ⇒ gateway   src/server.ts → routes/appointments.ts → upstreams/booking.ts
+   ⇒ booking   app/main.py → routes.py → billing_client.py
+   ⇒ billing   app/main.py → invoices.py → payflows.py
+   ⟶ Payflows (Payflows SAS, FR) ⟶ Amazon Cognito ⟶ Amazon.com, Inc. (US)
+
+2. One provider, two routes
+   web ⇒ gateway (upstreams/assistant.ts) ⇒ assistant  app/main.py → triage.py → model.py
+     → gateway_route.py ⟶ Qovery AI gateway (BIRDSIGHT SAS, FR) ⟶ Amazon Bedrock ⟶ Amazon.com, Inc. (US)
+     → bedrock_route.py ⟶ Amazon Bedrock, eu-west-3 (Paris)                      ⟶ Amazon.com, Inc. (US)
+   Both also end at Claude models, made by Anthropic, PBC (US).
+
+3. A provider hidden behind a shared package
+   apps/patient/src/book.tsx, account.tsx and apps/clinic/src/schedule.tsx → packages/auth/src/index.ts
+   ⟶ Clerk (Clerk, Inc.; the source does not state where it is incorporated)
+
+4. A queue: two ends, no line between them
+   booking app/events.py ⟶ Aiven for Apache Kafka (Aiven Oy, FI) ⟵ reminders app/consumer.py → mailer.py
+   ⟶ Resend (Plus Five Five, Inc.; incorporation not stated)
+
+5. Ownership that changed on a date
+   assistant app/tracing.py ⟶ Langfuse Cloud ⟶ Langfuse (DE), acquired by ClickHouse, Inc. (US) on 2026-01-16
+```
+
+## Patterns
+
+| Wanted | Where | Read today? |
+|---|---|---|
+| Three or more of our own services in a chain | Chain 1, four | The scan writes all three `CALLS` edges. `queries.py` follows one of them: "Across repositories" and "The longest chain" stop at the repository that reaches the provider and its direct callers. Smallest change, not made: let `ACROSS` and `LONGEST` in `queries.py` follow `CALLS` more than once. |
+| A shared package that hides a provider | Chain 3 | Yes, inside one repository: the workspace import resolves and the what-if lists the files behind it. Across repositories, no: an import of another repository's package resolves to nothing. Smallest change: when an import names a package whose `package.json` or `pyproject.toml` sits in another scanned repository, write an edge to that repository's entry file. |
+| Two routes to one provider, one through a gateway | Chain 2 | Yes |
+| An EU-operated provider on a non-EU one | Chains 1 and 2 (Payflows, Qovery AI gateway) | Yes, from the seed's hops |
+| A dependency with no import or HTTP call | Chain 4 | The two ends, yes. The link from `praxanto-booking` to `praxanto-reminders`, no. Both files hold the topic name `"appointments.booked"`. Smallest change: record the topic a file produces to or consumes from, and join repositories that share one on the same Kafka service. |
+| Dated ownership (extra) | Chain 5 | Yes: `--as-of 2026-01-01` gives no answer for ClickHouse, Inc. |
+
+## Expected answers
+
+Checked after the build against a throwaway store: all three print as written here.
+
+1. `uv run python queries.py --only what-if --org "Amazon" --repo praxanto-assistant`
+   Two rows: `Amazon Bedrock -> Amazon`, 1 file, high and medium; `Qovery AI gateway -> Amazon Bedrock ->
+   Amazon`, 1 file, medium. Distinct files 2. Behind them 3 more files (1 at 1, 1 at 2, 1 at 3). Across:
+   `praxanto-gateway -> praxanto-assistant`, 1 file, medium, 2 more files import it. "The longest chain"
+   printed here stays the levelang one: that part of `queries.py` ignores `--repo` and picks the deepest
+   import path in the whole store.
+2. `uv run python queries.py --only what-if --org "Payflows" --repo praxanto-billing`
+   One row: `Payflows -> Payflows`, 1 file, medium. Behind it 2 more files (1 at 1, 1 at 2). Across:
+   `praxanto-booking -> praxanto-billing`, 1 file, medium, 2 more files import it. The longest chain:
+   `praxanto-booking/app/main.py` → `routes.py` → `billing_client.py` calls the app `praxanto-billing`;
+   `praxanto-billing/app/payflows.py` reaches Payflows. Two of our services, because of the limit above.
+3. `uv run python queries.py --only what-if --org "Clerk" --repo praxanto-web`
+   One row: `praxanto-web / packages/auth: Clerk -> Clerk`, 1 file. Behind it 5 more files (3 at 1,
+   2 at 2). No "Across" section.
+
+The four-service chain itself was checked with one read-only Cypher query on the same store. It returns
+one row: `praxanto-web/packages/api-client/src/index.ts` ⇒ `praxanto-gateway/src/upstreams/booking.ts` ⇒
+`praxanto-booking/app/billing_client.py` ⇒ `praxanto-billing/app/payflows.py` ⟶ Payflows ⟶ Amazon Cognito
+⟶ Amazon (US).
+
+Also checked: the what-if for "Amazon" in `move-together` prints the same with and without the fixture,
+and the same as against `stack.rl`. The account section differs only by the five lines in open item 3.
+
+## Rebuilding the store with the fixture
+
+```bash
+uv run python -m scan demo-repos/* fixtures/reference-stack/*/ --store stack.live
+```
+
+With `--store stack.rl` it replaces the committed store. Either way it appends the eleven questions of
+open item 2 to `memory/journal.jsonl`.
+
+## Open items for Alex
+
+1. **Where it lives.** `fixtures/reference-stack/<repo>/`, committed, works. The scan names a repository
+   after its folder, so `uv run python -m scan demo-repos/* fixtures/reference-stack/*/` gives six
+   repositories named `praxanto-*`. They sort after `demo-repos`, so the scan order of the real
+   repositories does not change. They have no `.git`, so their commit is empty.
+2. **A scan that includes the fixture writes outside it.** `memory/journal.jsonl` gains eleven new
+   questions, `q81` to `q91` (ten regions not written down, one unknown setting), whatever `--store` says.
+   The check for this spec ran against a copy of the journal, so the real one is unchanged. Whoever
+   rebuilds `stack.rl` commits those lines with it.
+3. **The account section gains five lines.** The five Fly apps appear under "Declared by a deploy
+   config, and not in the organisations read". That is true and will sit in the Levelang view until
+   workspaces filter it. A chain of our own services can only be read from `*.fly.dev` addresses, so
+   they cannot move to another host.
+4. **Totals will count the six repositories**: the memory section's "provider needs … met by … lookups"
+   line and the counts in the README. Until a workspace filter exists these mix invented and real.
+5. **The agent cannot record a fact about a fixture repository**: `memory/` checks quotes only under
+   `demo-repos/`.
+6. **The Qovery AI gateway** is in the seed as a hackathon gateway. The fixture uses it as a product a
+   company buys, because it is the only gateway the seed holds.
+7. **No missing provider blocks the build.** An SMS provider is the one I wanted and the seed lacks; the
+   fixture leaves that setting unattributed instead.
+8. **Addresses of our own apps** go in a comment above the setting (read at medium confidence) to keep
+   `.env.example` files free of values. Written as a default value they would read at high confidence.

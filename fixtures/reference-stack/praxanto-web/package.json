@@ -1,0 +1,5 @@
+{
+  "name": "praxanto-web",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"]
+}

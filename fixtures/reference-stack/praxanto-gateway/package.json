@@ -1,0 +1,9 @@
+{
+  "name": "praxanto-gateway",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@clerk/backend": "^2.0.0",
+    "hono": "^4.0.0"
+  }
+}

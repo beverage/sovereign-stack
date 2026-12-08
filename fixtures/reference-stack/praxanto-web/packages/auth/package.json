@@ -1,0 +1,9 @@
+{
+  "name": "@praxanto/auth",
+  "private": true,
+  "main": "src/index.tsx",
+  "dependencies": {
+    "@clerk/clerk-react": "^5.0.0",
+    "react": "^19.0.0"
+  }
+}

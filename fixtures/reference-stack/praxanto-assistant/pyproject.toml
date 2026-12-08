@@ -1,0 +1,6 @@
+[project]
+name = "praxanto-assistant"
+version = "0.1.0"
+description = "Constructed example for the sovereign-stack demo. Not meant to be installed or run."
+requires-python = ">=3.12"
+dependencies = ["fastapi", "httpx", "langfuse"]

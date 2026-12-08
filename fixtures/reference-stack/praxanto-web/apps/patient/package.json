@@ -1,0 +1,10 @@
+{
+  "name": "@praxanto/patient",
+  "private": true,
+  "dependencies": {
+    "@praxanto/api-client": "*",
+    "@praxanto/auth": "*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}
