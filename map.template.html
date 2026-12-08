@@ -54,6 +54,7 @@
 
   #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
            border-left: 1px solid var(--line); overflow-y: auto; backdrop-filter: blur(6px); }
+  .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; } .nav a { color: var(--text-2); } .nav b { font-weight: 600; }
   h1 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; font-weight: 650; }
   .sub { color: var(--text-2); font-size: 12px; margin: 0 0 16px; }
   .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -94,6 +95,7 @@
 </svg>
 
 <aside id="panel">
+  <p class="nav"><a href="blast.html">What breaks</a><b>Where it runs, who controls it</b></p>
   <h1>Where it runs, who you sign with, who controls it</h1>
   <p class="sub" id="sub"></p>
   <div class="seg" role="group" aria-label="Lens">

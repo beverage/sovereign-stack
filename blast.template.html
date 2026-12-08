@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What breaks if it goes dark</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --surface: #191919; --panel: rgba(30, 30, 30, .92); --line: #3a3a3a;
+    --text: #efefef; --text-2: #9c9c9c;
+    --eu: #338ced; --out: #e76624; --unk: #8d8d8d;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --surface: #ffffff; --panel: rgba(250, 250, 250, .94); --line: #d9d9d9;
+    --text: #191919; --text-2: #666666;
+    --eu: #257de0; --out: #f47230; --unk: #8c8c8c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--surface); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  .eu { --c: var(--eu); } .out { --c: var(--out); } .unk { --c: var(--unk); }
+  #wrap { position: fixed; top: 0; left: 0; bottom: 0; right: 330px; overflow: auto; }
+  #g { display: block; }
+
+  .band { fill: var(--c); opacity: .34; transition: opacity .5s var(--d, 0s); cursor: pointer; }
+  .band.fetch { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3; stroke-opacity: 1; }
+  .band.found { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 1.5 3; }
+  .wire { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 6 4; opacity: .85; transition: opacity .5s var(--d, 0s); cursor: pointer; }
+  .wire.calls { stroke: var(--text-2); stroke-dasharray: 3 4; stroke-width: 1.3; }
+  .hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+  .bar { fill: var(--c); stroke: var(--surface); stroke-width: 2; cursor: pointer; transition: opacity .5s var(--d, 0s); }
+  .bar.repo, .bar.feature { fill: var(--text); }
+  .bar.hollow { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5; }
+  .bar.region { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; stroke-dasharray: 2 2; }
+  .dot { fill: var(--text-2); transition: opacity .6s var(--d, 0s); }
+  .label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3.5px; stroke-linejoin: round; pointer-events: none; }
+  .label.strong { font-weight: 650; }
+  .label.quiet, .label .n { fill: var(--text-2); font-size: 11px; font-weight: 400; }
+  .head { fill: var(--text-2); font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; }
+  .mark circle { fill: var(--surface); stroke: var(--text); stroke-width: 1.3; }
+  .mark text { fill: var(--text); font-size: 10px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+  .pre .band, .pre .wire, .pre .dot { opacity: 0; }
+  .pre .bar.ripple { opacity: 0; }
+  .dim .band, .dim .wire, .dim .bar, .dim .dot, .dim .label, .dim .mark { opacity: .1; transition: opacity .15s; }
+  .dim .band.on { opacity: .62; } .dim .band.fetch.on, .dim .band.found.on { opacity: .3; }
+  .dim .wire.on, .dim .bar.on, .dim .label.on, .dim .mark.on { opacity: 1; } .dim .dot.on { opacity: .7; }
+  @media (prefers-reduced-motion: reduce) { .band, .wire, .bar, .dot { transition: none; } }
+
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
+           border-left: 1px solid var(--line); overflow-y: auto; }
+  h1 { font-size: 17px; line-height: 1.25; margin: 0 0 10px; font-weight: 650; }
+  .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; } .nav a { color: var(--text-2); } .nav b { font-weight: 600; }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  select, .ghost { font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
+  select { flex: 1; min-width: 0; } .ghost { cursor: pointer; }
+  select:focus-visible, .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  .note { color: var(--text-2); font-size: 12px; margin: 6px 0 14px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat span { display: block; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
+  #detail { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
+  #detail h2 { font-size: 14px; margin: 0 0 2px; }
+  #detail h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 3px; font-weight: 600; }
+  #detail p { margin: 0 0 4px; } #detail ul, #detail ol { margin: 0; padding-left: 16px; } #detail li { margin-bottom: 4px; }
+  #detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  .hint { color: var(--text-2); }
+  #tablebtn { margin-top: 14px; width: 100%; }
+  #table { position: fixed; left: 20px; right: 350px; bottom: 16px; max-height: 62vh; overflow: auto; background: var(--panel);
+           border: 1px solid var(--line); border-radius: 10px; padding: 4px 16px 12px; font-size: 12px; backdrop-filter: blur(6px); }
+  #table[hidden] { display: none; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  th, td { text-align: left; padding: 3px 8px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { color: var(--text-2); font-weight: 600; font-size: 11px; }
+  .foot { color: var(--text-2); font-size: 11px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div id="wrap"><svg id="g" role="img" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why"></svg></div>
+
+<aside id="panel">
+  <p class="nav"><b>What breaks</b><a href="map.html">Where it runs, who controls it</a></p>
+  <h1>What breaks if it goes dark</h1>
+  <div class="row"><select id="org" aria-label="Organisation"></select></div>
+  <div class="row">
+    <select id="repo" aria-label="Project"></select>
+    <button class="ghost" id="replay" title="Play it again">↻</button>
+    <button class="ghost" id="theme" title="Light or dark">◐</button>
+  </div>
+  <p class="note" id="note"></p>
+  <div class="stats" id="stats"></div>
+  <div id="detail"></div>
+  <button class="ghost" id="tablebtn" aria-expanded="false" aria-controls="table">Show every file as a table</button>
+  <p class="foot" id="foot"></p>
+</aside>
+<div id="table" hidden></div>
+
+<script>
+const D = /*DATA*/null;
+const EU = new Set(D.eu);
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const svg = $('#g'), PANEL = 330, LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6;
+const state = { org: null, repo: '', hover: null, pinned: null };
+let M = null;  // the model on screen
+
+const orgClass = name => { const o = D.orgs[name], c = o && o.incorporated_in !== 'unknown' ? o.incorporated_in : null; return c ? (EU.has(c) ? 'eu' : 'out') : 'unk'; };
+const fileCount = a => new Set(a.rows.map(r => r.repo + '|' + r.file)).size;
+
+// ---- the model: nodes and links for one organisation, optionally one repository
+function build() {
+  const A = D.answers[state.org], inView = repo => !state.repo || repo === state.repo;
+  const nodes = new Map(), links = new Map();
+  const node = (id, kind, label, dist) => {
+    let n = nodes.get(id);
+    if (!n) nodes.set(id, n = { id, kind, label, dist: 0, files: new Set(), ext: 0, q: [], dots: [], in: [], out: [] });
+    if (dist != null) n.dist = Math.max(n.dist, dist);
+    return n;
+  };
+  const link = (a, b, kind) => {
+    const id = a.id + '>' + b.id + '|' + kind;
+    let l = links.get(id);
+    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), ext: 0, rows: [], meta: [] }); a.out.push(l); b.in.push(l); }
+    return l;
+  };
+  // the provider chain as nodes: services, then the organisation, then whoever acquired it
+  const chainNodes = chain => {
+    const names = chain.slice();
+    if (names[names.length - 1] !== state.org) names.push(state.org);
+    const firstOrg = chain.length - 1;
+    return names.map((name, i) => node((i < firstOrg ? 'S:' : 'O:') + name, i < firstOrg ? 'service' : 'org', name, names.length - 1 - i));
+  };
+  const hopMeta = (row, i, a, b) => {
+    if (row.rels && i < row.rels.length) return { rel: row.rels[i], source: row.sources[i], date: row.dates[i], note: row.notes[i], role: row.rels[i] === 'OPERATED_BY' ? row.role : null };
+    const acq = D.acquired.find(q => q.org === a.label && q.by === b.label) || {};
+    return { rel: 'ACQUIRED_BY', source: acq.source, date: acq.date };
+  };
+  const reaches = new Set();  // "repo|service" for every service on a chain that repository's code is on
+
+  for (const row of A.rows) {
+    if (!inView(row.repo)) continue;
+    const fk = row.repo + '|' + row.file;
+    const path = [node('R:' + row.repo, 'repo', row.repo), node('F:' + row.repo + '|' + row.feature, 'feature', row.feature), ...chainNodes(row.chain)];
+    path.forEach(n => n.files.add(fk));
+    row.chain.slice(0, -1).forEach(s => reaches.add(row.repo + '|' + s));
+    for (let i = 0; i + 1 < path.length; i++) {
+      const l = link(path[i], path[i + 1], i < 2 ? 'use' : 'hop');
+      l.files.add(fk); l.rows.push(row);
+      if (row.mode === 'call') l.calls.add(fk);
+      if (i >= 2 && !l.meta.length) l.meta.push(hopMeta(row, i - 2, path[i], path[i + 1]));
+    }
+  }
+  for (const d of A.deploys) {
+    if (!inView(d.repo)) continue;
+    const path = [node('R:' + d.repo, 'repo', d.repo), ...chainNodes(d.chain)];
+    link(path[0], path[1], 'deploy').meta.push(d);
+    for (let i = 1; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'hop'); if (!l.meta.length) l.meta.push(hopMeta({}, 99, path[i], path[i + 1])); }
+  }
+  for (const g of A.regions) {
+    if (!inView(g.repo)) continue;
+    const path = [node('R:' + g.repo, 'repo', g.repo), node('S:' + g.service, 'service', g.service, 2),
+                  node('G:' + g.code, 'region', g.code + (g.place ? ' · ' + g.place : ''), 1), node('O:' + state.org, 'org', state.org, 0)];
+    for (let i = 0; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'region'); l.ext += g.files; l.meta.push(g); }
+    path.forEach(n => n.ext += g.files);
+  }
+  for (const b of A.behind) { const n = nodes.get('R:' + b.repo); if (n) n.dots.push({ hops: b.hops, n: b.files }); }
+  for (const x of A.across) {
+    const callee = nodes.get('R:' + x.callee);
+    if (!callee) continue;
+    let caller = nodes.get('R:' + x.caller);
+    if (!caller) { caller = node('R:' + x.caller, 'caller', x.caller); if (x.behind) caller.dots.push({ hops: 0, n: x.behind }); }
+    link(caller, callee, 'calls').meta.push(x);
+  }
+  for (const q of D.questions) {
+    if (q.status !== 'open') continue;
+    let n = null;
+    if (q.about === 'Org' && q.name === state.org) n = nodes.get('O:' + q.name);
+    else if (q.about === 'Service') n = nodes.get('S:' + q.name);
+    else if (q.about === 'Asset' && reaches.has(q.repo + '|' + q.name)) n = nodes.get('S:' + q.name);
+    else if (q.about === 'Repo' && q.kind === 'operator') { const r = nodes.get('R:' + q.name); if (r && r.kind === 'repo') r.settings = (r.settings || []).concat(q); }
+    if (n && n.kind !== 'region') n.q.push(q);
+  }
+  return { A, nodes: [...nodes.values()], links: [...links.values()], byId: nodes };
+}
+
+// ---- layout: columns by distance from the organisation, heights by number of files
+function layout(m) {
+  const W = Math.max(760, innerWidth - PANEL), H = innerHeight;
+  const maxDist = Math.max(1, ...m.nodes.filter(n => n.kind !== 'repo' && n.kind !== 'feature' && n.kind !== 'caller').map(n => n.dist));
+  const nCols = 3 + maxDist, x0 = LEFT, x1 = W - RIGHT;
+  m.links.forEach(l => l.w = Math.max(l.files.size, l.ext));
+  m.nodes.forEach(n => {
+    n.col = n.kind === 'repo' || n.kind === 'caller' ? 0 : n.kind === 'feature' ? 1 : 2 + maxDist - n.dist;
+    n.x = x0 + (x1 - x0) * n.col / (nCols - 1);
+    n.v = n.files.size + n.ext;  // a file on two chains is one file: its bands overlap on the bar rather than stack
+    n.dotN = n.dots.reduce((s, d) => s + d.n, 0);
+    n.dotRows = n.dotN ? Math.min(n.dotN, Math.max(4, Math.min(12, Math.ceil(n.dotN / 20)))) : 0;
+    n.dotCols = n.dotN ? Math.ceil(n.dotN / n.dotRows) : 0;
+  });
+  const cols = Array.from({ length: nCols }, (_, c) => m.nodes.filter(n => n.col === c));
+  const avail = H - TOP - BOTTOM;
+  const first = Math.max(2, Math.min(32, ...cols.filter(c => c.length).map(c => (avail - (c.length - 1) * GAP) / Math.max(1, c.reduce((s, n) => s + n.v, 0)))));
+  const size = u => {
+    m.links.forEach(l => l.t = l.kind === 'deploy' || l.kind === 'calls' ? 0 : Math.max(1.5, l.w * u));
+    m.nodes.forEach(n => {
+      n.h = Math.max(MINH, n.v * u);
+      n.slot = Math.max(n.h, n.dotRows * PITCH);
+    });
+    return Math.max(...cols.map(c => c.reduce((s, n) => s + n.slot, 0) + Math.max(0, c.length - 1) * GAP));
+  };
+  let unit = first;
+  for (let i = 0; i < 6 && size(unit) > avail && unit > 1.2; i++) unit = Math.max(1.2, unit * Math.min(.97, avail / size(unit)));
+  m.unit = unit;
+  const order = { repo: 0, caller: 1 };
+  cols[0].sort((a, b) => order[a.kind] - order[b.kind] || a.label.localeCompare(b.label));
+  let tallest = 0, mid = 0;
+  cols.forEach((col, c) => {
+    if (c === 1) col.sort((a, b) => a.in[0].a.y - b.in[0].a.y || a.label.localeCompare(b.label));
+    if (c > 1) {
+      const centre = n => { const ls = n.in.filter(l => l.a.col < c); return ls.length ? ls.reduce((s, l) => s + (l.a.y + l.a.h / 2) * Math.max(1, l.w), 0) / ls.reduce((s, l) => s + Math.max(1, l.w), 0) : 1e9; };
+      col.forEach(n => n.pull = centre(n));
+      col.sort((a, b) => a.pull - b.pull || a.label.localeCompare(b.label));
+    }
+    const total = col.reduce((s, n) => s + n.slot, 0) + Math.max(0, col.length - 1) * GAP;
+    tallest = Math.max(tallest, total);
+    let y = c ? Math.max(TOP, Math.min(mid - total / 2, TOP + avail - total)) : TOP + Math.max(0, (avail - total) / 2);
+    col.forEach(n => { n.top = y; n.y = y + (n.slot - n.h) / 2; y += n.slot + GAP; });
+    if (!c) { const own = col.filter(n => n.kind === 'repo'); mid = own.length ? (own[0].top + own[own.length - 1].top + own[own.length - 1].slot) / 2 : TOP + avail / 2; }
+  });
+  // where each band leaves and enters a bar: stacked in the order of what it leads to
+  m.nodes.forEach(n => {
+    for (const [side, far] of [['out', 'b'], ['in', 'a']]) {
+      const ls = n[side].filter(l => l.t).sort((p, q) => (p[far].y + p[far].h / 2) - (q[far].y + q[far].h / 2));
+      const sum = ls.reduce((s, l) => s + l.t, 0), last = ls.length ? ls[ls.length - 1].t : 0;
+      const squeeze = sum > n.h + .5 ? Math.max(0, (n.h - last) / (sum - last)) : 1;
+      let y = Math.max(0, (n.h - sum) / 2);
+      ls.forEach(l => { l[side === 'out' ? 'ya' : 'yb'] = n.y + Math.max(0, Math.min(y * squeeze, n.h - l.t)); y += l.t; });
+    }
+  });
+  m.W = W; m.H = Math.max(H, TOP + tallest + BOTTOM); m.nCols = nCols; m.maxDist = maxDist; m.x0 = x0; m.x1 = x1;
+}
+
+// ---- drawing
+function ribbon(l) {
+  const xa = l.a.x + BAR, xb = l.b.x, mx = (xa + xb) / 2;
+  return `M${xa},${l.ya}C${mx},${l.ya} ${mx},${l.yb} ${xb},${l.yb}L${xb},${l.yb + l.t}C${mx},${l.yb + l.t} ${mx},${l.ya + l.t} ${xa},${l.ya + l.t}Z`;
+}
+const dotsLeft = n => n.x - 8 - n.dotCols * PITCH;
+const arcX = n => dotsLeft(n) - (n.dotN ? 40 : 8);
+function render(animate) {
+  const m = M, c = orgClass(state.org);
+  svg.setAttribute('width', m.W); svg.setAttribute('height', m.H); svg.setAttribute('viewBox', `0 0 ${m.W} ${m.H}`);
+  const delay = col => `--d:${((m.nCols - 1 - col) * 0.16).toFixed(2)}s`;
+  let h = '';
+  // column heads
+  const head = (x, text, anchor = 'start') => `<text class="head" x="${x}" y="${TOP - 34}" text-anchor="${anchor}">${text}</text>`;
+  const colX = col => m.x0 + (m.x1 - m.x0) * col / (m.nCols - 1);
+  if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, 'files behind, by imports', 'end');
+  h += head(colX(0), 'repository') + head(colX(1), 'feature') + head(colX(2), m.nCols < 5 ? 'named in the code' : colX(m.nCols - 1) - colX(2) > 340 ? 'named in the code, then what stands behind it' : 'provider chain') + head(colX(m.nCols - 1), 'organisation');
+
+  for (const l of m.links) {
+    if (l.kind === 'calls') {
+      const xa = arcX(l.a), xb = arcX(l.b), ya = l.a.top + l.a.slot / 2, yb = l.b.top + l.b.slot / 2, bow = Math.min(xa, xb) - 26 - Math.min(40, Math.abs(ya - yb) / 6);
+      const d = `M${xa},${ya}C${bow},${ya} ${bow},${yb} ${xb},${yb}`;
+      h += `<path class="wire calls" data-link="${esc(l.id)}" style="${delay(0)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>` +
+           `<path class="wire calls" data-link="${esc(l.id)}" style="stroke-dasharray:none" d="M${xb - 5},${yb - 4}L${xb},${yb}L${xb - 5},${yb + 4}"/>`;
+    } else if (l.kind === 'deploy') {
+      if ([...l.b.files].some(f => f.startsWith(l.a.label + '|'))) continue;
+      const xa = l.a.x + BAR, xb = l.b.x, ya = l.a.y + l.a.h + 5, yb = l.b.y + l.b.h + 5, mx = (xa + xb) / 2;
+      const d = `M${xa - BAR / 2},${l.a.y + l.a.h}L${xa - BAR / 2},${ya}C${mx},${ya} ${mx},${yb} ${xb + BAR / 2},${yb}L${xb + BAR / 2},${l.b.y + l.b.h}`;
+      h += `<path class="wire ${c}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
+    } else {
+      const kind = l.kind === 'region' ? ' found' : (l.files.size && !l.calls.size ? ' fetch' : '');
+      h += `<path class="band ${c}${kind}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${ribbon(l)}"/>`;
+    }
+  }
+  for (const n of m.nodes) {
+    // one dot per file that imports its way to a file on the path; nearest first, fainter with distance
+    if (n.dotN) {
+      const depth = n.dots.slice().sort((a, b) => a.hops - b.hops).flatMap(d => Array(d.n).fill(d.hops));
+      const y0 = n.top + (n.slot - n.dotRows * PITCH) / 2;
+      depth.forEach((hops, i) => {
+        const cx = n.x - 8 - Math.floor(i / n.dotRows) * PITCH - PITCH / 2, cy = y0 + (i % n.dotRows) * PITCH + PITCH / 2;
+        h += `<circle class="dot" data-node="${esc(n.id)}" cx="${cx}" cy="${cy}" r="2" style="opacity:${hops ? Math.max(.25, .95 - hops * .2) : .5};--d:${(m.nCols * 0.16 + (hops || 1) * 0.18).toFixed(2)}s"/>`;
+      });
+      h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
+    }
+    const kind = n.kind === 'caller' ? 'hollow' : n.kind;
+    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' ? '' : c}" data-node="${esc(n.id)}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
+    const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
+    const count = n.kind === 'caller' ? ` · calls ${esc([...new Set(n.out.map(l => l.b.label))].join(', '))}`
+      : n.files.size ? ` · ${n.files.size}` + (n.ext && n.kind === 'org' ? ` + ${n.ext} by region` : '') + (n.out.some(l => l.kind === 'deploy') ? ', deployed on it' : '')
+      : n.ext ? ` · ${n.ext}` : n.out.some(l => l.kind === 'deploy') ? ' · deployed on it' : '';
+    h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${esc(n.label)}<tspan class="n">${count}</tspan></text>`;
+    const marks = [];
+    if (n.q.length) marks.push(['?', plural(n.q.length, 'open question', 'open questions')]);
+    if (n.settings) marks.push(['?', plural(n.settings.length, 'setting', 'settings') + ' with nobody evidenced behind']);
+    if (n.kind === 'region') marks.push(['✓', 'found by the agent, quote checked against the file']);
+    marks.forEach(([glyph, title], i) => {
+      h += `<g class="mark" data-node="${esc(n.id)}" data-mark="${esc(n.id)}" transform="translate(${n.x + BAR / 2 + i * 15},${n.y - 9})"><title>${esc(title)}</title><circle r="6.5"/><text y="3.5">${glyph}</text></g>`;
+    });
+  }
+  svg.innerHTML = h;
+  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    svg.classList.add('pre'); svg.getBoundingClientRect(); requestAnimationFrame(() => requestAnimationFrame(() => svg.classList.remove('pre')));
+  }
+  highlight();
+}
+
+// what a hovered bar or band is connected to: everything upstream of it and everything downstream
+function connected(sel) {
+  const on = { nodes: new Set(), links: new Set() };
+  const walk = (n, side, far) => { if (on.nodes.has(side + n.id)) return; on.nodes.add(side + n.id); on.nodes.add(n.id); n[side].forEach(l => { on.links.add(l.id); walk(l[far], side, far); }); };
+  if (sel.node) { const n = M.byId.get(sel.node); if (n) { walk(n, 'in', 'a'); walk(n, 'out', 'b'); } }
+  if (sel.link) { const l = M.links.find(l => l.id === sel.link); if (l) { on.links.add(l.id); walk(l.a, 'in', 'a'); walk(l.b, 'out', 'b'); } }
+  return on;
+}
+function highlight() {
+  const sel = state.hover || state.pinned;
+  svg.classList.toggle('dim', !!sel);
+  if (!sel) return;
+  const on = connected(sel);
+  svg.querySelectorAll('[data-link]').forEach(el => el.classList.toggle('on', on.links.has(el.dataset.link)));
+  svg.querySelectorAll('[data-node]').forEach(el => el.classList.toggle('on', on.nodes.has(el.dataset.node)));
+  svg.querySelectorAll('[data-label]').forEach(el => el.classList.toggle('on', on.nodes.has(el.dataset.label)));
+}
+
+// ---- the panel
+const evidence = r => `<li><b>${state.repo ? '' : esc(r.repo) + '/'}${esc(r.file)}</b>${r.mode === 'download' ? ' <span class="hint">(fetches a file, does not call)</span>' : ''}` +
+  `<div class="ev">${esc(r.evidence)} (${esc(r.via)})<br>because ${esc(r.basis)}<br>${esc(r.confidence)} confidence` +
+  (r.alt_local ? `<br>local alternative documented: ${esc(r.alt_local)}` : '') + `</div></li>`;
+function rowsList(rows, limit = 6) {
+  const seen = new Set(), unique = rows.filter(r => { const k = r.repo + r.file + r.via; return !seen.has(k) && seen.add(k); });
+  return `<ul>${unique.slice(0, limit).map(evidence).join('')}</ul>` + (unique.length > limit ? `<p class="hint">and ${unique.length - limit} more; the table lists every one.</p>` : '');
+}
+const questionList = qs => `<ul>${qs.map(q => `<li><b>${esc(q.id)}</b> ${esc(q.text)}${q.looks ? ` <span class="hint">(searched ${q.looks}×, nothing found)</span>` : ''}</li>`).join('')}</ul>`;
+function orgFacts(name) {
+  const o = D.orgs[name]; if (!o) return '';
+  const where = o.incorporated_in !== 'unknown' ? `incorporated in ${esc(o.incorporated_in)}` : 'incorporated in a place its sources do not state' + (o.located_in ? `; address given: ${esc(o.located_in)}` : '');
+  return `<p><b>${esc(o.entity || o.name)}</b>: ${where}.</p>` +
+    (o.eu_entity ? `<p>EU customers contract with ${esc(o.eu_entity)} (${esc(o.eu_in || '')}${o.eu_law ? ', ' + esc(o.eu_law) + ' law' : ''}).</p>` : '') +
+    `<p class="ev">${esc(o.source)}, read ${esc(o.as_of)}</p>`;
+}
+const hopText = (l, x) => {
+  const verb = { ROUTES_TO: 'routes to', SERVES: 'serves', HOSTED_ON: 'is hosted on', OPERATED_BY: x.role && x.role !== 'operator' ? `is made by (${x.role})` : 'is operated by', ACQUIRED_BY: 'was acquired by' }[x.rel] || x.rel;
+  const src = x.rel === 'OPERATED_BY' ? 'from the seed table; see the organisation for its source' : x.source ? `${x.source}, ${x.rel === 'ACQUIRED_BY' ? 'on' : 'read'} ${x.date || 'an unrecorded date'}` : 'no source on record for this hop';
+  return `<p>${esc(l.a.label)} <b>${verb}</b> ${esc(l.b.label)}.</p>${x.note ? `<p class="hint">${esc(x.note)}</p>` : ''}<p class="ev">${esc(src)}</p>`;
+};
+function linkDetail(l) {
+  if (l.kind === 'calls') { const x = l.meta[0];
+    return `<h2>${esc(x.caller)} calls ${esc(x.callee)}</h2><p>${plural(x.files, 'file names', 'files name')} the address of an app that ${esc(x.callee)} deploys (${esc(x.apps.join(', '))})` +
+      (x.behind ? `; ${plural(x.behind, 'more file imports', 'more files import')} them, up to ${x.deepest} imports away` : '') + `.</p><p class="ev">${esc(x.example)}</p>` +
+      `<p class="hint">The call reaches whatever ${esc(x.callee)}'s code reaches. Which request needs which provider is not modelled.</p>`; }
+  if (l.kind === 'deploy') return `<h2>${esc(l.a.label)} is deployed on ${esc(l.b.label)}</h2>` +
+    `<ul>${l.meta.map(d => `<li class="ev">${esc(d.evidence)}${d.detail ? ' (' + esc(d.detail) + ')' : ''}</li>`).join('')}</ul>` +
+    `<p class="hint">A deploy config in the repository. Whether that deployment is live today is not in the code.</p>`;
+  if (l.kind === 'region') { const g = l.meta[0];
+    return `<h2>${esc(g.service)} runs in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}</h2><p>By the repository's own account, for ${esc(g.repo)}: ${plural(g.files, 'file', 'files')}. ` +
+      `The provider's own chain does not lead to ${esc(state.org)}; the region does.</p><p class="ev">${esc(g.evidence)}: "${esc(g.text)}"</p>` +
+      `<p class="hint">${g.confidence === 'agent' ? 'Found by the agent; the quoted line was checked against the file before the graph changed.' : esc(g.confidence) + ' confidence'}</p>`; }
+  const head = `<h2>${esc(l.a.label)} → ${esc(l.b.label)}</h2>`;
+  const fetch = l.files.size - l.calls.size;
+  const count = `<p>${plural(l.files.size, 'file', 'files')}` + (fetch ? (l.calls.size ? `; ${fetch} of them only fetch files from it` : ': fetched from, never called') : '') + `.</p>`;
+  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + count + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '');
+}
+function nodeDetail(n) {
+  let h = `<h2>${esc(n.label)}</h2>`;
+  const rows = [...new Set(n.in.concat(n.out).flatMap(l => l.rows))];
+  if (n.kind === 'org') h += orgFacts(n.label);
+  if (n.kind === 'service') { const s = D.services[n.label] || {}; h += `<p>${esc(s.kind || '')} service${s.operators && s.operators.length ? ', ' + esc(s.operators.join('; ')) : ''}.</p>`; }
+  if (n.kind === 'region') return linkDetail(n.in[0]);
+  if (n.kind === 'caller') return h + `<p>Does not reach ${esc(state.org)} itself. It calls a repository that does.</p>` + n.out.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
+  if (n.files.size) h += `<p>${plural(n.files.size, 'file', 'files')} on the path to ${esc(state.org)}.</p>`;
+  if (n.kind === 'repo') {
+    if (n.dotN) h += `<p>${plural(n.dotN, 'more file sits', 'more files sit')} behind them through imports: ${n.dots.slice().sort((a, b) => a.hops - b.hops).map(d => `${d.n} at ${d.hops}`).join(', ')} imports away.</p>`;
+    n.out.filter(l => l.kind === 'deploy').forEach(l => h += `<p>Deployed on ${esc(l.b.label)}: <span class="ev">${esc(l.meta.map(d => d.evidence).join('; '))}</span></p>`);
+    n.in.filter(l => l.kind === 'calls').forEach(l => h += `<p>Called by ${esc(l.a.label)}.</p>`);
+    if (n.settings) h += `<h3>Settings with nobody evidenced behind</h3><p class="hint">So possibly further paths.</p>` + questionList(n.settings.slice(0, 5)) + (n.settings.length > 5 ? `<p class="hint">and ${n.settings.length - 5} more.</p>` : '');
+  }
+  if (n.q.length) h += '<h3>Not evidenced</h3>' + questionList(n.q);
+  if (rows.length && n.kind !== 'org') h += '<h3>Evidence</h3>' + rowsList(rows, 4);
+  return h;
+}
+function overview() {
+  const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
+  const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dotN, 0), questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
+  $('#stats').innerHTML = [[n, n === 1 ? 'file reaches it' : 'files reach it'], [behind, 'more behind them, through imports'], [questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']]
+    .map(([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`).join('');
+  let h = '';
+  const fetchOnly = files && [...files.files].every(f => !m.links.some(l => l.calls.has(f)));
+  if (!n) h += `<p>No file in the scanned code calls it.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + (A.regions.length ? ' A repository places a dependency in one of its regions (dotted band).' : '') + '</p>';
+  else if (fetchOnly) h += `<p>None of the files calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.</p>`;
+  A.regions.filter(g => !state.repo || g.repo === state.repo).forEach(g => h += `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
+    `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`);
+  if (questions.size) h += '<h3>Not evidenced, on this path</h3>' + questionList([...questions.values()].slice(0, 5)) + (questions.size > 5 ? `<p class="hint">and ${questions.size - 5} more; point at a “?” to see which.</p>` : '');
+  const chain = A.longest.find(x => m.byId.has('R:' + x.callee) && (!state.repo || x.caller === state.repo || x.callee === state.repo));
+  if (chain) h += '<h3>The longest chain, end to end</h3><ol class="ev">' + chain.imports.slice(0, -1).map(s => `<li>${esc(chain.caller)}/${esc(s)} imports</li>`).join('') +
+    `<li>${esc(chain.caller)}/${esc(chain.imports[chain.imports.length - 1])} calls the app ${esc(chain.app)}</li>` +
+    `<li>${esc(chain.callee)}/${esc(chain.file)} reaches ${esc(chain.chain[0])} (${esc(chain.via)})</li><li>${esc(chain.chain.join(' → '))}</li></ol>`;
+  const aside = A.aside.filter(a => !state.repo || a.repo === state.repo);
+  if (aside.length) h += '<h3>Set aside, not counted</h3><p class="hint">Benchmark, probe and spike scripts, recognised by their path.</p><ul class="ev">' +
+    aside.map(a => `<li>${esc(a.repo)}: ${plural(a.files, 'script', 'scripts')} ${a.callee ? 'calling ' + esc(a.callee) : 'reaching it'}, e.g. ${esc(a.example)}</li>`).join('') + '</ul>';
+  h += `<p class="hint" style="margin-top:10px">Point at a bar or a band to see the evidence behind it. Click to keep it open.</p>`;
+  return h;
+}
+function detail() {
+  const sel = state.hover || state.pinned;
+  const n = sel && sel.node && M.byId.get(sel.node), l = sel && sel.link && M.links.find(l => l.id === sel.link);
+  $('#detail').innerHTML = n ? nodeDetail(n) : l ? linkDetail(l) : overview();
+}
+function table() {
+  const rows = M.A.rows.filter(r => !state.repo || r.repo === state.repo);
+  $('#table').innerHTML = '<table><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>How</th><th>Evidence</th></tr>' +
+    rows.map(r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td><td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`).join('') + '</table>' +
+    (rows.length ? '' : '<p class="hint">No file calls it.</p>');
+}
+
+// ---- controls
+function refresh(animate) {
+  const A = D.answers[state.org];
+  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo)))].sort();
+  if (state.repo && !repos.includes(state.repo)) state.repo = '';
+  $('#repo').innerHTML = `<option value="">All projects (${repos.length})</option>` + repos.map(r => `<option${r === state.repo ? ' selected' : ''}>${esc(r)}</option>`).join('');
+  $('#org').value = state.org;
+  $('#note').textContent = `Ownership as of ${D.as_of}. Tests, benchmarks and spikes are left out. Fallbacks are not subtracted: a documented local alternative is noted in the evidence.`;
+  history.replaceState(null, '', '#' + new URLSearchParams(state.repo ? { org: state.org, repo: state.repo } : { org: state.org }));
+  M = build(); layout(M); render(animate); detail(); table();
+}
+const names = Object.keys(D.answers).sort((a, b) => fileCount(D.answers[b]) - fileCount(D.answers[a]) || a.localeCompare(b));
+const reach = a => fileCount(a) ? plural(fileCount(a), 'file', 'files') : a.deploys.length ? plural(new Set(a.deploys.map(d => d.repo)).size, 'deployment', 'deployments') : 'a region a repository names';
+$('#org').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} · ${reach(D.answers[n])}</option>`).join('');
+const hash = new URLSearchParams(location.hash.slice(1));
+state.org = D.answers[hash.get('org')] ? hash.get('org') : (D.answers.Amazon ? 'Amazon' : names[0]);
+state.repo = hash.get('repo') || '';
+$('#org').addEventListener('change', e => { state.org = e.target.value; state.pinned = state.hover = null; refresh(true); });
+$('#repo').addEventListener('change', e => { state.repo = e.target.value; state.pinned = state.hover = null; refresh(true); });
+$('#replay').addEventListener('click', () => render(true));
+$('#theme').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; });
+$('#tablebtn').addEventListener('click', e => { const t = $('#table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = t.hidden ? 'Show every file as a table' : 'Hide the table'; });
+const pick = e => { const g = e.target.closest('[data-node],[data-link]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { link: g.dataset.link }) : null; };
+svg.addEventListener('mousemove', e => { const a = pick(e); if (JSON.stringify(a) !== JSON.stringify(state.hover)) { state.hover = a; highlight(); detail(); } });
+svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
+svg.addEventListener('click', e => { state.pinned = pick(e); highlight(); detail(); });
+addEventListener('resize', () => { layout(M); render(false); });
+$('#foot').textContent = 'A band is as thick as the number of files on it. Dashed band: files that only fetch a file from the provider. Dotted band: a region the repository itself names. ' +
+  'Dashed line: deployed on it, where no file calls it. Grey dots: files that import their way to a file on the path, fainter the further away. “?” marks something the graph does not know; ✓ something the agent found and code checked.';
+refresh(true);
+</script>
+</body>
+</html>

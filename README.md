@@ -178,6 +178,11 @@ uv run python map.py
 - `--only memory` shows what the agent has found and the reuse count: 58 provider needs across 15
   repositories were met by 30 lookups, because a provider's facts are looked up once and serve every
   repository that reaches it.
+- `blast.py` writes `blast.html`, the what-if answer drawn as a graph: pick an organisation and see the
+  repositories, features and provider chains that reach it, with the files behind them through imports,
+  the repositories that call in from outside, and a "?" wherever the graph holds an open question. A
+  band is as thick as the number of distinct files on it; pointing at any bar or band shows the evidence
+  line behind it. The numbers are the same queries `queries.py` runs.
 - `map.py` writes `map.html`, a single page showing where each dependency runs, who you sign with and
   who controls it. A dependency with no region written in the code is listed, never placed by guess.
   Country outlines come from `seed/world-110m.json` (`countries-110m.json` from the `world-atlas`
@@ -359,6 +364,7 @@ uv run python -m scan demo-repos/* --store stack.live
 | `scan/` | Reads repositories into the store: lockfiles, imports, settings, hostnames, deploy configs |
 | `memory/` | Questions, checked facts and recorded searches; `journal.jsonl` is the replayable record |
 | `queries.py` | Exposure, what-if and memory queries |
+| `blast.py`, `blast.template.html`, `blast.html` | The what-breaks page |
 | `map.py`, `map.template.html`, `map.html` | The map page |
 | `.claude/skills/sovereignty-analyst/SKILL.md` | The agent's prompt |
 | `.mcp.json`, `agent/relate-mcp.sh` | The read-only MCP server |
