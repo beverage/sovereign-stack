@@ -1,0 +1,160 @@
+{
+ "service": "Cloudflare",
+ "cloud": "cloudflare",
+ "org": "1fce8a17",
+ "read": "2026-12-08",
+ "by": "Cloudflare API v4",
+ "zones": [
+  {
+   "name": "afterflow.stream",
+   "status": "active",
+   "plan": "Free Website",
+   "records": [
+    {
+     "name": "afterflow.stream",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "88544ee5a6b49de7.vercel-dns-017.com"
+    },
+    {
+     "name": "www.afterflow.stream",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "88544ee5a6b49de7.vercel-dns-017.com"
+    }
+   ]
+  },
+  {
+   "name": "levelang.app",
+   "status": "active",
+   "plan": "Free Website",
+   "records": [
+    {
+     "name": "_acme-challenge.levelang.app",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "levelang.app.m2zzpwe.flydns.net"
+    },
+    {
+     "name": "_dmarc.levelang.app",
+     "type": "TXT",
+     "proxied": false
+    },
+    {
+     "name": "cf2024-1._domainkey.levelang.app",
+     "type": "TXT",
+     "proxied": false
+    },
+    {
+     "name": "levelang.app",
+     "type": "A",
+     "proxied": true
+    },
+    {
+     "name": "levelang.app",
+     "type": "AAAA",
+     "proxied": true
+    },
+    {
+     "name": "levelang.app",
+     "type": "MX",
+     "proxied": false,
+     "target": "route3.mx.cloudflare.net"
+    },
+    {
+     "name": "levelang.app",
+     "type": "MX",
+     "proxied": false,
+     "target": "route2.mx.cloudflare.net"
+    },
+    {
+     "name": "levelang.app",
+     "type": "MX",
+     "proxied": false,
+     "target": "route1.mx.cloudflare.net"
+    },
+    {
+     "name": "levelang.app",
+     "type": "NS",
+     "proxied": false,
+     "target": "ns1.dreamhost.com"
+    },
+    {
+     "name": "levelang.app",
+     "type": "NS",
+     "proxied": false,
+     "target": "ns2.dreamhost.com"
+    },
+    {
+     "name": "levelang.app",
+     "type": "NS",
+     "proxied": false,
+     "target": "ns3.dreamhost.com"
+    },
+    {
+     "name": "levelang.app",
+     "type": "TXT",
+     "proxied": false
+    },
+    {
+     "name": "levelang.app",
+     "type": "TXT",
+     "proxied": false,
+     "spf_includes": [
+      "_spf.mx.cloudflare.net"
+     ]
+    },
+    {
+     "name": "mcp-app.levelang.app",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "levelang-mcp-app-staging.fly.dev"
+    },
+    {
+     "name": "mcp.levelang.app",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "levelang-mcp-staging.fly.dev"
+    },
+    {
+     "name": "preview.levelang.app",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "levelang-website.fly.dev"
+    },
+    {
+     "name": "resend._domainkey.levelang.app",
+     "type": "TXT",
+     "proxied": false
+    },
+    {
+     "name": "send.levelang.app",
+     "type": "MX",
+     "proxied": false,
+     "target": "feedback-smtp.eu-west-1.amazonses.com"
+    },
+    {
+     "name": "send.levelang.app",
+     "type": "TXT",
+     "proxied": false,
+     "spf_includes": [
+      "amazonses.com"
+     ]
+    },
+    {
+     "name": "voice.levelang.app",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "levelang-voice-demo.fly.dev"
+    },
+    {
+     "name": "www.levelang.app",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "levelang-website.fly.dev"
+    }
+   ]
+  }
+ ],
+ "pages": []
+}

@@ -90,7 +90,7 @@ def main() -> None:
             aside = sum(1 for f in files if PROBE_PATH.search(f))
             note = f", {aside} of them benchmark or spike scripts (set aside in the queries)" if aside else ""
             print(f"  {repo} -> {target} (app {app}): {len(files)} files{note}")
-    seen = sync_account(conn)
+    seen = sync_account(conn, seed)
     if seen["accounts"]:
         print(f"\naccounts: {seen['accounts']} read earlier (account/snapshots/), {seen['apps']} apps, "
               f"{seen['matched']} of them declared by a scanned repository")

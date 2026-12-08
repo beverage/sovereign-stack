@@ -160,6 +160,16 @@ office_source = "https://vercel.com/legal/privacy-notice ; https://vercel.com/le
 as_of = "2026-12-07"
 
 [[org]]
+name = "Cloudflare"
+entity = "Cloudflare, Inc."
+incorporated_in = "US"
+note = "Delaware, per the SEC record (stateOfIncorporation DE). Its terms and any European contracting entity have not been read yet."
+source = "https://data.sec.gov/submissions/CIK0001477333.json"
+office = "San Francisco"
+office_kind = "business address in the SEC record (city read, street not recorded)"
+as_of = "2026-12-08"
+
+[[org]]
 name = "Fly.io"
 entity = "Fly.io, Inc."
 incorporated_in = "US"
@@ -471,10 +481,16 @@ cloud = "vercel"
 kind = "hosted"
 operator = "Vercel"
 tokens = ["vercel"]
-hosts = ["*.vercel.app"]
+hosts = ["*.vercel.app", "*.vercel-dns.com", "*.vercel-dns-???.com"]
 mentions = ['\bVercel\b']
 config_files = ["vercel.json"]
 deploy = true
+
+[[service]]
+name = "Cloudflare"
+kind = "hosted"
+operator = "Cloudflare"
+hosts = ["*.workers.dev", "*.pages.dev", "*.r2.dev", "*.r2.cloudflarestorage.com", "api.cloudflare.com"]
 
 [[service]]
 name = "Fly.io"

@@ -259,8 +259,9 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
             print(f"      {fetch_only(r)}")
         print(f"      e.g. {r['example']}")
     deploys = list(conn.execute(WHAT_IF_DEPLOYS, {"org": org, "as_of": as_of, "repo": repo}))
+    fronts = list(conn.execute(WHAT_IF_FRONTS, {"org": org, "as_of": as_of, "repo": repo}))
     if not rows:
-        print("  no file in the scanned code calls it" if deploys else "  nothing in the scanned code reaches it")
+        print("  no file in the scanned code calls it" if deploys or fronts else "  nothing in the scanned code reaches it")
     else:
         once = ", ".join(f"{r['repo']} {r['files']}" for r in conn.execute(WHAT_IF_FILES, {"org": org, "as_of": as_of, "repo": repo}))
         print(f"  Distinct files (a file on two chains is counted once): {once}")
@@ -280,6 +281,11 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
                 print(f"          not in the organisations read; {stated(told[(r['repo'], app)])}")
             elif app and r["chain"][0] in read:
                 print("          account: not in the organisations read")
+    if fronts:
+        print("\n  In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys):")
+        for f in fronts:
+            how = "requests pass through it" if f["mode"] == "proxied" else "it answers the name only"
+            print(f"      {f['repo']}: {f['host']} -> app {f['app']}; {how}; evidence {f['evidence']}")
     placed = list(conn.execute(WHAT_IF_REGIONS, {"org": org, "as_of": as_of, "repo": repo}))
     if placed:
         print(f"\n  Also running in a region of a cloud {org} operates, by the repository's own account")
@@ -373,7 +379,25 @@ def memory(conn) -> None:
 
 ACCOUNTS = """
 MATCH (c:Account)-[:WITH]->(s:Service) OPTIONAL MATCH (c)-[:RUNS]->(d:Deployment)
-RETURN c.org AS org, s.name AS service, c.read AS read, c.by AS by, count(d) AS apps ORDER BY org
+WITH c, s, count(d) AS apps OPTIONAL MATCH (c)-[:HOLDS]->(z:Zone) OPTIONAL MATCH (z)-[:HAS_HOST]->(h:Host)
+RETURN c.org AS org, s.name AS service, c.read AS read, c.by AS by, apps, count(DISTINCT z) AS zones, count(DISTINCT h) AS hosts
+ORDER BY service, org
+"""
+ZONES = "MATCH (z:Zone) RETURN z.name AS zone, z.mail AS mail, z.senders AS senders ORDER BY zone"
+HOSTS = """
+MATCH (z:Zone)-[:HAS_HOST]->(h:Host)
+OPTIONAL MATCH (h)-[p:POINTS_TO]->(t) OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(t) OPTIONAL MATCH (t)-[:BUILT_FROM]->(b:Repo)
+RETURN z.name AS zone, h.name AS host, h.proxied AS proxied, h.target AS target, labels(t)[0] AS kind, t.name AS leads_to,
+       collect(DISTINCT a.repo) + collect(DISTINCT b.name) AS repos, p.basis AS basis
+ORDER BY zone, host
+"""
+WHAT_IF_FRONTS = f"""
+MATCH (repo:Repo)-[f:FRONTED_BY]->(s:Service)
+MATCH p = (s)-{HOPS}->{{0,3}}(t:Service)-[:OPERATED_BY]->(o:Org)
+WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
+  AND ($repo IS NULL OR repo.name = $repo)
+RETURN repo.name AS repo, f.host AS host, f.mode AS mode, f.app AS app, f.evidence AS evidence, [n IN nodes(p) | n.name] AS chain
+ORDER BY repo, host
 """
 OBSERVED = """
 MATCH (c:Account)-[:RUNS]->(d:Deployment)
@@ -384,7 +408,7 @@ WITH c, d, codes, counts, up, collect(DISTINCT a.repo) AS repos, collect(DISTINC
 OPTIONAL MATCH (d)-[:BUILT_FROM]->(r:Repo)
 RETURN c.org AS org, d.name AS app, d.status AS status, d.machines AS machines, d.started AS started, codes, counts, up,
        repos, declared, d.built_from AS built_from, d.commit AS commit, r.commit AS scanned, d.last_release AS released,
-       d.read AS read, size(d.secret_names) AS secrets
+       d.read AS read, size(d.secret_names) AS secrets, d.kind AS kind
 ORDER BY org, app
 """
 NOT_FOUND = """
@@ -412,6 +436,8 @@ ORDER BY repo, service, name
 
 def observed(d) -> str:
     """One line for what an account showed of an app."""
+    if d["kind"] == "pages":
+        return f"a Pages project, {d['status']}"
     if not d["machines"]:
         up = "no machines"
     else:
@@ -434,7 +460,8 @@ def account(conn) -> None:
     print("     and an app set to start on demand can show none)")
     print("    A setting baked into an image at build time is not in the account, so 'set in none' can also mean that.")
     for c in accounts:
-        print(f"    {c['service']} organisation {c['org']}: {c['apps']} apps, {c['by']}, read {c['read']}")
+        holds = f"{c['zones']} zones, {c['hosts']} hostnames" + (f", {c['apps']} Pages projects" if c["apps"] else "") if c["zones"] else f"{c['apps']} apps"
+        print(f"    {c['service']} {'account' if c['zones'] else 'organisation'} {c['org']}: {holds}, {c['by']}, read {c['read']}")
     rows = list(conn.execute(OBSERVED))
     print("\n  Running, and declared by a scanned repository:")
     for d in (d for d in rows if d["repos"]):
@@ -465,6 +492,7 @@ def account(conn) -> None:
         print("\n  Declared by a deploy config, and not in the organisations read (it may run in one not read, or not at all):")
         for a in unknown:
             print(f"      {a['app']} ({a['repo']}): config names {', '.join(a['declared']) or 'no region'}; read: {', '.join(sorted(a['orgs']))}")
+    hostnames(conn)
     by_repo: dict[str, list] = {}
     for r in conn.execute(SETTINGS):
         by_repo.setdefault(r["repo"], []).append(r)
@@ -484,6 +512,31 @@ def account(conn) -> None:
         loose = sorted(set(names[0]["secrets"]) - tied)
         if loose:
             print(f"          set in the account, tied to no provider by the scan: {', '.join(loose)}")
+
+
+def hostnames(conn) -> None:
+    hosts = list(conn.execute(HOSTS))
+    if not hosts:
+        return
+    print("\n  Hostnames in a connected DNS account, and what each leads to (addresses are not kept):")
+    notes = {z["zone"]: z for z in conn.execute(ZONES)}
+    zone = None
+    for h in hosts:
+        if h["zone"] != zone:
+            zone = h["zone"]
+            z = notes.get(zone) or {}
+            mail = f"; mail handled by {', '.join(z['mail'])}" if z.get("mail") else ""
+            senders = f"; may send mail: {', '.join(z['senders'])}" if z.get("senders") else ""
+            print(f"      {zone}{mail}{senders}")
+        how = "proxied through it" if h["proxied"] else "DNS only"
+        if h["kind"] == "Deployment":
+            repos = sorted(set(h["repos"]))
+            leads = f"the app {h['leads_to']}" + (f" ({', '.join(repos)})" if repos else " (no scanned repository)") + f", because {h['basis']}"
+        elif h["kind"] == "Service":
+            leads = f"{h['leads_to']}, because {h['basis']}"
+        else:
+            leads = (f"{h['target']}, " if h["target"] else "an address, ") + "which nothing read so far explains"
+        print(f"          {h['host']}: {how} -> {leads}")
 
 
 def main() -> None:

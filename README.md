@@ -341,6 +341,18 @@ On the two organisations read on 8 December 2026 (8 apps), the comparison shows:
   against the names the running apps have. `levelang-backend` reads `ANTHROPIC_API_KEY` and no app
   read has it set; the apps have `GRADIUM_API_KEY` set and the scan tied it to no provider there.
 
+A DNS account is read the same way. With `CLOUDFLARE_API_TOKEN` set to a read-only token:
+
+```bash
+uv run python -m account cloudflare levelang.app afterflow.stream
+```
+
+It reads the DNS records of the zones named, and no others, and the Pages projects behind them. A
+hostname is joined to an app when its record points at the app's address or the app holds a
+certificate for the name, and so to the repository behind that app. The repository is then fronted by the DNS provider, which no file in its
+code names: the what-if answer lists it under "In front of it", and says whether requests pass through
+(proxied) or the provider only answers the name. Addresses and the text of TXT records are not kept.
+
 What the owner says about a declared deployment is a third, weaker source, kept in
 `account/stated.json` with who said it and when. Three production apps that `levelang-backend`'s
 configs declare are in neither organisation, and the owner has stated there is no production stack;
