@@ -97,6 +97,25 @@ def world_outline(path: Path) -> dict:
             points += part[1:] if points else part
         return [n for point in points for n in point]
 
+    # Natural Earth, the source of this file, draws who holds the ground, so its Russia includes Crimea.
+    # This map draws the border the UN General Assembly recognises (resolution 68/262) and the EU keeps to:
+    # Crimea is part of Ukraine. The downloaded file is left as it is; the outline is corrected here.
+    countries = {g.get("id"): g for g in topo["objects"]["countries"]["geometries"]}
+    russia, ukraine = countries.get("643"), countries.get("804")
+    if russia and ukraine and russia["type"] == "MultiPolygon" and ukraine["type"] == "Polygon":
+        mainland = ukraine["arcs"][0]
+        for polygon in russia["arcs"]:
+            coast = polygon[0]
+            points = [point for i in coast for point in arcs[i if i >= 0 else ~i]]
+            if not all(32 <= lon <= 37 and 44 <= lat <= 46.6 for lon, lat in points):
+                continue
+            shared = [k for k, i in enumerate(coast) if ~i in mainland]
+            if len(shared) == 1:  # the land border at the isthmus: Ukraine's outline now goes round the peninsula instead
+                k, at = shared[0], mainland.index(~coast[shared[0]])
+                ukraine["arcs"] = [mainland[:at] + coast[k + 1:] + coast[:k] + mainland[at + 1:]]
+                russia["arcs"] = [other for other in russia["arcs"] if other is not polygon]
+            break
+
     out = {"eu": [], "other": []}
     for geom in topo["objects"]["countries"]["geometries"]:
         if geom.get("id") == "010":  # Antarctica: off the bottom of every view

@@ -186,7 +186,8 @@ uv run python map.py
 - `map.py` writes `map.html`, a single page showing where each dependency runs, who you sign with and
   who controls it. A dependency with no region written in the code is listed, never placed by guess.
   Country outlines come from `seed/world-110m.json` (`countries-110m.json` from the `world-atlas`
-  package, Natural Earth data).
+  package, Natural Earth data). Natural Earth draws Crimea under Russia; `map.py` redraws it as part of
+  Ukraine, the border the UN General Assembly recognises (resolution 68/262).
 
 To inspect the store directly, install the Relate CLI (`curl -sSfL https://relatedb.ai/install.sh | bash`):
 
