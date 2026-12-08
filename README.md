@@ -79,8 +79,8 @@ Three rules hold everywhere:
 
 | | |
 |---|---|
-| Nodes | 5,697: 3,297 packages, 2,078 files, 41 services, 27 organisations, 64 assets, 32 features, 15 repos, 14 regions, 20 places, 80 questions, 1 fact, 6 recorded searches, and from the accounts read: 3 accounts, 8 deployments, 2 zones, 9 hostnames |
-| Relationships | 18,004: 7,989 `DEPENDS_ON`, 6,201 `IMPORTS`, 832 `USES`, 15 `CALLS` between repos, 5 hidden hops between services, 1 dated acquisition, 6 `FRONTED_BY` from the DNS read |
+| Nodes | 5,703: 3,297 packages, 2,078 files, 41 services, 27 organisations, 64 assets, 32 features, 15 repos, 14 regions, 20 places, 80 questions, 1 fact, 6 recorded searches, 3 workspaces, and from the accounts read: 4 accounts, 10 deployments, 2 zones, 9 hostnames |
+| Relationships | 18,038: 7,989 `DEPENDS_ON`, 6,201 `IMPORTS`, 832 `USES`, 15 `CALLS` between repos, 5 hidden hops between services, 1 dated acquisition, 8 `FRONTED_BY` from the DNS read |
 | Size and build time | 6.7 MB, about 6 seconds for all 15 |
 
 The outside facts (who operates a service, where that company is incorporated, which company an EU
@@ -400,7 +400,8 @@ uv run python -m scan demo-repos/* --store stack.live
 - **A download says what is fetched, not when.** Whether the file is fetched at install, at build or
   in a user's browser is not modelled, and an SDK import always counts as a call.
 - **Whether a deployment is live is not in the code.** A deploy config is reported as a deployment,
-  and an account read adds what was running for the organisations read (two Fly.io ones so far).
+  and an account read adds what was running for the accounts read (two Fly.io organisations and one
+  Vercel team so far).
   `edth-hackathon` still carries its `vercel.json`; its decision log says the site was paused on
   23 November. The flag is right about what the repository is set up to do and silent on whether it
   is running today.
