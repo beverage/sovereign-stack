@@ -79,9 +79,9 @@ Three rules hold everywhere:
 
 | | |
 |---|---|
-| Nodes | 5,673: 3,297 packages, 2,078 files, 40 services, 26 organisations, 64 assets, 32 features, 15 repos, 14 regions, 20 places, 80 questions, 1 fact, 6 recorded searches |
-| Relationships | 17,946: 7,989 `DEPENDS_ON`, 6,201 `IMPORTS`, 831 `USES`, 15 `CALLS` between repos, 5 hidden hops between services, 1 dated acquisition |
-| Size and build time | 6.6 MB, about 6 seconds for all 15 |
+| Nodes | 5,697: 3,297 packages, 2,078 files, 41 services, 27 organisations, 64 assets, 32 features, 15 repos, 14 regions, 20 places, 80 questions, 1 fact, 6 recorded searches, and from the accounts read: 3 accounts, 8 deployments, 2 zones, 9 hostnames |
+| Relationships | 18,004: 7,989 `DEPENDS_ON`, 6,201 `IMPORTS`, 832 `USES`, 15 `CALLS` between repos, 5 hidden hops between services, 1 dated acquisition, 6 `FRONTED_BY` from the DNS read |
+| Size and build time | 6.7 MB, about 6 seconds for all 15 |
 
 The outside facts (who operates a service, where that company is incorporated, which company an EU
 customer contracts with) are in `seed/providers.toml`, one row per group parent, each with its source
@@ -267,7 +267,7 @@ Three node types sit beside the code and provider graph:
 ```
 
 - **The scan opens the questions itself**, from what it knows it does not know: an asset with no
-  region written down (44), a connection setting with nobody evidenced behind it (22), an
+  region written down (45, one since closed), a connection setting with nobody evidenced behind it (22), an
   organisation whose sources do not state where it is incorporated (8). The seed table and the agent
   can open more (5). 80 are on record: 79 open, 1 closed.
 - **A fruitless search is remembered** as a `Look`, so the next run starts somewhere else.
@@ -305,7 +305,7 @@ and only the evidence says which.
 Every `USES` edge is marked `download` or `call`, from what its evidence shows. It is a download when
 the address is a file to fetch: a path the seed table marks as a provider's file route (Hugging Face's
 `/resolve/`), or one ending like a model, dataset or archive; or when the line that ties a setting to
-the provider calls it a download. Everything else is a call. 6 of the 831 uses are downloads, all from
+the provider calls it a download. Everything else is a call. 6 of the 832 uses are downloads, all from
 Hugging Face. The queries say so: under the lens, Hugging Face is reached by 6 files and called by none.
 
 Test files, and benchmark or spike scripts, are flagged by path and left out of every count. Their
