@@ -1,9 +1,14 @@
 # Demo script: Tuesday 8 December 2026
 
-Every command below was run, and every page view opened, between 15:07 and 15:20 Paris against
-`stack.rl` as it stood (file dated 14:21: 15 repositories, 5,697 nodes, 18,004 relationships). Other
-sessions are changing `queries.py` and the pages. If the store is rebuilt, run "Figures that move"
-(end of this file) before going on stage.
+Every command below was run, and every page view opened, at 15:25 to 15:30 Paris against `stack.rl`
+as rebuilt at 15:21 (uncommitted: 15 repositories, 5,703 nodes, 18,037 relationships, with workspaces
+and a Vercel read). Other sessions are still changing `queries.py`, the pages and the store. If the
+store is rebuilt again, run "Figures that move" (end of this file) before going on stage.
+
+**One mismatch to clear first:** `blast.html` and `map.html` were generated at 15:20, one minute before
+that rebuild. The What breaks page says Cloudflare is in front of 4 repositories behind 6 hostnames; the
+terminal says 5 and 8. Regenerate both pages (`uv run python blast.py`, `uv run python map.py`) before
+showing the Cloudflare or Vercel views on a page.
 
 ## Constraints
 
@@ -24,7 +29,7 @@ domain opens (beats 1 and 2) and the memory closes (beat 5), where it is the las
 | Tab | What | Link |
 |---|---|---|
 | T1 | What breaks: Amazon, one project | `blast.html#org=Amazon&repo=move-together` |
-| T2 | The map, then choose **move-together** in the project list by hand | `map.html` (it reads no `#` link) |
+| T2 | The map, one project | `map.html#repo=move-together` (the lens is still chosen with keys 1, 2, 3) |
 | T3 | Fallback for beat 3, and optional beat A | `blast.html#org=Anthropic` and `blast.html#org=Cloudflare` |
 | Term | Terminal at the repository root, large type, about 160 columns wide, the five commands in history | |
 
@@ -106,20 +111,21 @@ Shows one setting name from a private repository (`ANTHROPIC_API_KEY`), and leve
 ### 4. A dependency no code mentions · 1:50 to 2:15 · Terminal
 
 ```bash
-uv run python queries.py --only what-if --org "Cloudflare" | head -13
+uv run python queries.py --only what-if --org "Cloudflare" | head -15
 ```
 
 > Code is one witness. A provider account is another. I connected a DNS account, read-only. Cloudflare:
-> no file in any repository names it. Yet it is in front of four of them, behind six hostnames, and one
+> no file in any repository names it. Yet it is in front of five of them, behind eight hostnames, and one
 > sends every request through it.
 
-They see `no file in the scanned code calls it`, then six lines under `In front of it`, of which:
+They see `no file in the scanned code calls it`, then eight lines under `In front of it` (six for
+levelang, two for `par-hack-game` through `afterflow.stream`), of which:
 
 ```
       levelang-website: levelang.app -> app levelang-website; requests pass through it; evidence DNS record in the zone levelang.app: Cloudflare API v4, read 2026-12-08
 ```
 
-Shows levelang hostnames and app names.
+Shows levelang hostnames and app names, and the owner's quoted statement about `afterflow.stream`.
 
 ### 5. What it does not know · 2:15 to 2:45 · Terminal
 
@@ -168,7 +174,7 @@ Add in this order, after beat 4.
 **E1. The account disagrees with the code · 35 s**
 
 ```bash
-uv run python queries.py --only account | sed -n '13,14p;20,22p;26,27p'
+uv run python queries.py --only account | sed -n '18,19p;25,27p;35,36p'
 ```
 
 > The same read of a hosting account. This app is declared in Paris: one of its two machines runs in
@@ -178,8 +184,8 @@ uv run python queries.py --only account | sed -n '13,14p;20,22p;26,27p'
 They see `in cdg x1, ams x1` and `differs: the deploy config names cdg; machines run in ams, cdg`;
 `built from commit d40d0db01d00 … the scan read 6c1252137d3a`; `levelang-datadog-staging … declared by no
 scanned repository`. **Do not run `--only account` without the `sed`:** from the line "Settings the code
-reads on the way to a provider" it prints nearly fifty setting and secret names, and line 6 prints the
-start of the Cloudflare account identifier.
+reads on the way to a provider" (line 63) it prints nearly fifty setting and secret names, and lines 6
+and 9 print the start of the Cloudflare and Vercel account identifiers.
 
 **E2. How Relate is used · 30 s**
 
@@ -191,11 +197,11 @@ relate info --database ./stack.rl | sed -n '1,11p'
 relate query "MATCH (q:Question {status: 'open'}) RETURN q.kind, count(*) AS n ORDER BY n DESC" --database ./stack.rl --read-only --mode table
 ```
 
-> No server. One file in the repository: 5,697 nodes, 18,004 relationships. The agent reads it over MCP,
+> No server. One file in the repository: 5,703 nodes, 18,037 relationships. The agent reads it over MCP,
 > read-only, and cannot write a query at all. Its one way to add a fact is a command that refuses unless
 > the quote is on the line it names.
 
-They see `layout: .rl bundle`, `nodes … 5697`, `relationships … 18004`, then region 44, operator 22,
+They see `layout: .rl bundle`, `nodes … 5703`, `relationships … 18037`, then region 44, operator 22,
 incorporation 8, open 5.
 
 **E3. Ownership has dates · 25 s · only if you will say the caveat**
@@ -212,22 +218,43 @@ Then the same without `--as-of`. They see `Distinct files … mistral-hackathon 
 Caveat: the seven Langfuse files are a known wrong attribution (README, Limits: the project runs
 Langfuse locally). Today's chain line also still reads `Langfuse Cloud -> Langfuse`.
 
-## Optional beats: each depends on work in flight
+## Optional beats: rechecked at 15:30
 
-None of these is in the script above. Use one only if its check passes on the day.
+None of these is in the timed script above. B and D now pass their checks from the terminal; A needs
+the pages regenerated; C is still not in the store.
 
-| | Adds | Slots in | Must be true | Check before using |
+| | Status at 15:30 | Adds | Slots in | Check before using |
 |---|---|---|---|---|
-| **A. What sits in front, drawn** | Beat 4 as a picture: four repositories, six hostnames, Cloudflare in front | Replaces the terminal in beat 4 (T3) | `blast.html` on disk is the one committed at 15:13 (`1d64d54`, "Draw what an account shows in front"). Reopened at 15:17: the counts and twelve line elements are there. The pages session may still regenerate it. | Open `blast.html#org=Cloudflare`. It must show `4 repositories behind it · 6 hostnames lead to their apps · 1 passes requests through it`, double lines after three seconds, and one solid line for `levelang.app`. |
-| **B. Workspace switch** | Levelang and Hackathons shown as two stacks over one store; a call that leaves a workspace named as a crossing | The turn from beat 2 to beat 3 ("now the real product") | The store rebuilt with workspaces. At 15:15 `--workspace` exists in `queries.py` but the store holds none. For the pages: a switcher, not built. | `uv run python queries.py --only workspaces` must list Levelang and Hackathons, not "no workspaces in this store". Then rerun beat 3 with `--workspace levelang` and compare the eight lines. Then run "Figures that move". |
-| **C. Constructed reference stack** | A chain through four services (web, gateway, booking, billing, then Payflows, Amazon Cognito, Amazon). The real repositories only go one call deep: every call ends at `levelang-backend`. | After beat 3, 20 s. First words: "This next one is a constructed example, a fictional company, built to show depth." | The six `praxanto-*` repositories scanned into the store shown, and `queries.py` following more than one call between repositories (the fixture session's note says it follows one today). | The Cypher in the shared note `reference-stack.md` must return exactly one row, and a `queries.py` what-if must print the four-service chain. Scanning the fixture adds six repositories and eleven questions, so beats 0 and 5 would say 21 and 91: prefer a separate store with `--store`. |
-| **D. `afterflow.stream` and Vercel** | A second dependency no code mentions: `par-hack-game` declares no deployment, DNS points its domain at Vercel | After beat 4, 15 s | The tie is in the store. At 15:15 it is not: the what-if says "nothing in the scanned code reaches it", and the account section lists the two hostnames pointing at Vercel with no repository. | `uv run python queries.py --only what-if --org "Vercel" --repo par-hack-game` must name the repository and print its basis. Say "the owner states" unless that line says it was read from a Vercel account. |
+| **A. What sits in front, drawn** | **Works, but stale.** The page draws it (double lines, one solid for `levelang.app`) and says `4 repositories · 6 hostnames · 1 passes requests`; the store now says 5 and 8. | Beat 4 as a picture | Replaces the terminal in beat 4 (T3) | After regenerating, `blast.html#org=Cloudflare` must show `5 repositories behind it · 8 hostnames lead to their apps · 1 passes requests through it`. If it still says 4 and 6, stay in the terminal. |
+| **B. Workspace switch** | **Usable.** The store holds Levelang (7 repositories), Hackathons (8) and Reference stack (0); `--workspace` works; both pages have a workspace list and take `#ws=…`. | The product and the hackathons as two stacks over one store; a call between them is kept and named | The turn from beat 2 to beat 3, 10 s | `uv run python queries.py --only workspaces` lists Levelang and Hackathons. `blast.html#org=Anthropic&ws=levelang` reads `Showing the workspace Levelang: 7 repositories`, `2 files reach it · 53 more behind them · 1 open question`, and "Called from another workspace" with two probe scripts from Hackathons. Beat 3's eight lines are the same with `--workspace levelang`. The workspace list also offers "Reference stack (constructed example) · 0 repositories": do not pick it. |
+| **C. Constructed reference stack** | **Not usable.** No `praxanto-*` repository is in the store; the workspace exists and is empty. An untracked `fixtures/reference-stack-b/` has appeared. | A chain through four services (web, gateway, booking, billing, then Payflows, Amazon Cognito, Amazon). The real repositories only go one call deep. | After beat 3, 20 s. First words: "This next one is a constructed example, a fictional company, built to show depth." | The six repositories scanned into the store shown, the Cypher in the shared note `reference-stack.md` returning exactly one row, and a `queries.py` what-if printing the four-service chain (the fixture session's note says it follows one call today). Scanning it adds six repositories and eleven questions, so beats 0 and 5 would say 21 and 91. |
+| **D. `afterflow.stream` and Vercel** | **Usable from the terminal.** The tie is in the store from a read of the Vercel account, with the owner's statement beside it. The pages predate it. | A second dependency no code mentions: `par-hack-game` declares no deployment, and runs on Vercel | After beat 4, 15 s | The command below must print the `par-hack-game` line with "the account shows the project". |
+
+**D, if used:**
+
+```bash
+uv run python queries.py --only what-if --org "Vercel" --repo par-hack-game | tail -3
+```
+
+> Those last two lines are a hackathon game. Its code declares no deployment at all. The DNS account
+> points its domain at Vercel, and a read of the Vercel account confirms the project.
+
+They see:
+
+```
+      par-hack-game: project par-hack-game, ready; no file in the code declares it; evidence the account shows the project par-hack-game, built from beverage/par-hack-game per the project's git link: vercel CLI 64.2.0 (vercel api, GET only), read 2026-12-08; the owner also said on 2026-12-08: "afterflow.stream is the gaming hackathon"
+```
+
+**B, if used**, over T3 on `blast.html#org=Anthropic&ws=levelang`:
+
+> One store, two workspaces: the hackathons you just saw, and a real product. Only its own files are
+> counted; a call that crosses between them is kept and named.
 
 ## If something fails
 
 - **Terminal fails:** every beat has a page. Beat 3: T3 `blast.html#org=Anthropic`, side panel "The
   longest chain, end to end" (it also lists `404-brainnotfound` under "Set aside"). Beat 4:
-  `blast.html#org=Cloudflare`. Beat 5: T1 shows "3 open questions on the path" and a "?" above the bars they concern.
+  `blast.html#org=Cloudflare` (once regenerated; until then it shows 4 and 6, not 5 and 8). Beat 5: T1 shows "3 open questions on the path" and a "?" above the bars they concern.
 - **A page fails or a link opens on the wrong selection:** both pages are single files with no network
   requests. Pick the organisation and project from the two lists. Or run beats 1 and 2 from the terminal:
   `uv run python queries.py --only what-if --org "Amazon" --repo move-together` (0.16 s), and for beat 2
@@ -237,10 +264,11 @@ None of these is in the script above. Use one only if its check passes on the da
 
 ### Pre-flight, ten minutes before
 
-1. `git status` and `ls -l stack.rl`: if the store is newer than 14:21, run "Figures that move".
+1. `ls -l stack.rl blast.html map.html`: if the store is newer than 15:21, run "Figures that move"; if
+   the pages are older than the store, regenerate them.
 2. Open T1, T2, T3 fresh. T1 must read `move-together` and `6 / 68 / 3`. If a `file://` link opens on
    "All projects", choose from the lists (the `#` links were checked over `http://127.0.0.1`, not `file://`).
-3. T2: choose move-together, press 2, 3, click **Supabase, Inc.**, then press 1 to reset.
+3. T2: it must open on move-together. Press 2, 3, click **Supabase, Inc.**, then press 1 to reset.
 4. Run the five script commands once, in order, so they are in history and warm.
 5. Terminal: large type, wide enough that the chain lines do not wrap.
 6. Decide on A to D now, with their checks. Not on stage.
@@ -300,9 +328,9 @@ None of these is in the script above. Use one only if its check passes on the da
 
 | Figure in the script | Command that prints it |
 |---|---|
-| 15 repositories; 5,697 nodes; 18,004 relationships | `relate info --database ./stack.rl` |
+| 15 repositories; 5,703 nodes; 18,037 relationships (E2) | `relate info --database ./stack.rl` |
 | 6 files, 68 behind, 3 open questions (beat 1) | `uv run python queries.py --only what-if --org "Amazon" --repo move-together` |
 | The eight chain lines (beat 3) | `uv run python queries.py --only what-if --org "Anthropic" \| tail -8` |
-| 4 repositories, 6 hostnames, 1 passes through (beat 4) | `uv run python queries.py --only what-if --org "Cloudflare" \| head -13` |
+| 5 repositories, 8 hostnames, 1 passes through (beat 4) | `uv run python queries.py --only what-if --org "Cloudflare" \| head -15` |
 | 80 questions, 79 open, 1 closed; 11 files (beat 5) | the two beat 5 commands |
-| Line numbers 13, 14, 20 to 22, 26, 27 (E1) | `uv run python queries.py --only account \| grep -n ""` |
+| Line numbers 18, 19, 25 to 27, 35, 36 (E1) | `uv run python queries.py --only account \| grep -n ""` |
