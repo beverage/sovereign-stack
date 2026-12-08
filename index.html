@@ -192,6 +192,7 @@
   #v-where .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   #v-where .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); }
   #v-where .seg button:first-child { border-left: 0; }
+  #v-where .seg.two { grid-template-columns: 1fr 1fr; }
   #v-where .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
   #v-where .seg button:focus-visible, #v-where select:focus-visible, #v-where .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   #v-where .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
@@ -225,6 +226,42 @@
   #v-where #w-moves li { margin-bottom: 6px; }
   #v-where #w-moves p { margin: 4px 0 0; }
   #v-where #w-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  /* ==== A narrow screen: one column that scrolls. The answer, then the choices, then the table or the picture, then the
+     detail of what is chosen in it. Nothing is laid over anything else; the header stays at the top. */
+  @media (max-width: 899px) {
+    html, body { height: auto; min-height: 100%; }
+    html { scroll-padding-top: 72px; }  /* what the keyboard reaches is never left under the header */
+    body { overflow: visible; }
+    #top { position: sticky; height: auto; flex-wrap: wrap; gap: 0 12px; padding: 0 14px; }
+    #top nav a { min-height: 44px; padding: 0 8px; }
+    #top .live { order: 9; flex-basis: 100%; margin: -4px 0 8px; }
+    #theme { min-height: 34px; }
+    .view[inert] { display: none; }
+    .view { display: flex; flex-direction: column; }
+    .view .lede, .view .sheet, #v-breaks #b-wrap, #v-where #w-map { position: static; }
+    #v-breaks #b-panel, #v-where #w-panel { display: contents; }
+    .view .lede { order: 1; padding: 16px 16px 14px; }
+    .lede .grp { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; }
+    .lede .stat b { font-size: 24px; }
+    .view .choices { order: 2; padding: 14px 16px 2px; border-bottom: 1px solid var(--line); }
+    #v-breaks #b-wrap { order: 3; height: min(72vh, 640px); min-height: 400px; }
+    #v-where #w-map { order: 3; height: 62vh; min-height: 360px; touch-action: pan-y; }
+    .view .sheet { order: 3; padding: 12px 16px 20px; overflow-x: auto; }
+    body[data-show="table"] #v-breaks #b-wrap, body[data-show="table"] #v-where #w-map { display: none; }
+    .view .told { order: 4; padding: 14px 16px 32px; }
+    /* a table too wide for the screen becomes one card a row, each value under its column's name */
+    #v-breaks .sheet :is(table, tbody, tr, td), #v-where .sheet :is(table, tbody, tr, td) { display: block; }
+    #v-breaks .sheet tr:has(th), #v-where .sheet tr:has(th) { display: none; }
+    #v-breaks .sheet tr, #v-where .sheet tr { padding: 9px 0; border-bottom: 1px solid var(--line); }
+    #v-breaks .sheet td, #v-where .sheet td { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 1px 0; border: 0; overflow-wrap: anywhere; }
+    #v-breaks .sheet td::before, #v-where .sheet td::before { content: attr(data-label); color: var(--text-2); font-size: 11px; padding-top: 1px; }
+    #v-breaks .sheet td:first-child, #v-where .sheet td:first-child { font-weight: 600; }
+    /* a finger needs more than a pointer */
+    #v-breaks .seg button, #v-where .seg button { padding: 12px 4px; }
+    #v-breaks select, #v-breaks .ghost, #v-where select, #v-where .ghost { min-height: 42px; font-size: 14px; }
+    #v-where #w-note { min-height: 0; }
+  }
+  @media (max-width: 599px) { #top .brand { display: none; } }
 </style>
 </head>
 <body>
@@ -252,6 +289,7 @@
 <div class="sheet" role="region" tabindex="0" id="b-table" aria-label="Every file on the path, as a table"></div>
 
 <aside id="b-panel" aria-label="Choices and detail">
+  <div class="choices">
   <div class="row"><select id="b-ws" aria-label="Workspace"></select></div>
   <p class="note" id="b-scope" hidden></p>
   <div class="row"><select id="b-org" aria-label="Organisation"></select></div>
@@ -270,11 +308,14 @@
     <button data-show="picture" aria-pressed="true">Graph</button>
     <button data-show="table" aria-pressed="false">Table</button>
   </div>
+  </div>
+  <div class="told">
   <h2 class="sr-only">Detail</h2>
   <div id="b-detail"></div>
   <div id="b-moves" hidden></div>
   <p class="foot" id="b-note"></p>
   <p class="foot" id="b-foot"></p>
+  </div>
 </aside>
 </section>
 <section class="view" id="v-where" data-view="where" aria-label="Where it runs">
@@ -294,6 +335,7 @@
 <p class="sr-only" id="w-howto">Arrow keys move through the dependencies and companies on the map. Each one's detail is in the panel. Enter keeps it open, Escape closes it. Plus and minus zoom.</p>
 <div class="sheet" role="region" tabindex="0" id="w-table" aria-label="Every dependency, as a table"></div>
 <aside id="w-panel" aria-label="Choices and detail">
+  <div class="choices">
   <div class="row" id="w-wsrow"><select id="w-ws" aria-label="Workspace"></select></div>
   <p class="lens-note" id="w-scope" hidden></p>
   <div class="row">
@@ -311,10 +353,13 @@
     <button data-show="picture" aria-pressed="true">Map</button>
     <button data-show="table" aria-pressed="false">Table</button>
   </div>
+  </div>
+  <div class="told">
   <h2 class="sr-only">Detail</h2>
   <div id="w-detail"></div>
   <div id="w-moves" hidden></div>
   <p class="foot" id="w-foot"></p>
+  </div>
 </aside>
 </section>
 </main>
@@ -328,11 +373,16 @@ const SHELL = (() => {
   const ORDER = ['view', 'ws', 'repo', 'org', 'lens', 'show'];
   const read = () => new URLSearchParams(location.hash.slice(1));
   const viewOf = h => VIEWS[h.get('view')] ? h.get('view') : 'breaks';
-  const showOf = h => h.get('show') === 'table' ? 'table' : 'picture';
+  // A narrow screen opens on the table, a wide one on the picture; a choice the reader makes is kept in the link
+  const narrow = matchMedia('(max-width: 899px)');
+  const showOf = h => ['table', 'picture'].includes(h.get('show')) ? h.get('show') : narrow.matches ? 'table' : 'picture';
   const tidy = h => { const out = new URLSearchParams();
     ORDER.concat([...h.keys()].filter(k => !ORDER.includes(k))).forEach(k => { if (h.get(k)) out.set(k, h.get(k)); });
     return out; };
-  const shell = { top: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 44, view: viewOf(read()), show: showOf(read()) };
+  const shell = { top: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 44, view: viewOf(read()), show: showOf(read()), narrow,
+    touch: matchMedia('(hover: none) and (pointer: coarse)') };  // a finger, with nothing to point: the hints say tap
+  // On a narrow screen a view or a picture that was not shown has no size: once shown, it is laid out again.
+  const relayout = () => { if (narrow.matches) requestAnimationFrame(() => dispatchEvent(new Event('resize'))); };
   // the tabs link to the other view with every other choice kept
   const tabs = () => document.querySelectorAll('#top nav a').forEach(a => {
     const h = read(); h.set('view', a.dataset.view);
@@ -350,8 +400,9 @@ const SHELL = (() => {
     document.querySelectorAll('[data-show-switch] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.show === shell.show));
   };
   document.querySelectorAll('[data-show-switch] button').forEach(b => b.addEventListener('click', () => {
-    shell.show = b.dataset.show; shell.link({ show: shell.show === 'table' ? 'table' : '' }); reflect();
+    shell.show = b.dataset.show; shell.link({ show: shell.show === (narrow.matches ? 'table' : 'picture') ? '' : shell.show }); reflect(); relayout();
   }));
+  narrow.addEventListener('change', () => { shell.show = showOf(read()); reflect(); });
   // a link to the other view, with every choice kept but the ones given
   shell.href = patch => { const h = read(); for (const [k, v] of Object.entries(patch)) if (v) h.set(k, v); else h.delete(k); return '#' + tidy(h); };
   shell.link = patch => {
@@ -419,9 +470,16 @@ const SHELL = (() => {
     });
     return mark;
   };
+  // Each table cell carries its column's name, for a narrow screen that shows a row as a card. The roles keep it
+  // read as a table there, where a table laid out as blocks would otherwise be read as plain text.
+  document.querySelectorAll('.view .sheet').forEach(sheet => new MutationObserver(() => sheet.querySelectorAll('table').forEach(t => {
+    t.setAttribute('role', 'table'); const names = [...t.querySelectorAll('tr:first-child th')].map(th => th.textContent);
+    t.querySelectorAll('tr').forEach(tr => { tr.setAttribute('role', 'row');
+      [...tr.children].forEach((c, i) => { c.setAttribute('role', c.tagName === 'TH' ? 'columnheader' : 'cell'); if (c.tagName === 'TD') c.dataset.label = names[i] || ''; }); });
+  })).observe(sheet, { childList: true }));
   shell.below = view => { const s = document.getElementById('v-' + view), h = s.querySelector('.lede').offsetHeight;
     s.style.setProperty('--lede', h + 'px'); return shell.top + h; };
-  addEventListener('hashchange', () => { shell.view = viewOf(read()); shell.show = showOf(read()); show(); });
+  addEventListener('hashchange', () => { shell.view = viewOf(read()); shell.show = showOf(read()); show(); relayout(); });
   addEventListener('DOMContentLoaded', show);
   const theme = document.getElementById('theme');
   const paint = () => theme.setAttribute('aria-pressed', document.documentElement.dataset.theme === 'dark');
@@ -452,7 +510,7 @@ function take(data, moves = []) {
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const svg = $('#b-g'), PANEL = 330, LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
+const svg = $('#b-g'), LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
 const state = { org: null, ws: '', repo: '', lens: 'controls', hover: null, pinned: null };
 // Colour by: the same three choices as Where it runs. Controlled by is the organisation this page is about, so one
 // colour; the other two are read band by band, for the dependency the code names, from Where it runs' data.
@@ -620,7 +678,8 @@ function layout(m) {
   const left = new Set(['repo', 'caller', 'elsewhere', 'feature', 'host']), hasHosts = m.nodes.some(n => n.kind === 'host');
   const maxDist = Math.max(1, ...m.nodes.filter(n => !left.has(n.kind)).map(n => n.dist));
   // a hostname is a long label: with hostnames on screen the columns keep room for one, and the page scrolls sideways if it must
-  const nCols = 3 + maxDist, W = Math.max(760, innerWidth - PANEL, hasHosts ? LEFT + RIGHT + HOSTW * (nCols - 1) : 0), H = Math.max(360, innerHeight - SHELL.below('breaks')), x0 = LEFT, x1 = W - RIGHT;
+  SHELL.below('breaks');
+  const box = $('#b-wrap'), nCols = 3 + maxDist, W = Math.max(760, box.clientWidth, hasHosts ? LEFT + RIGHT + HOSTW * (nCols - 1) : 0), H = Math.max(360, box.clientHeight), x0 = LEFT, x1 = W - RIGHT;
   m.links.forEach(l => l.w = Math.max(l.files.size, l.ext));
   m.nodes.forEach(n => {
     n.col = n.kind === 'repo' || n.kind === 'caller' || n.kind === 'elsewhere' ? 0 : n.kind === 'feature' || n.kind === 'host' ? 1 : 2 + maxDist - n.dist;
@@ -939,7 +998,7 @@ function overview() {
   const aside = A.aside.filter(a => inView(a.repo));
   if (aside.length) h += '<h3>Set aside, not counted</h3><p class="hint">Benchmark, probe and spike scripts, recognised by their path.</p><ul class="ev">' +
     aside.map(a => `<li>${esc(a.repo)}: ${plural(a.files, 'script', 'scripts')} ${a.callee ? 'calling ' + esc(a.callee) + (state.ws && !inWs(a.callee) ? ', crossing into ' + esc(where(a.callee)) : '') : 'reaching it'}, e.g. ${esc(a.example)}</li>`).join('') + '</ul>';
-  h += `<p class="hint" style="margin-top:10px">Point at a bar or a band to see the evidence behind it. Click to keep it open.</p>`;
+  h += `<p class="hint" style="margin-top:10px">${SHELL.touch.matches ? 'Tap a bar or a band to see the evidence behind it.' : 'Point at a bar or a band to see the evidence behind it. Click to keep it open.'}</p>`;
   return h;
 }
 function detail() {
@@ -967,7 +1026,8 @@ function nothing() {
   M = null; state.pinned = state.hover = null;
   const words = LIVE && !heard ? 'Reading the store' : D.repos.length ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet';
   $('#b-h1').textContent = 'What breaks if it goes dark'; $('#b-answer').textContent = words + '.'; $('#b-stats').innerHTML = '';
-  const w = Math.max(320, innerWidth - PANEL), h = Math.max(360, innerHeight - SHELL.below('breaks'));
+  SHELL.below('breaks');
+  const w = Math.max(320, $('#b-wrap').clientWidth), h = Math.max(360, $('#b-wrap').clientHeight);
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.classList.remove('dim', 'pre');
   const read = D.repos.length > 0, waiting = LIVE && !heard;  // waiting: the first answer is not back, so nothing is known either way
@@ -1121,7 +1181,11 @@ function take(data, moves = []) {
 }
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const svg = $('#w-map'), PANEL = 330, RAD = Math.PI / 180, L0 = -10;
+const svg = $('#w-map'), RAD = Math.PI / 180, L0 = -10;
+// The map fills its own box. On a wide screen the panel lies over its right side, and nothing is put under it.
+let PANEL = 330;
+const size = () => { const top = SHELL.below('where'); PANEL = SHELL.narrow.matches ? 0 : 330;
+  W = svg.clientWidth || innerWidth; H = svg.clientHeight || innerHeight - top; };
 const LENS = {
   runs: {
     note: 'Where each dependency runs, taken only from a region the code or its deploy config writes down. Nothing is placed by guess: the rest sit on the shelf below the map.',
@@ -1175,12 +1239,15 @@ function fit(box, pad) {
     const [x, y] = proj(box[0] + (box[2] - box[0]) * i / 20, box[1] + (box[3] - box[1]) * j / 20);
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
-  const w = W - pad.l - pad.r, h = H - pad.t - pad.b, k = Math.min(w / (x1 - x0), h / (y1 - y0));
+  const w = Math.max(1, W - pad.l - pad.r), h = Math.max(1, H - pad.t - pad.b), k = Math.min(w / (x1 - x0), h / (y1 - y0));
   return { k, tx: pad.l + (w - k * (x1 - x0)) / 2 - k * x0, ty: pad.t + (h - k * (y1 - y0)) / 2 - k * y0 };
 }
+// Beside the panel, margins for the company names, smaller as the room left of the panel shrinks. Across a narrow
+// page, no margin: the names run over the land instead.
+const margin = (most, part) => Math.min(most, (W - PANEL) * part);
 const VIEWS = {
-  world: () => fit([-126, 0, 106, 74], { l: 210, r: PANEL + 150, t: 30, b: 120 }),
-  europe: () => fit([-11, 44, 27, 62], { l: 60, r: PANEL + 80, t: 50, b: 130 }),
+  world: () => fit([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: margin(210, .2), r: PANEL + margin(150, .15), t: 30, b: 120 }),
+  europe: () => fit([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
 };
 // Only the latest flight moves the map: one begun while another is under way stops it.
 let flight = 0;
@@ -1377,7 +1444,8 @@ function render(animate) {
     c.lines = c.named.length ? c.named : (close ? ways : []);
     // names go left of markers on the left of the map, and of any marker whose names would run under the panel
     const wide = Math.max(0, ...c.lines.map(t => label(t).length * 6.6));
-    c.left = c.x < (W - PANEL) * .42 || c.x + c.size + 14 + wide > W - PANEL - 12;
+    // and never off the left edge: a name with no room on the left goes right, over the land if it must
+    c.left = (c.x < (W - PANEL) * .42 || c.x + c.size + 14 + wide > W - PANEL - 12) && c.x - c.size - 14 - wide > 8;
     c.h = c.lines.length * 15 + 16;
   }
   for (const left of [true, false]) {
@@ -1451,7 +1519,8 @@ const across = orgs => { const B = SHELL.data.breaks; if (!B) return '';
   return [...new Set(orgs)].filter(o => o && B.answers[o]).map(o => `<p class="go"><a href="${SHELL.href({ view: 'breaks', org: o })}">What breaks if ${esc(o)} goes dark →</a></p>`).join(''); };
 function detail() {
   const a = state.pinned || state.hover, box = $('#w-detail');
-  if (!a) { box.innerHTML = '<p class="hint">Point at a pin, a shelf dot or a company name to see the evidence behind it. Click to keep it open. Keys 1, 2 and 3 switch the lens.</p>'; return; }
+  if (!a) { box.innerHTML = '<p class="hint">' + (SHELL.touch.matches ? 'Tap a pin, a shelf dot or a company name to see the evidence behind it. Drag sideways to move the map.'
+    : 'Point at a pin, a shelf dot or a company name to see the evidence behind it. Click to keep it open. Keys 1, 2 and 3 switch the lens.') + '</p>'; return; }
   let h = '';
   if (a.node) {
     const n = nodes.find(x => x.id === a.node); if (!n) return;
@@ -1502,7 +1571,7 @@ function panel() {
     : 'Nothing has been read yet. ' + (LIVE && !have ? 'The store could not be read: see the next line.'
     : Object.keys(D.orgs).length ? 'This store holds what is known about providers, and no repository: nobody has looked at any code yet.' : 'This store holds no provider knowledge and no repository.');
   // the answer above may now take more lines or fewer: the map starts under it
-  H = innerHeight - SHELL.below('where');
+  size();
   // all workspaces read together: say so when a constructed example is among them
   const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
   $('#w-scope').hidden = !chosen && !examples.length;
@@ -1630,11 +1699,16 @@ addEventListener('pointermove', e => {
 const drop = e => { if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.id)) return; drag = null; svg.classList.remove('dragging'); };
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop); addEventListener('blur', () => drop());
 svg.addEventListener('wheel', e => {
+  // on a narrow screen the page scrolls past the map: the wheel zooms it only with a pinch, or with Ctrl or Cmd held
+  if (SHELL.narrow.matches && !e.ctrlKey && !e.metaKey) return;
   e.preventDefault(); if (!state.view) return;
-  const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k, top = SHELL.below('where');
-  state.view = { k, tx: e.clientX - (e.clientX - v.tx) * s, ty: (e.clientY - top) - ((e.clientY - top) - v.ty) * s }; render(false);
+  const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k, r = svg.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  state.view = { k, tx: mx - (mx - v.tx) * s, ty: my - (my - v.ty) * s }; render(false);
 }, { passive: false });
-addEventListener('resize', () => { W = innerWidth; H = innerHeight - SHELL.below('where'); if (!state.view) return; state.view = VIEWS[state.zoom](); render(false); });
+// fitted again only when the box has changed size, so a look around the map survives a switch between the views
+addEventListener('resize', () => { if (!svg.clientWidth) return; const was = [W, H]; size();
+  if (!state.view || (W === was[0] && H === was[1])) return; state.view = VIEWS[state.zoom](); render(false); });
 
 // ---- a baked page draws once. Served by serve.py, the page asks for its data, and asks again every few seconds:
 // it redraws only when what the store holds has changed, and keeps what it has while the store cannot be read.
@@ -1675,7 +1749,7 @@ async function ask() {
   } catch (e) { console.error(e); $('#live-where').hidden = false; $('#live-where').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
   setTimeout(ask, EVERY);
 }
-W = innerWidth; H = innerHeight - SHELL.below('where');
+size();
 take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, orgs: {}, services: {}, assets: [], uses: {}, deploys: {}, world: { eu: [], other: [] } });
 if (BAKED) SHELL.share('where', D);
 settle(); fromLink(); choices(); build(); chooseDep(); panel(); flyTo(LENS[state.lens].view, () => render(true));
