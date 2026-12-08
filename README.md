@@ -1,0 +1,364 @@
+# sovereign-stack
+
+Point it at a repository. It builds a graph of the code's packages, the services the code calls, and
+who runs those services and where. An agent then answers one question from that graph:
+
+**"If this provider became unavailable, what breaks, how deep does it go, and who controls it?"**
+
+The graph is the agent's context and its memory. It holds what the scan found, what the agent has
+since found (each fact with a quoted line that code has checked), what the agent searched for and did
+not find, and what nobody knows yet, stored as open questions.
+
+Everything runs on [Relate](https://relatedb.ai), embedded. The store is committed
+(`stack.rl`), so every answer below can be reproduced from a clone with no keys, no model and no
+network beyond installing one Python package.
+
+Built for the AI Tinkerers × Neo4j Builders Day (Paris, 8 December 2026) and the Relate global
+hackathon.
+
+## What it answers
+
+```
+$ uv run python queries.py --only what-if --org "Amazon" --repo move-together
+
+=== 2. What if Amazon went dark (in move-together): features that reach it, and the chain that explains why ===
+    (ownership as of 2026-12-08; fallbacks are not subtracted yet; a documented local alternative is flagged)
+
+  move-together / apps/web: Qovery AI gateway -> Amazon Bedrock -> Amazon
+      1 files (medium confidence)
+      e.g. apps/web/src/server/model.ts:31  (env HACKATHON_AI_KEY)  because  .env.example:8: The model: Claude on
+      Amazon Bedrock through the hackathon gateway, under the names the Qovery challenge uses.
+  move-together / db: Supabase -> AWS -> Amazon
+      2 files (medium confidence); 2 of them have a local alternative documented
+      e.g. db/cli.ts:11  (env DATABASE_URL)  because  .env.example:3: Postgres, pooled connection string (Supabase: …)
+  …
+  Distinct files (a file on two chains is counted once): move-together 6
+
+  Not evidenced, on this answer's path (open questions; `python -m memory show <id>`):
+      q38: Where does Qovery AI gateway run for move-together? No region is written in the code or config the scan reads.
+      q76: Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it.
+  …
+  Behind those files, following imports (a file that imports one of them, and so on):
+      move-together: 68 more files, by imports away: 68 at 1
+```
+
+(Shortened; the command prints five chains.) The first chain is the point. The code calls a gateway
+run by a Paris company. Nothing in the import list says Amazon. The hop to Bedrock comes from a comment
+in the repository's own `.env.example`, and the graph carries that line as the evidence.
+
+A second case, where nothing is hidden and the answer still depends on which question you ask.
+`edth-hackathon` calls only European providers by default (Mistral, and Overpass for map data), has a
+fully offline mode, and pins its host to Paris. The same host is a Delaware company:
+
+```
+$ uv run python queries.py --only what-if --org "Vercel" --repo edth-hackathon
+  no file in the scanned code calls it
+
+  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code):
+      edth-hackathon: Vercel -> Vercel (regions: cdg1); evidence vercel.json
+```
+
+On the map this is one pin that changes with the lens: blue in Paris under "Runs in", an orange line
+to San Francisco under "Controlled by". The team had written the same thing down themselves
+(`docs/overview.md:25`: "Vercel itself is a US company; we accept that for now"). The tool reaches
+it from one config file, and leaves the judgement where it was.
+
+Three rules hold everywhere:
+
+- **Surface, don't judge.** Nothing is labelled sovereign or not. "Exposed" is a lens the reader
+  chooses. The default lens, stated on screen every time, is *the operator's group parent is
+  incorporated outside the EU*.
+- **Every edge carries its evidence**: a file and line, or the source and date of an outside fact.
+  Unknown stays `unknown`, and an unknown is recorded as a question, not guessed.
+- **No alternatives are named.** What a client needs from a replacement is the client's business.
+
+## What is in the store
+
+`stack.rl` holds 15 repositories: seven hackathon projects (eight repos, 26 September to 5 December
+2026) and one product, levelang, which is seven repos that call each other.
+
+| | |
+|---|---|
+| Nodes | 5,673: 3,297 packages, 2,078 files, 40 services, 26 organisations, 64 assets, 32 features, 15 repos, 14 regions, 20 places, 80 questions, 1 fact, 6 recorded searches |
+| Relationships | 17,946: 7,989 `DEPENDS_ON`, 6,201 `IMPORTS`, 831 `USES`, 15 `CALLS` between repos, 5 hidden hops between services, 1 dated acquisition |
+| Size and build time | 6.6 MB, about 6 seconds for all 15 |
+
+The outside facts (who operates a service, where that company is incorporated, which company an EU
+customer contracts with) are in `seed/providers.toml`, one row per group parent, each with its source
+and the date it was read.
+
+## How Relate is used, and why
+
+A question like "what breaks if Anthropic goes dark" is a path question, and the paths cross
+repositories. This is one of them, as `queries.py --only what-if --org "Anthropic"` prints it:
+
+```
+  The longest chain, end to end:
+      levelang-app/hooks/useSettingsData.ts  imports
+      levelang-app/hooks/useTranslationModels.ts  imports
+      levelang-app/services/api/index.ts  imports
+      levelang-app/services/api/http-client.ts  imports
+      levelang-app/constants/EnvConfig.ts  calls the app levelang-backend-staging  (constants/EnvConfig.ts:136)
+      levelang-backend/src/clients/client_factory.py  reaches Anthropic API  (src/clients/client_factory.py:73, env ANTHROPIC_API_KEY)
+      Anthropic API -> Claude models -> Anthropic
+```
+
+A hook in a mobile app, four imports, a call into another repository, that repository's model client,
+the API, the model, the company. It is one Cypher query: a shortest path over `IMPORTS`, a `CALLS`
+edge, and a quantified path over the provider hops. The whole what-if answer takes under half a
+second, and every hop returns its evidence. The same store holds the agent's memory as nodes beside
+the code graph, so "which open questions lie on this answer's path" is one more pattern in the same
+query language, not a join between two systems.
+
+Relate is used in three modes:
+
+| Mode | Where | Why this mode |
+|---|---|---|
+| **Embedded, single `.rl` file** | `stack.rl`, opened in-process by `scan`, `queries.py`, `map.py` and `memory` through `relate.connect()` | The whole graph is one committed file a judge can inspect. No server, no keys. |
+| **Embedded, directory store, followed live** | `stack.live/` (git-ignored), served by `relate serve --read-only=live` | An agent session needs a reader that stays open while a writer commits. A `.rl` file cannot be served live; a directory store can. A fact the agent records is in its next read. |
+| **MCP, read-only** | `agent/relate-mcp.sh`, wired in `.mcp.json` | The agent reads the graph with `read_cypher` and `get_schema`. Read-only mode exposes no write tool, so the agent cannot write Cypher at all. |
+
+Relate features the code relies on: `MERGE` in `UNWIND` batches for loading, uniqueness constraints
+on every label, quantified path patterns with an inline relationship filter
+(`-[q:ACQUIRED_BY WHERE q.date <= $as_of]->{0,3}`) for dated ownership, `EXISTS { }` subqueries, and
+shortest paths over `IMPORTS`.
+
+One writer at a time is Relate's rule, and the design follows it: the scan writes, the `memory`
+command takes the writer briefly for each checked fact, and everything else opens the store read-only.
+
+## Run it
+
+You need [`uv`](https://docs.astral.sh/uv/). It installs Python 3.12 and the one dependency,
+`relate-db`.
+
+```bash
+git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack
+```
+
+```bash
+uv sync
+```
+
+Then, against the committed store:
+
+```bash
+uv run python queries.py
+```
+
+That prints query 1 (exposure under the lens), query 2 (what if Amazon went dark) and query 3 (what
+the memory holds). More:
+
+```bash
+uv run python queries.py --only what-if --org "Anthropic"
+```
+
+```bash
+uv run python queries.py --only what-if --org "ClickHouse, Inc." --repo mistral-hackathon --as-of 2025-12-31
+```
+
+```bash
+uv run python queries.py --only memory
+```
+
+```bash
+uv run python -m memory questions --kind open
+```
+
+```bash
+uv run python -m memory show q30
+```
+
+```bash
+uv run python map.py
+```
+
+- `--as-of` asks the question of another date. Langfuse was a Berlin company until ClickHouse, Inc.
+  acquired it on 16 January 2026. As of 2025-12-31 the query above lists 5 files; today it lists 12,
+  because Langfuse's 7 now count under ClickHouse.
+- `--only memory` shows what the agent has found and the reuse count: 58 provider needs across 15
+  repositories were met by 30 lookups, because a provider's facts are looked up once and serve every
+  repository that reaches it.
+- `map.py` writes `map.html`, a single page showing where each dependency runs, who you sign with and
+  who controls it. A dependency with no region written in the code is listed, never placed by guess.
+  Country outlines come from `seed/world-110m.json` (`countries-110m.json` from the `world-atlas`
+  package, Natural Earth data).
+
+To inspect the store directly, install the Relate CLI (`curl -sSfL https://relatedb.ai/install.sh | bash`):
+
+```bash
+relate info --database ./stack.rl
+```
+
+```bash
+relate query "MATCH (q:Question {status: 'open'}) RETURN q.id, q.kind, q.text LIMIT 10" --database ./stack.rl --read-only --mode table
+```
+
+## The agent
+
+The agent is Claude Code with one prompt file and one MCP server. Both are in this repository.
+
+- **The prompt:** [`.claude/skills/sovereignty-analyst/SKILL.md`](.claude/skills/sovereignty-analyst/SKILL.md).
+  It sets what the agent may say (the three rules above), gives it the graph's schema, and tells it
+  how to work the open questions.
+- **The graph, over MCP:** `.mcp.json` starts `agent/relate-mcp.sh`, which runs
+  `relate serve --mcp stdio` read-only. It needs the Relate CLI. With no `stack.live` it serves a copy
+  of `stack.rl` from memory.
+
+Open the folder in Claude Code, allow the `relate` server when asked, and ask:
+
+> What breaks in move-together if Amazon goes dark?
+
+> Work the open questions for 404-brainnotfound.
+
+The second needs the scanned repositories on disk (see "Rebuild it"), because the agent reads them to
+find evidence. The first works from a bare clone. Any other MCP client can use the same server:
+`sh agent/relate-mcp.sh`.
+
+### What the agent can and cannot do
+
+It reads the graph through MCP, and it reads files under `demo-repos/` as data. It never runs,
+builds or installs anything from a scanned repository, and never opens a real `.env`.
+
+Its only way to change the graph is `python -m memory`, and that command checks before it writes.
+This is the form, and the one fact on record so far (it needs the scanned repository on disk, to
+check the quote):
+
+```bash
+uv run python -m memory fact q30 --value cloud=aws --value code=eu-west-1 \
+    --repo mistral-hackathon --file docs/where-things-are.md --line 16 \
+    --quote "| ClickHouse Cloud | Remote, AWS \`eu-west-1\` |"
+```
+
+A fact is refused unless the quoted text is on that line of the scanned file, the value comes from the
+seed table's vocabulary (a region code of a known cloud, a service already in the table), and the line
+names the service. A made-up quote, a wrong line, a file from another repository, a vendored file and
+a real `.env` are all refused. The model chooses where to look. It does not get to assert.
+
+That fact is in the committed store, and it changes an answer. Before it, "what if Amazon goes dark"
+for `mistral-hackathon` returned nothing. Now:
+
+```
+$ uv run python queries.py --only what-if --org "Amazon" --repo mistral-hackathon
+  nothing in the scanned code reaches it
+
+  Also running in a region of a cloud Amazon operates, by the repository's own account
+  (the provider's chain does not say so; the repository does):
+      mistral-hackathon: ClickHouse Cloud in eu-west-1 (Ireland), 11 files; docs/where-things-are.md:16:
+      "| ClickHouse Cloud | Remote, AWS `eu-west-1` |"  [found by the agent, quote checked against the file]
+```
+
+## The memory
+
+Three node types sit beside the code and provider graph:
+
+```
+(Question {id, kind, status, text})-[:ABOUT]->(Asset|Org|Repo|Service)   something not known
+(Fact {value, quote, evidence, checked, as_of})-[:ANSWERS]->(Question)   an answer, with the line that proves it
+(Look {places, note, on})-[:FOR]->(Question)                             a search that found nothing
+```
+
+- **The scan opens the questions itself**, from what it knows it does not know: an asset with no
+  region written down (44), a connection setting with nobody evidenced behind it (22), an
+  organisation whose sources do not state where it is incorporated (8). The seed table and the agent
+  can open more (5). 80 are on record: 79 open, 1 closed.
+- **A fruitless search is remembered** as a `Look`, so the next run starts somewhere else.
+- **Facts are dated, and so is ownership.** An acquisition is an edge with a date, so the memory
+  knows when "Langfuse is a Berlin company" stopped being the whole answer.
+- **It replays with no model.** Every write goes to `memory/journal.jsonl` first. A scan rebuilds the
+  store from the code and replays the journal. A fact is checked when it is recorded; the replay
+  applies it as recorded and does not read the file again.
+
+## The graph
+
+```
+(Repo)-[:HAS]->(Feature)<-[:PART_OF]-(File)
+(File)-[:IMPORTS]->(File|Package)        (Repo)-[:DECLARES]->(Package)-[:DEPENDS_ON]->(Package)
+(File)-[:USES {via, evidence, basis, confidence, alt_local, mode, mode_basis}]->(Service)
+(File)-[:CALLS {app, via, evidence}]->(Repo)             a file names an app another repository deploys
+(Repo)-[:DEPLOYS_TO {evidence}]->(Service)
+(Service)-[:ROUTES_TO|SERVES|HOSTED_ON {source, as_of}]->(Service)       hidden hops
+(Service)-[:OPERATED_BY {role}]->(Org)-[:ACQUIRED_BY {date, source}]->(Org)
+(Repo)-[:HAS_ASSET]->(Asset)-[:OF]->(Service)
+(Asset)-[:IN {evidence, confidence}]->(Region)-[:AT]->(Place)
+(Org)-[:OFFICE {role, entity}]->(Place)
+```
+
+How a `USES` edge is decided (`scan/attribute.py`): a hostname written in code or an SDK import is the
+strongest evidence. A comment attributes a setting only if it sits directly above it in the example
+file, or is a README or compose line that names it. A vendor's word in a variable name never
+attributes by itself. `DATABASE_URL` is Supabase in one of these repositories and Aiven in another,
+and only the evidence says which.
+
+Every `USES` edge is marked `download` or `call`, from what its evidence shows. It is a download when
+the address is a file to fetch: a path the seed table marks as a provider's file route (Hugging Face's
+`/resolve/`), or one ending like a model, dataset or archive; or when the line that ties a setting to
+the provider calls it a download. Everything else is a call. 6 of the 831 uses are downloads, all from
+Hugging Face. The queries say so: under the lens, Hugging Face is reached by 6 files and called by none.
+
+Test files, and benchmark or spike scripts, are flagged by path and left out of every count. Their
+edges stay in the graph and the queries print them on a separate line.
+
+## Rebuild it
+
+The store is built by reading repositories as data:
+
+```bash
+uv run python -m scan demo-repos/* --store rebuilt.rl
+```
+
+`demo-repos/` is not committed. Of the 15 repositories in `stack.rl`, eight are public and seven are
+not (five levelang repos, a teammate's private repo, and one that exists only locally), so a clone
+cannot rebuild the full store. It can rebuild the public part:
+
+```bash
+mkdir -p demo-repos && cd demo-repos && for r in move-together edth-hackathon mistral-hackathon launchpilot par-hack-game hexa-devday-hackathon levelang-mcp levelang-voice; do git clone --depth 1 https://github.com/beverage/$r; done; cd ..
+```
+
+With those eight the scan writes about 2,100 nodes in under 2 seconds, replays the ClickHouse fact
+(its repository is among them), and marks the 49 questions about absent repositories "settled by the
+scan". The repositories may have moved on since they were scanned, so counts can differ from the
+committed store. Use `--store rebuilt.rl` as above: the default, `stack.rl`, would overwrite the
+committed store.
+
+For an agent session, build the live store instead and reconnect the MCP server:
+
+```bash
+uv run python -m scan demo-repos/* --store stack.live
+```
+
+## Limits
+
+- **Fallbacks are not subtracted.** Query 2 lists what can reach an organisation and flags a documented
+  local alternative. A switch in the code (`MODEL_PROVIDER` choosing stub, gateway or Bedrock) is
+  recorded as equal uses, not as alternatives.
+- **A download says what is fetched, not when.** Whether the file is fetched at install, at build or
+  in a user's browser is not modelled, and an SDK import always counts as a call.
+- **Whether a deployment is live is not in the code.** A deploy config is reported as a deployment.
+  `edth-hackathon` still carries its `vercel.json`; its decision log says the site was paused on
+  23 November. The flag is right about what the repository is set up to do and silent on whether it
+  is running today.
+- **Regions are accepted only as codes of four clouds** (AWS, Google Cloud, Fly, Vercel). A provider's
+  own region name (`do-fra`, "EU cloud") cannot be recorded yet.
+- **Known wrong edges:** `launchpilot`'s Kafka is mapped to self-hostable Apache Kafka although its
+  README says Aiven for Apache Kafka. `mistral-hackathon` runs Langfuse locally in Docker, yet 7 files
+  are attributed to Langfuse Cloud from an empty setting.
+- **A call to another repository reaches everything that repository reaches.** Which request needs
+  which provider is not modelled.
+- **Several incorporations are not stated by any source read** (OpenAI, ElevenLabs, LiveKit and
+  others). They are listed apart, not counted under the lens, and each is an open question.
+- **Two group parents are inferred**, Supabase, Inc. and Aiven Oy, from filings and registers. No page
+  read states the ownership outright. The seed rows say so.
+- Exit cost and per-service fact cards are designed and not built.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `stack.rl` | The committed Relate store |
+| `seed/providers.toml` | Outside facts: services, organisations, hidden hops, clouds and regions, each with source and date |
+| `scan/` | Reads repositories into the store: lockfiles, imports, settings, hostnames, deploy configs |
+| `memory/` | Questions, checked facts and recorded searches; `journal.jsonl` is the replayable record |
+| `queries.py` | Exposure, what-if and memory queries |
+| `map.py`, `map.template.html`, `map.html` | The map page |
+| `.claude/skills/sovereignty-analyst/SKILL.md` | The agent's prompt |
+| `.mcp.json`, `agent/relate-mcp.sh` | The read-only MCP server |
