@@ -988,6 +988,10 @@ function nodeDetail(n) {
   return h;
 }
 // The view's answer, above the picture: the question for the organisation chosen, one sentence, and its numbers.
+// With all workspaces read together, the count includes repositories written for this project: the sentence says how many.
+const made = (files, n) => { if (state.ws || state.repo || !files) return '';
+  const k = [...files.files].filter(fk => built(fk.split('|')[0])).length;
+  return !k ? '' : k === n ? ` ${n === 1 ? 'It is' : 'All of them are'} in constructed examples.` : ` ${k} of the ${n} ${k === 1 ? 'is in a constructed example' : 'are in constructed examples'}.`; };
 function lede() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
   const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
@@ -1013,7 +1017,7 @@ function lede() {
       : 'No code in any workspace does: the store knows it as a provider only.')
     : !n
     ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
-    : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` +
+    : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` + made(files, n) +
       (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
 }
 function overview() {
@@ -1640,6 +1644,11 @@ function detail() {
   }
   box.innerHTML = h;
 }
+// With all workspaces read together, some dependencies are used only by repositories written for this project: said so.
+const made = total => { if (state.ws || state.repo) return '';
+  const madeUp = name => (WS.workspaces.find(w => w.key === wsOf(name)) || {}).constructed || FIXED.has(name);
+  const k = nodes.filter(n => n.repos.length && n.repos.every(madeUp)).length;
+  return !k ? '' : ` ${k === total ? 'All of them are' : `${k} of the ${total} ${k === 1 ? 'is' : 'are'}`} used only by constructed examples.`; };
 function panel() {
   const L = LENS[state.lens], count = { eu: 0, out: 0, unk: 0 };
   for (const n of nodes) count[nodeClass(n)]++;
@@ -1652,7 +1661,7 @@ function panel() {
   // the answer: what the lens can say, split inside and outside the EU, and for how many it cannot say anything
   const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : 'all workspaces');
   $('#w-sub').textContent = !total ? `No dependency has been read in ${scope}.`
-    : L.known(known, total === 1 ? '1 dependency' : total + ' dependencies', scope) + (known ? `: ${count.eu} in the EU, ${count.out} outside it.` : '.') + (count.unk ? ' ' + L.rest(count.unk) : '');
+    : L.known(known, total === 1 ? '1 dependency' : total + ' dependencies', scope) + (known ? `: ${count.eu} in the EU, ${count.out} outside it.` : '.') + (count.unk ? ' ' + L.rest(count.unk) : '') + made(total);
   // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
   if (!D.repos.length) $('#w-sub').textContent = LIVE && !heard ? 'Reading the store: the first read has not come back yet.'
     : 'Nothing has been read yet. ' + (LIVE && !have ? 'The store could not be read: see the next line.'
