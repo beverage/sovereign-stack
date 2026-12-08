@@ -499,10 +499,23 @@ function panel() {
   if (chosen) {
     // a call that leaves the workspace, or comes in: named, with the other workspace, and not drawn as a dependency of this one
     const out = WS.crossings.filter(c => c.from === state.ws && (!state.repo || c.caller === state.repo)), into = WS.crossings.filter(c => c.to === state.ws && (!state.repo || c.callee === state.repo));
-    const said = c => `${esc(c.caller)} calls the app ${esc(c.app)} of ${esc(c.callee)} (${esc(c.evidence)}${c.probe || c.test ? ', a script set aside in the counts' : ''})`;
+    // the same file calling the same app from several repositories (a script copied between them): one line, its callers named together
+    const grouped = (list, side) => {
+      const groups = new Map();
+      for (const c of list) {
+        const k = JSON.stringify([c.app, c.callee, c.file, !!(c.probe || c.test), c[side]]);
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(c);
+      }
+      return [...groups.values()];
+    };
+    const and = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+    const said = g => { const c = g[0], callers = [...new Set(g.map(x => x.caller))];
+      return `${and(callers.map(esc))} ${callers.length === 1 ? 'calls' : 'call'} the app ${esc(c.app)} of ${esc(c.callee)} ` +
+        `(${[...new Set(g.map(x => x.evidence))].map(esc).join(', ')}${c.probe || c.test ? `, ${callers.length === 1 ? 'a script' : 'the same script'} set aside in the counts` : ''})`; };
     $('#scope').innerHTML = `Showing the workspace <b>${esc(chosen.label)}</b>: ${chosen.repos.length} ${chosen.repos.length === 1 ? 'repository' : 'repositories'}. Only its dependencies are drawn.` +
-      (out.length ? ` Crosses into another workspace: ${out.map(c => said(c) + ', in ' + esc(wsLabel(c.to))).join('; ')}. What that app depends on is on that workspace's map, not this one.` : '') +
-      (into.length ? ` Called from another workspace: ${into.map(c => said(c) + ', from ' + esc(wsLabel(c.from))).join('; ')}.` : '');
+      (out.length ? ` Crosses into another workspace: ${grouped(out, 'to').map(g => said(g) + ', in ' + esc(wsLabel(g[0].to))).join('; ')}. What that app depends on is on that workspace's map, not this one.` : '') +
+      (into.length ? ` Called from another workspace: ${grouped(into, 'from').map(g => said(g) + ', from ' + esc(wsLabel(g[0].from))).join('; ')}.` : '');
   }
   const fixed = D.repos.map(r => r.name).filter(r => !wsOf(r) && FIXED.has(r));  // a grown store: no workspace says so, the move that read it does
   if (!chosen && !examples.length && fixed.length) { $('#scope').hidden = false;
