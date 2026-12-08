@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "relate": {
+      "command": "sh",
+      "args": ["agent/relate-mcp.sh"]
+    }
+  }
+}

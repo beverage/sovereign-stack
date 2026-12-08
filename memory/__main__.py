@@ -1,0 +1,115 @@
+"""The agent's side of the memory: list what is unknown, record a checked fact, record a fruitless search.
+
+    uv run python -m memory questions [--repo R] [--kind K] [--all]
+    uv run python -m memory show q12
+    uv run python -m memory fact q12 --value cloud=aws --value code=eu-west-3 \\
+        --repo move-together --file .env.example --line 18 --quote "AWS_REGION=eu-west-3"
+    uv run python -m memory fact q40 --value country=US --url https://example.com/terms --quote "… a Delaware corporation …"
+    uv run python -m memory looked q12 --where README.md --where infra/ --note "no region anywhere in the deploy files"
+    uv run python -m memory ask --service "Qovery AI gateway" --text "Which model versions does the gateway pin?"
+
+A fact is refused unless code can check it. Reads go to the store read-only; writes take the writer
+briefly, which works beside `relate serve --read-only=live` on a directory store.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import relate
+
+from scan.seed import DEFAULT_SEED, Seed
+
+from . import ROOT, Refused, ask, question, record_fact, record_look
+
+
+def default_store() -> str:
+    live = ROOT / "stack.live"
+    return str(live if live.is_dir() else ROOT / "stack.rl")
+
+
+def cmd_questions(conn, args) -> None:
+    rows = list(conn.execute(
+        "MATCH (q:Question) WHERE ($all OR q.status = 'open') AND ($repo IS NULL OR q.repo = $repo) "
+        "AND ($kind IS NULL OR q.kind = $kind) "
+        "RETURN q.id AS id, q.kind AS kind, q.status AS status, q.text AS text, q.looks AS looks, q.opened AS opened "
+        "ORDER BY q.kind, toInteger(substring(q.id, 1))", {"all": args.all, "repo": args.repo, "kind": args.kind}))
+    for r in rows:
+        looked = f"  [searched {r['looks']} time{'s' if r['looks'] != 1 else ''} already]" if r["looks"] else ""
+        status = "" if r["status"] == "open" else f"  ({r['status']})"
+        print(f"{r['id']:>4}  {r['kind']:<13} {r['text']}{status}{looked}")
+    print(f"\n{len(rows)} question{'s' if len(rows) != 1 else ''}" + ("" if args.all else " open"))
+
+
+def cmd_show(conn, args) -> None:
+    q = question(conn, args.id)
+    print(f"{q['id']} [{q['kind']}, {q['status']}] {q['text']}")
+    for r in conn.execute("MATCH (f:Fact)-[:ANSWERS]->(:Question {id: $id}) RETURN f.id AS id, f.value AS value, "
+                          "f.evidence AS evidence, f.quote AS quote, f.checked AS checked, f.as_of AS on, f.by AS by "
+                          "ORDER BY f.as_of", {"id": args.id}):
+        how = "checked against the file" if r["checked"] else "quoted from a page, not re-checked"
+        print(f"  fact {r['id']}: {r['value']}  ({how}; {r['by']}, {r['on']})\n      {r['evidence']}: \"{r['quote']}\"")
+    for r in conn.execute("MATCH (l:Look)-[:FOR]->(:Question {id: $id}) RETURN l.places AS places, l.note AS note, "
+                          "l.on AS on ORDER BY l.on", {"id": args.id}):
+        print(f"  searched {r['on']}, no checked fact came of it: {', '.join(r['places'])}" + (f"\n      note: {r['note']}" if r["note"] else ""))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="memory", description=__doc__.splitlines()[0])
+    ap.add_argument("--store", default=None, help="Relate store (default: stack.live if it exists, else stack.rl)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("questions", help="list open questions")
+    p.add_argument("--repo"), p.add_argument("--kind"), p.add_argument("--all", action="store_true")
+    p = sub.add_parser("show", help="one question with its facts and past searches")
+    p.add_argument("id")
+    p = sub.add_parser("fact", help="record a fact that answers a question; refused unless the evidence checks out")
+    p.add_argument("id")
+    p.add_argument("--value", action="append", required=True, metavar="KEY=VALUE")
+    p.add_argument("--repo"), p.add_argument("--file"), p.add_argument("--line", type=int)
+    p.add_argument("--url"), p.add_argument("--quote", required=True)
+    p = sub.add_parser("looked", help="record where you searched and found nothing")
+    p.add_argument("id"), p.add_argument("--where", action="append", required=True), p.add_argument("--note")
+    p = sub.add_parser("ask", help="open a question of your own")
+    p.add_argument("--service"), p.add_argument("--org"), p.add_argument("--about-repo"), p.add_argument("--text", required=True)
+    args = ap.parse_args()
+    store = args.store or default_store()
+    if not Path(store).exists():
+        sys.exit(f"no store at {store}; build one with: uv run python -m scan demo-repos/* --store stack.live")
+    read_only = args.cmd in ("questions", "show")
+    conn = relate.connect(store, read_only=read_only)
+    try:
+        if args.cmd == "questions":
+            cmd_questions(conn, args)
+        elif args.cmd == "show":
+            cmd_show(conn, args)
+        elif args.cmd == "fact":
+            value = dict(v.split("=", 1) for v in args.value)
+            if args.url:
+                evidence = {"kind": "web", "url": args.url, "quote": args.quote}
+            elif args.repo and args.file and args.line:
+                evidence = {"kind": "repo", "repo": args.repo, "file": args.file, "line": args.line, "quote": args.quote}
+            else:
+                raise Refused("evidence is either --repo --file --line --quote, or --url --quote")
+            e = record_fact(conn, Seed.load(DEFAULT_SEED), args.id, value, evidence)
+            how = "checked against the file; the graph is updated" if e["checked"] else \
+                "kept as quoted from the page, not re-checked; the graph's own facts are unchanged"
+            print(f"recorded {e['id']} for {args.id}: {e['value']} ({how})")
+        elif args.cmd == "looked":
+            e = record_look(conn, args.id, args.where, args.note)
+            print(f"recorded {e['id']} for {args.id}: searched {', '.join(args.where)}; no checked fact came of it")
+        elif args.cmd == "ask":
+            label, about = next(((lab, v) for lab, v in (("Service", args.service), ("Org", args.org),
+                                                         ("Repo", args.about_repo)) if v), (None, None))
+            if not label:
+                raise Refused("say what the question is about: --service, --org or --about-repo")
+            e = ask(conn, label, about, args.text)
+            print(f"opened {e['id']}: {e['text']}")
+    except Refused as why:
+        conn.close()
+        sys.exit(f"refused: {why}")
+    conn.close()
+
+
+if __name__ == "__main__":
+    main()

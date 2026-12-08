@@ -10,16 +10,25 @@ from .repo import RepoFacts
 from .seed import HOP_TYPES, Seed
 
 ORG_FIELDS = ("entity", "located_in", "location_kind", "contract_law", "eu_entity", "eu_entity_located_in",
-              "eu_location_kind", "eu_contract_law", "eu_source", "note", "source", "as_of")
-CONSTRAINTS = {"Repo": "name", "Feature": "key", "File": "key", "Package": "key", "Service": "name", "Org": "name"}
+              "eu_location_kind", "eu_contract_law", "eu_source", "note", "source", "as_of",
+              "default_entity", "default_entity_located_in")
+OFFICE_KEYS = ("office", "office_kind", "office_source", "eu_office", "default_office")
+CONSTRAINTS = {"Repo": "name", "Feature": "key", "File": "key", "Package": "key", "Service": "name", "Org": "name",
+               "Asset": "key", "Region": "key", "Place": "name"}
 
 
 def open_fresh(store: Path):
-    if store.suffix != ".rl":
-        raise SystemExit(f"--store must be a .rl file, got {store}")
-    if store.is_file():
-        store.unlink()
-    conn = relate.connect(str(store))
+    if store.suffix == ".rl":
+        if store.is_file():
+            store.unlink()
+        conn = relate.connect(str(store))
+    else:
+        # A directory store is emptied in place, not deleted, so `relate serve --read-only=live` can keep
+        # following it while it is rebuilt. Anything else at that path is left alone.
+        if store.exists() and not (store / "manifest.json").is_file():
+            raise SystemExit(f"{store} exists and is not a Relate store; --store takes a .rl file or a store directory")
+        conn = relate.connect(str(store))
+        conn.execute("MATCH (n) DETACH DELETE n")
     for label, prop in CONSTRAINTS.items():
         conn.execute(f"CREATE CONSTRAINT {label.lower()}_{prop} IF NOT EXISTS FOR (n:{label}) REQUIRE n.{prop} IS UNIQUE")
     return conn
@@ -32,12 +41,29 @@ def _rows(conn, cypher: str, rows: list[dict], **params) -> None:
 
 def load_seed(conn, seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MERGE (o:Org {name: r.name}) SET o += r", [
-        {**dict.fromkeys(ORG_FIELDS), "incorporated_in": "unknown", **o} for o in seed.orgs
+        {**dict.fromkeys(ORG_FIELDS), "incorporated_in": "unknown", **{k: v for k, v in o.items() if k not in OFFICE_KEYS}}
+        for o in seed.orgs
     ])
+    # Where things are: places, the regions a cloud documents, and each organisation's offices.
+    _rows(conn, "UNWIND $rows AS r MERGE (p:Place {name: r.name}) SET p += r",
+          [{"precision": None, **p} for p in seed.places])
+    _rows(conn, "UNWIND $rows AS r MATCH (p:Place {name: r.place}) MERGE (g:Region {key: r.cloud + ':' + r.code}) "
+                "SET g.cloud = r.cloud, g.code = r.code, g.label = r.label, g.source = r.source, g.as_of = r.as_of "
+                "MERGE (g)-[:AT]->(p)", seed.regions)
+    _rows(conn, "UNWIND $rows AS r MATCH (o:Org {name: r.org}), (p:Place {name: r.place}) "
+                "MERGE (o)-[x:OFFICE {role: r.role}]->(p) SET x.entity = r.entity, x.kind = r.kind, x.source = r.source",
+          [row for o in seed.orgs for row in (
+              {"org": o["name"], "place": o.get("office"), "role": "head", "entity": o.get("entity") or o["name"],
+               "kind": o.get("office_kind"), "source": o.get("office_source") or o.get("source")},
+              {"org": o["name"], "place": o.get("eu_office"), "role": "eu", "entity": o.get("eu_entity"),
+               "kind": o.get("eu_location_kind"), "source": o.get("eu_source")},
+              {"org": o["name"], "place": o.get("default_office"), "role": "default", "entity": o.get("default_entity"),
+               "kind": None, "source": o.get("source")},
+          ) if row["place"]])
     _rows(conn, "UNWIND $rows AS r MERGE (s:Service {name: r.name}) SET s += r", [
-        {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source}
+        {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source, "cloud": s.cloud}
         for s in seed.services.values()
-    ] + [{"name": UNKNOWN, "kind": "unknown", "interface": None, "open_source": None}])
+    ] + [{"name": UNKNOWN, "kind": "unknown", "interface": None, "open_source": None, "cloud": None}])
     _rows(conn, "UNWIND $rows AS r MATCH (s:Service {name: r.service}), (o:Org {name: r.org}) "
                 "MERGE (s)-[b:OPERATED_BY]->(o) SET b.role = r.role",
           [{"service": s.name, "org": s.operator, "role": s.operator_role} for s in seed.services.values() if s.operator])
@@ -95,6 +121,18 @@ def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (s:Service {name: r.service}) "
                 "MERGE (repo)-[d:DEPLOYS_TO {evidence: r.evidence}]->(s) SET d.confidence = r.confidence, d.detail = r.detail",
           facts.deploys, repo=repo)
+
+
+def load_assets(conn, assets: list[dict]) -> None:
+    """What a repository depends on that runs somewhere, and the region when the repository names one."""
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: r.repo}), (s:Service {name: r.service}) "
+                "MERGE (a:Asset {key: r.key}) SET a.repo = r.repo, a.kind = r.kind, a.name = r.name "
+                "MERGE (repo)-[:HAS_ASSET]->(a) MERGE (a)-[:OF]->(s)", assets)
+    # A region code with no row in the seed table still becomes a Region; it just has no place.
+    _rows(conn, "UNWIND $rows AS r MATCH (a:Asset {key: r.key}) "
+                "MERGE (g:Region {key: r.cloud + ':' + r.code}) ON CREATE SET g.cloud = r.cloud, g.code = r.code "
+                "MERGE (a)-[i:IN]->(g) SET i.evidence = r.evidence, i.text = r.text, i.basis = r.basis, i.confidence = r.confidence",
+          [a for a in assets if a["code"]])
 
 
 def load_calls(conn, calls: list[dict]) -> None:

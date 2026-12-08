@@ -21,6 +21,7 @@ class Service:
     interface: str | None = None
     open_source: bool | None = None
     deploy: bool = False
+    cloud: str | None = None  # the cloud whose regions this service runs in, when it has regions
     tokens: tuple[str, ...] = ()
     hosts: tuple[str, ...] = ()
     mentions: tuple[re.Pattern, ...] = ()
@@ -40,17 +41,52 @@ def pypi_name(name: str) -> str:
 
 
 @dataclass
+class Cloud:
+    """How a cloud's regions are recognised in a repository."""
+    name: str
+    region: re.Pattern
+    settings: tuple[str, ...] = ()
+    hosts: tuple[re.Pattern, ...] = ()
+    config_key: str | None = None
+
+    def region_in_host(self, host: str) -> str | None:
+        for pattern in self.hosts:
+            if (m := pattern.search(host)) and self.region.fullmatch(m.group(1)):
+                return m.group(1)
+        return None
+
+
+@dataclass
 class Seed:
     orgs: list[dict]
     acquisitions: list[dict]
     hops: list[dict]
     services: dict[str, Service] = field(default_factory=dict)
+    clouds: dict[str, Cloud] = field(default_factory=dict)
+    regions: list[dict] = field(default_factory=list)
+    places: list[dict] = field(default_factory=list)
+    questions: list[dict] = field(default_factory=list)  # what the people who wrote the seed could not find out
 
     @classmethod
     def load(cls, path: Path = DEFAULT_SEED) -> "Seed":
         data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         seed = cls(orgs=data.get("org", []), acquisitions=data.get("acquisition", []), hops=data.get("hop", []))
         org_names = {o["name"] for o in seed.orgs}
+        seed.places = data.get("place", [])
+        seed.regions = data.get("region", [])
+        for row in data.get("cloud", []):
+            seed.clouds[row["name"]] = Cloud(
+                name=row["name"], region=re.compile(row["region_pattern"]), settings=tuple(row.get("settings", ())),
+                hosts=tuple(re.compile(h) for h in row.get("host_patterns", ())), config_key=row.get("config_key"),
+            )
+        place_names = {p["name"] for p in seed.places}
+        for region in seed.regions:
+            if region["cloud"] not in seed.clouds or region["place"] not in place_names:
+                raise ValueError(f"bad region: {region}")
+        for org in seed.orgs:
+            for key in ("office", "eu_office", "default_office"):
+                if org.get(key) and org[key] not in place_names:
+                    raise ValueError(f"{org['name']}: {key} {org[key]!r} is not in the place table")
         for row in data.get("service", []):
             row = dict(row)
             row["mentions"] = tuple(re.compile(m, re.IGNORECASE) for m in row.get("mentions", []))
@@ -59,12 +95,19 @@ class Seed:
             svc = Service(**row)
             if svc.kind not in KINDS:
                 raise ValueError(f"{svc.name}: kind must be one of {KINDS}, got {svc.kind!r}")
+            if svc.cloud and svc.cloud not in seed.clouds:
+                raise ValueError(f"{svc.name}: cloud {svc.cloud!r} is not in the cloud table")
             if svc.operator and svc.operator not in org_names:
                 raise ValueError(f"{svc.name}: operator {svc.operator!r} is not in the org table")
             seed.services[svc.name] = svc
         for hop in seed.hops:
             if hop["rel"] not in HOP_TYPES or hop["from"] not in seed.services or hop["to"] not in seed.services:
                 raise ValueError(f"bad hop: {hop}")
+        seed.questions = data.get("question", [])
+        for q in seed.questions:
+            if q.get("about_service", next(iter(seed.services))) not in seed.services or q.get("about_org", next(iter(org_names))) not in org_names \
+                    or not (q.get("about_service") or q.get("about_org")) or not q.get("text"):
+                raise ValueError(f"bad question: {q}")
         for acq in seed.acquisitions:
             if acq["org"] not in org_names or acq["by"] not in org_names:
                 raise ValueError(f"bad acquisition: {acq}")

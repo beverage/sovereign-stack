@@ -18,3 +18,7 @@ demo-repos/
 !.env.example
 
 .DS_Store
+
+# The live store an agent session works on; rebuilt from the scan and memory/journal.jsonl
+stack.live/
+stack.live.auth-token

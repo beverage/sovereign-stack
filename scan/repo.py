@@ -3,7 +3,8 @@
 A scanned repo is untrusted: files are opened and parsed, never executed, imported or
 installed, and symlinks are not followed. Real environment files (.env, .env.local, ...)
 are never opened; only example files are, and only variable names, hostnames and the
-comments around them are kept. Default values are not stored.
+comments around them are kept. Default values are not stored, with one exception: a cloud
+region code given to a region setting (AWS_REGION=eu-west-3), kept only when it has that cloud's shape.
 """
 from __future__ import annotations
 
@@ -99,6 +100,9 @@ class RepoFacts:
     imports: list[tuple] = field(default_factory=list)
     workspaces: dict[str, dict] = field(default_factory=dict)  # npm package name -> {dir, entries}
     tsconfigs: dict[str, dict] = field(default_factory=dict)  # dir -> {base, paths}
+    # where something runs, as written: {cloud, code, file, line, how, text} plus `service` (a hostname
+    # names it) or `setting` (a region setting is given a value on that line)
+    regions: list[dict] = field(default_factory=list)
     file_imports: list[dict] = field(default_factory=list)  # {file, target, line}
     package_imports: list[dict] = field(default_factory=list)  # {file, key, line}
     unresolved_imports: int = 0
@@ -170,10 +174,29 @@ def _feature_of(rel: str, manifest_dirs: set[str]) -> str:
     return "(root)"
 
 
-def _read_env_example(text: str, rel: str, facts: RepoFacts) -> None:
+def _region_settings(line: str, rel: str, number: int, facts: RepoFacts, seed: Seed) -> None:
+    """A line that names a cloud's region setting and carries a value shaped like that cloud's regions.
+
+    Only the region code is kept, and only when it has that shape: no other default value is stored.
+    """
+    for cloud in seed.clouds.values():
+        for setting in cloud.settings:
+            at = line.find(setting)
+            if at < 0 or (at and (line[at - 1].isalnum() or line[at - 1] == "_")):
+                continue
+            rest = line[at + len(setting):]
+            if rest[:1].isalnum() or rest[:1] == "_":
+                continue
+            if m := re.search(r"(?<![A-Za-z0-9-])(" + cloud.region.pattern + r")(?![A-Za-z0-9-])", rest):
+                facts.regions.append({"cloud": cloud.name, "code": m.group(1), "file": rel, "line": number,
+                                      "how": "setting", "setting": setting, "text": _clip(line.strip(), 160)})
+
+
+def _read_env_example(text: str, rel: str, facts: RepoFacts, seed: Seed) -> None:
     run: list[tuple[int, str]] = []
     after_assignment = False
     for number, line in enumerate(text.splitlines(), 1):
+        _region_settings(line, rel, number, facts, seed)
         if not line.strip():
             run, after_assignment = [], False
             continue
@@ -195,6 +218,7 @@ def _read_env_example(text: str, rel: str, facts: RepoFacts) -> None:
 
 def _read_compose(text: str, rel: str, facts: RepoFacts, seed: Seed) -> None:
     for number, line in enumerate(text.splitlines(), 1):
+        _region_settings(line, rel, number, facts, seed)
         if line.lstrip().startswith("#"):
             comment = _clip(line.lstrip("# \t"))
             facts.doc_lines.append((rel, number, comment))
@@ -205,19 +229,31 @@ def _read_compose(text: str, rel: str, facts: RepoFacts, seed: Seed) -> None:
             facts.env_decls.append(EnvDecl(name=m.group(1), file=rel, line=number))
 
 
-def _read_config(path: Path, rel: str, svc_name: str, facts: RepoFacts) -> None:
-    detail = None
+def _read_config(path: Path, rel: str, svc_name: str, facts: RepoFacts, seed: Seed) -> None:
+    detail, app, text = None, None, _read(path) or ""
+    cloud = seed.clouds.get(seed.services[svc_name].cloud or "")
+    found: list[tuple[str, int]] = []  # (region code, line)
     if FLY_CONFIG.match(path.name):
-        if m := FLY_APP.search(_read(path) or ""):
-            detail = f"app: {m.group(1)}"
-            facts.apps.append({"app": m.group(1), "file": rel, "platform": svc_name})
+        if m := FLY_APP.search(text):
+            app = m.group(1)
+            detail = f"app: {app}"
+            facts.apps.append({"app": app, "file": rel, "platform": svc_name})
     if path.name == "vercel.json":
         try:
-            regions = json.loads(_read(path) or "{}").get("regions")
+            regions = json.loads(text or "{}").get("regions")
             detail = f"regions: {', '.join(regions)}" if regions else None
         except (ValueError, AttributeError, TypeError):
             pass
-    facts.deploys.append({"service": svc_name, "evidence": rel, "confidence": "high", "detail": detail})
+    if cloud and cloud.config_key:
+        # the key and, on the same line, one or more values shaped like this cloud's regions
+        key = re.compile(r"""^\s*["']?""" + re.escape(cloud.config_key) + r"""["']?\s*[:=](.*)$""")
+        for number, line in enumerate(text.splitlines(), 1):
+            if m := key.match(line):
+                found += [(code, number) for code in re.findall(r"""["'](""" + cloud.region.pattern + r""")["']""", m.group(1))]
+    for code, number in found:
+        facts.regions.append({"cloud": cloud.name, "code": code, "file": rel, "line": number, "how": "config",
+                              "service": svc_name, "config": rel, "text": f"{cloud.config_key} = {code}"})
+    facts.deploys.append({"service": svc_name, "evidence": rel, "confidence": "high", "detail": detail, "app": app})
 
 
 def _npm_package(spec: str) -> str | None:
@@ -234,6 +270,8 @@ def _read_code(text: str, rel: str, suffix: str, facts: RepoFacts, seed: Seed, n
             names.add(m.group(1) or m.group(2) or m.group(3))
         if _is_comment(line):
             continue
+        if suffix != ".json":
+            _region_settings(line, rel, number, facts, seed)
         in_origin_list = in_origin_list or bool(ORIGIN_LIST.search(line))
         closes_list = in_origin_list and ("]" in line or "}" in line)
         for host in () if in_origin_list else URL_HOST.findall(line):
@@ -244,6 +282,9 @@ def _read_code(text: str, rel: str, suffix: str, facts: RepoFacts, seed: Seed, n
             svc = seed.by_host(host)
             if svc:
                 facts.hits.append(Hit(rel, number, svc.name, f"host {host}"))
+                if svc.cloud and (code := seed.clouds[svc.cloud].region_in_host(host)):
+                    facts.regions.append({"cloud": svc.cloud, "code": code, "file": rel, "line": number, "how": "host",
+                                          "service": svc.name, "text": host})
             else:
                 facts.unrecognised_hosts[host] += 1
         if suffix == ".py":
@@ -289,7 +330,7 @@ def scan_repo(root: Path, seed: Seed) -> RepoFacts:
                 reader(path, rel, facts.packages)
         if ENV_EXAMPLE.match(base):
             if (text := _read(path)) is not None:
-                _read_env_example(text, rel, facts)
+                _read_env_example(text, rel, facts, seed)
         elif COMPOSE.match(base):
             if (text := _read(path)) is not None:
                 _read_compose(text, rel, facts, seed)
@@ -297,7 +338,7 @@ def scan_repo(root: Path, seed: Seed) -> RepoFacts:
             if (text := _read(path)) is not None:
                 facts.doc_lines += [(rel, n, _clip(line)) for n, line in enumerate(text.splitlines(), 1) if line.strip()]
         if svc := seed.by_config_file(base):
-            _read_config(path, rel, svc.name, facts)
+            _read_config(path, rel, svc.name, facts, seed)
         if base == "package.json" and (text := _read(path)) is not None:
             name, entries = package_json_entries(text)
             if name:

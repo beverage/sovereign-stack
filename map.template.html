@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where it runs, who you sign with, who controls it</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --surface: #191919; --panel: rgba(30, 30, 30, .92); --line: #3a3a3a;
+    --text: #efefef; --text-2: #9c9c9c;
+    --land: #2b2b2b; --land-eu: #24364c; --coast: #191919;
+    --eu: #338ced; --out: #e76624; --unk: #8d8d8d;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --surface: #ffffff; --panel: rgba(250, 250, 250, .94); --line: #d9d9d9;
+    --text: #191919; --text-2: #666666;
+    --land: #e8e8e8; --land-eu: #d3e4f8; --coast: #ffffff;
+    --eu: #257de0; --out: #f47230; --unk: #8c8c8c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--surface); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #map { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #map.dragging { cursor: grabbing; }
+  .land { fill: var(--land); stroke: var(--coast); stroke-width: .6; vector-effect: non-scaling-stroke; }
+  .land.eu { fill: var(--land-eu); }
+  .eu { --c: var(--eu); } .out { --c: var(--out); } .unk { --c: var(--unk); }
+
+  .arc { fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; opacity: .9; }
+  .arc.through { stroke-width: 1.1; opacity: .55; }
+  .arc.solid { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1.15s cubic-bezier(.45, 0, .2, 1); }
+  .pre .arc.solid { stroke-dashoffset: 1; }
+  .arc.loose { stroke-dasharray: 2 5; opacity: .5; transition: opacity .9s .25s; }
+  .arc.loose.through { opacity: .32; }
+  .pre .arc.loose { opacity: 0; }
+
+  .pin circle.dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+  .pin.guess circle.dot { stroke-dasharray: 2.5 2; stroke: var(--text); stroke-width: 1.2; }
+  .pin.nowhere circle.dot { fill: var(--surface); stroke: var(--c); stroke-width: 2; }
+  .pin circle.ring { fill: none; stroke: var(--c2); stroke-width: 2; }
+  .pin circle.hit, .who rect.hit { fill: transparent; cursor: pointer; }
+  .label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  .label.quiet { fill: var(--text-2); font-size: 11px; }
+  .who rect.mark { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+  .who.way rect.mark { fill: var(--surface); stroke: var(--c); stroke-width: 1.6; }
+  .who text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; }
+  .who text.place { fill: var(--text-2); font-size: 11px; }
+  .who circle.key { fill: var(--c); }
+  .who line.lead { stroke: var(--text-2); stroke-width: .8; opacity: .7; }
+  .dim .arc, .dim .pin, .dim .who text.name, .dim .who circle.key, .dim .who line.lead { opacity: .12; }
+  .dim .arc.on { opacity: 1; stroke-width: 2.2; } .dim .pin.on, .dim .who text.name.on, .dim .who circle.key.on { opacity: 1; }
+
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
+           border-left: 1px solid var(--line); overflow-y: auto; backdrop-filter: blur(6px); }
+  h1 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; font-weight: 650; }
+  .sub { color: var(--text-2); font-size: 12px; margin: 0 0 16px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); }
+  .seg button:first-child { border-left: 0; }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
+  .seg button:focus-visible, select:focus-visible, .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 14px; min-height: 54px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat span { display: flex; gap: 6px; align-items: baseline; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
+  .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
+  .sw.hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+  select, .ghost { font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
+  select { flex: 1; min-width: 0; } .ghost { cursor: pointer; }
+  #detail { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
+  #detail h2 { font-size: 14px; margin: 0 0 2px; } #detail h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 3px; font-weight: 600; }
+  #detail p { margin: 0 0 4px; } #detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  #detail a { color: inherit; } #detail ul { margin: 0; padding-left: 16px; } #detail li { margin-bottom: 3px; }
+  .hint { color: var(--text-2); }
+  #table { font-size: 12.5px; } #table[hidden] { display: none; }
+  #tablebtn { margin-top: 14px; width: 100%; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; } th, td { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { color: var(--text-2); font-weight: 600; font-size: 11px; }
+  #table { position: fixed; left: 20px; right: 350px; bottom: 16px; max-height: 62vh; overflow: auto; background: var(--panel);
+                            border: 1px solid var(--line); border-radius: 10px; padding: 4px 16px 12px; backdrop-filter: blur(6px); }
+  .foot { color: var(--text-2); font-size: 11px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<svg id="map" role="img" aria-label="Map of where each dependency runs and which company controls it">
+  <g id="land"></g>
+  <g id="arcs"></g>
+  <g id="dock"></g>
+  <g id="pins"></g>
+  <g id="who"></g>
+</svg>
+
+<aside id="panel">
+  <h1>Where it runs, who you sign with, who controls it</h1>
+  <p class="sub" id="sub"></p>
+  <div class="seg" role="group" aria-label="Lens">
+    <button data-lens="runs" aria-pressed="true">Runs in</button>
+    <button data-lens="signs" aria-pressed="false">Sign with</button>
+    <button data-lens="controls" aria-pressed="false">Controlled by</button>
+  </div>
+  <p class="lens-note" id="note"></p>
+  <div class="stats" id="stats"></div>
+  <div class="row">
+    <select id="repo" aria-label="Project"></select>
+    <button class="ghost" id="zoom" title="Switch between Europe and the world">Europe</button>
+    <button class="ghost" id="theme" title="Light or dark">◐</button>
+  </div>
+  <div id="detail"></div>
+  <button class="ghost" id="tablebtn" aria-expanded="false" aria-controls="table">Show everything as a table</button>
+  <p class="foot" id="foot"></p>
+</aside>
+<div id="table" hidden></div>
+
+<script>
+const D = /*DATA*/null;
+const EU = new Set(D.eu);
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const svg = $('#map'), PANEL = 330, RAD = Math.PI / 180, L0 = -10;
+const LENS = {
+  runs: {
+    note: 'Where each dependency runs, taken only from a region the code or its deploy config writes down. Nothing is placed by guess: the rest sit on the shelf below the map.',
+    labels: ['run in the EU', 'run outside the EU', 'no region in the code'], view: 'europe' },
+  signs: {
+    note: 'The company an EU customer signs the contract with, at the address its own terms or a public register give. A lens you choose, not a verdict.',
+    labels: ['sign with an EU entity', 'sign with one outside the EU', 'entity or address not stated'], view: 'world' },
+  controls: {
+    note: 'The group parent behind that company, coloured by where it is incorporated. Thin lines are hidden hops: what the dependency itself runs on, or whose model it serves.',
+    labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world' },
+};
+const state = { lens: 'runs', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
+let W = 0, H = 0, nodes = [], drawn = { arcs: [], targets: new Map() };
+
+// Natural Earth projection (the polynomial of Šavrič et al.), centred on the Atlantic.
+function proj(lon, lat) {
+  const l = ((lon - L0 + 540) % 360 - 180) * RAD, p = lat * RAD, p2 = p * p, p4 = p2 * p2;
+  return [l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))),
+          -p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)))];
+}
+const screen = ([x, y]) => [x * state.view.k + state.view.tx, y * state.view.k + state.view.ty];
+const at = place => screen(proj(D.places[place].lon, D.places[place].lat));
+
+function greatCircle(a, b, n = 40) {
+  const v = p => { const lo = p.lon * RAD, la = p.lat * RAD; return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)]; };
+  const A = v(a), B = v(b), w = Math.acos(Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]));
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, s = Math.sin(w) || 1, f = w ? Math.sin((1 - t) * w) / s : 1 - t, g = w ? Math.sin(t * w) / s : t;
+    const x = f * A[0] + g * B[0], y = f * A[1] + g * B[1], z = f * A[2] + g * B[2];
+    out.push(screen(proj(Math.atan2(y, x) / RAD, Math.atan2(z, Math.hypot(x, y)) / RAD)));
+  }
+  return out;
+}
+
+// ---- the view: fit a box of longitudes and latitudes into the space the panel leaves free
+function fit(box, pad) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
+    const [x, y] = proj(box[0] + (box[2] - box[0]) * i / 20, box[1] + (box[3] - box[1]) * j / 20);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const w = W - pad.l - pad.r, h = H - pad.t - pad.b, k = Math.min(w / (x1 - x0), h / (y1 - y0));
+  return { k, tx: pad.l + (w - k * (x1 - x0)) / 2 - k * x0, ty: pad.t + (h - k * (y1 - y0)) / 2 - k * y0 };
+}
+const VIEWS = {
+  world: () => fit([-126, 0, 106, 74], { l: 210, r: PANEL + 150, t: 30, b: 120 }),
+  europe: () => fit([-11, 44, 27, 62], { l: 60, r: PANEL + 80, t: 50, b: 130 }),
+};
+function flyTo(name, done) {
+  state.zoom = name; $('#zoom').textContent = name === 'europe' ? 'World' : 'Europe';
+  const from = state.view, to = VIEWS[name](), start = performance.now(), ms = from ? 900 : 0;
+  const step = now => {
+    const t = ms ? Math.min(1, (now - start) / ms) : 1, e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    // zoom along the logarithm of the scale, so the motion reads as steady
+    const k = from ? Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e) : to.k;
+    state.view = from ? { k, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e } : to;
+    render(false);
+    if (t < 1) requestAnimationFrame(step); else done && done();
+  };
+  requestAnimationFrame(step);
+}
+
+// ---- the model: one node per service and region, with the companies behind it
+const cls = country => country ? (EU.has(country) ? 'eu' : 'out') : 'unk';
+const signCountry = org => { const o = D.orgs[org]; return o ? (o.eu_in || o.default_in || (o.incorporated_in !== 'unknown' ? o.incorporated_in : null) || o.located_in) : null; };
+const ctrlCountry = org => { const o = D.orgs[org]; return o && o.incorporated_in !== 'unknown' ? o.incorporated_in : null; };
+function signTarget(org) {
+  const o = D.orgs[org], office = o.offices.eu || o.offices.default || o.offices.head, name = o.eu_entity || o.default_entity || o.entity || org;
+  return { key: 'e:' + name, name, org, place: office && office.place, country: signCountry(org), role: 'sign' };
+}
+function ctrlTarget(org) {
+  const o = D.orgs[org];
+  return { key: 'o:' + org, name: o.entity || org, org, place: o.offices.head && o.offices.head.place, country: ctrlCountry(org), role: 'control' };
+}
+function build() {
+  const by = new Map();
+  for (const a of D.assets) {
+    if (state.repo && a.repo !== state.repo) continue;
+    const id = a.service + '|' + (a.code ? a.cloud + ':' + a.code : '');
+    if (!by.has(id)) by.set(id, { id, service: a.service, code: a.code, label: a.label, place: a.place, regionSource: a.region_source, assets: [], repos: [] });
+    const n = by.get(id); n.assets.push(a); if (!n.repos.includes(a.repo)) n.repos.push(a.repo);
+  }
+  nodes = [...by.values()];
+  for (const n of nodes) {
+    const chains = D.services[n.service] || [];
+    n.located = !!(n.place && D.places[n.place]);
+    n.sure = n.assets.some(a => a.confidence === 'high');
+    n.direct = chains.find(c => c.hops === 0) || null;
+    n.through = chains.filter(c => c.hops > 0);
+  }
+  nodes.sort((a, b) => a.service.localeCompare(b.service));
+}
+function nodeClass(n, lens = state.lens) {
+  if (lens === 'runs') return n.located ? cls(D.places[n.place].country) : 'unk';
+  if (!n.direct) return 'unk';
+  return lens === 'signs' ? cls(signCountry(n.direct.op)) : cls(ctrlCountry(n.direct.top));
+}
+// The lines to draw for a node: where each goes, and the places it passes on the way.
+function routes(n) {
+  if (state.lens === 'runs' || !n.direct) return [];
+  const sign = signTarget(n.direct.op);
+  if (state.lens === 'signs') return sign.place ? [{ node: n, target: sign, stops: [sign.place], kind: 'direct' }] : [];
+  const out = [], top = ctrlTarget(n.direct.top), opHead = D.orgs[n.direct.op].offices.head;
+  if (top.place) {
+    const stops = [sign.place, n.direct.op !== n.direct.top && opHead ? opHead.place : null, top.place].filter(Boolean);
+    out.push({ node: n, target: top, stops: stops.filter((p, i) => p !== stops[i - 1]), ways: [sign], kind: 'direct' });
+  }
+  const seen = new Set([top.key]);
+  for (const c of n.through) {
+    const t = ctrlTarget(c.top);
+    if (t.place && !seen.has(t.key)) { seen.add(t.key); out.push({ node: n, target: t, stops: [t.place], kind: 'through', chain: c }); }
+  }
+  return out;
+}
+
+// ---- drawing
+function drawLand() {
+  const path = rings => rings.map(r => {
+    let d = '', prev = null;
+    for (let i = 0; i < r.length; i += 2) {
+      const [x, y] = proj(r[i], r[i + 1]);
+      d += (prev === null || Math.abs(x - prev) > 2 ? 'M' : 'L') + x.toFixed(4) + ',' + y.toFixed(4);
+      prev = x;
+    }
+    return d;
+  }).join('');
+  $('#land').innerHTML = `<path class="land" d="${path(D.world.other)}"/><path class="land eu" d="${path(D.world.eu)}"/>`;
+}
+const radius = n => 4.6 + 1.7 * Math.sqrt(n.repos.length);
+function layout() {
+  // located nodes sit on their place, stacked downwards when several share it; the rest sit on the shelf
+  const groups = new Map(), shelf = [];
+  for (const n of nodes) n.located ? (groups.get(n.place) || groups.set(n.place, []).get(n.place)).push(n) : shelf.push(n);
+  for (const [place, group] of groups) {
+    const [x, y] = at(place), gap = state.view.k > 900 ? 24 : 13;
+    group.sort((a, b) => b.repos.length - a.repos.length || a.service.localeCompare(b.service));
+    group.forEach((n, i) => { n.x = x; n.y = y + i * gap; n.first = i === 0; });
+  }
+  const order = { out: 0, unk: 1, eu: 2 };
+  shelf.sort((a, b) => order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
+  const room = W - PANEL - 120, pitch = Math.min(26, room / Math.max(1, shelf.length)), x0 = (W - PANEL) / 2 - pitch * (shelf.length - 1) / 2;
+  shelf.forEach((n, i) => { n.x = x0 + i * pitch; n.y = H - 58; });
+  return shelf;
+}
+function render(animate) {
+  const g = $('#land'), v = state.view;
+  g.setAttribute('transform', `translate(${v.tx},${v.ty}) scale(${v.k})`);
+  const shelf = layout();
+
+  // who the lines go to, gathered into one marker where offices crowd together
+  const all = nodes.flatMap(routes), targets = new Map();
+  for (const r of all) {
+    for (const t of [r.target, ...(r.ways || [])]) {
+      if (!t.place) continue;
+      const e = targets.get(t.key) || targets.set(t.key, { ...t, n: 0, way: true, pos: at(t.place) }).get(t.key);
+      if (t === r.target) { e.n++; e.way = false; }
+    }
+  }
+  const clusters = [];
+  for (const t of [...targets.values()].sort((a, b) => a.pos[0] - b.pos[0])) {
+    const c = clusters.find(c => Math.hypot(c.x - t.pos[0], c.y - t.pos[1]) < 20);
+    if (c) { c.items.push(t); c.x = c.items.reduce((s, i) => s + i.pos[0], 0) / c.items.length; c.y = c.items.reduce((s, i) => s + i.pos[1], 0) / c.items.length; }
+    else clusters.push({ x: t.pos[0], y: t.pos[1], items: [t] });
+  }
+  for (const c of clusters) for (const t of c.items) { t.cx = c.x; t.cy = c.y; }
+
+  // lines
+  let arcs = '';
+  all.forEach((r, i) => {
+    const n = r.node, end = targets.get(r.target.key);
+    let pts = [[n.x, n.y]], d;
+    if (n.located) {
+      let from = D.places[n.place];
+      for (const stop of r.stops) { pts = pts.concat(greatCircle(from, D.places[stop]).slice(1)); from = D.places[stop]; }
+      // ease the ends onto the pin and the marker, which may sit a little off their true place
+      const first = at(n.place), last = at(r.stops[r.stops.length - 1]), m = pts.length - 1;
+      pts = pts.map((p, j) => j === 0 ? p : [p[0] + (n.x - first[0]) * (1 - j / m) + (end.cx - last[0]) * (j / m), p[1] + (n.y - first[1]) * (1 - j / m) + (end.cy - last[1]) * (j / m)]);
+      d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
+    } else {
+      // from the shelf: rise to the first stop, then follow the great circle from stop to stop
+      const first = r.stops.length === 1 ? [end.cx, end.cy] : at(r.stops[0]);
+      const lift = Math.max(60, (n.y - first[1]) * .55);
+      d = `M${n.x.toFixed(1)},${n.y.toFixed(1)}C${n.x.toFixed(1)},${(n.y - lift).toFixed(1)} ${first[0].toFixed(1)},${(first[1] + lift * .6).toFixed(1)} ${first[0].toFixed(1)},${first[1].toFixed(1)}`;
+      for (let s = 1; s < r.stops.length; s++) {
+        const leg = greatCircle(D.places[r.stops[s - 1]], D.places[r.stops[s]]), lastLeg = s === r.stops.length - 1, m = leg.length - 1, tip = leg[m];
+        d += leg.slice(1).map((p, j) => 'L' + (p[0] + (lastLeg ? (end.cx - tip[0]) * ((j + 1) / m) : 0)).toFixed(1) + ',' + (p[1] + (lastLeg ? (end.cy - tip[1]) * ((j + 1) / m) : 0)).toFixed(1)).join('');
+      }
+    }
+    const solid = n.located;
+    arcs += `<path class="arc ${cls(r.target.country)} ${r.kind} ${solid ? 'solid' : 'loose'}" ${solid ? 'pathLength="1"' : ''} d="${d}" data-node="${esc(n.id)}" data-target="${esc(r.target.key)}" style="transition-delay:${animate ? (i * 22) : 0}ms"/>`;
+  });
+  const arcLayer = $('#arcs');
+  arcLayer.innerHTML = arcs;
+  if (animate) { arcLayer.classList.add('pre'); arcLayer.getBoundingClientRect(); requestAnimationFrame(() => requestAnimationFrame(() => arcLayer.classList.remove('pre'))); }
+  else arcLayer.classList.remove('pre');
+
+  // the shelf: everything the code does not place
+  const close = state.view.k > 900;
+  let dock = '';
+  if (shelf.length) {
+    const xa = shelf[0].x - 16, xb = shelf[shelf.length - 1].x + 16;
+    dock += `<line x1="${xa}" x2="${xb}" y1="${H - 36}" y2="${H - 36}" stroke="var(--line)"/>`;
+    dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 19}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
+  }
+  $('#dock').innerHTML = dock;
+
+  // pins
+  let pins = '';
+  for (const n of nodes) {
+    const c = nodeClass(n), r = n.located ? radius(n) : radius(n) - 1.2;
+    const hop = state.lens === 'controls' ? n.through.map(t => cls(ctrlCountry(t.top))).find(x => x !== c && x !== 'unk') : null;
+    pins += `<g class="pin ${c} ${n.located ? (n.sure ? '' : 'guess') : (state.lens === 'runs' ? 'nowhere' : '')}" data-node="${esc(n.id)}">` +
+      (hop ? `<circle class="ring" style="--c2:var(--${hop})" cx="${n.x}" cy="${n.y}" r="${r + 4}"/>` : '') +
+      `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/><circle class="hit" cx="${n.x}" cy="${n.y}" r="${r + 7}"/>`;
+    if (n.located && close) {
+      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)"> · ${esc(n.code)} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}</tspan></text>`;
+      if (n.first) pins += `<text class="label quiet" x="${n.x - r - 9}" y="${n.y + 4}" text-anchor="end">${esc(n.place)}</text>`;
+    }
+    pins += '</g>';
+  }
+  $('#pins').innerHTML = pins;
+
+  // company markers; their names sit in a column beside each group of markers, so they never run into each other
+  for (const c of clusters) {
+    c.named = c.items.filter(t => !t.way).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+    const ways = c.items.filter(t => t.way);
+    c.size = c.named.length ? 5 + Math.min(5, c.named.length * .6) : 3.6;
+    c.colour = c.named.length ? cls(c.named[0].country) : cls(ways[0].country);
+    c.lines = c.named.length ? c.named : (close ? ways : []);
+    c.left = c.x < (W - PANEL) * .42;
+    c.h = c.lines.length * 15 + 16;
+  }
+  for (const left of [true, false]) {
+    const side = clusters.filter(c => c.left === left && c.lines.length).sort((a, b) => a.y - b.y), groups = [];
+    for (const c of side) {
+      const g = groups.find(g => g.some(o => Math.abs(o.x - c.x) < 260 && Math.abs(o.y - c.y) < 12 + (o.h + c.h) / 2));
+      g ? g.push(c) : groups.push([c]);
+    }
+    for (const g of groups) {
+      const total = g.reduce((s, c) => s + c.h, 0) + 8 * (g.length - 1);
+      let top = Math.max(14, Math.min(H - 150 - total, g.reduce((s, c) => s + c.y, 0) / g.length - total / 2));
+      const edge = left ? Math.min(...g.map(c => c.x)) - 26 : Math.max(...g.map(c => c.x)) + 26;
+      for (const c of g) {
+        c.lead = g.length > 1;
+        c.lx = c.lead ? edge : c.x + (left ? -c.size - 10 : c.size + 10);
+        c.ly = c.lead ? top + 9 : c.y - (c.lines.length - 1) * 7.5;
+        top += c.h + 8;
+      }
+    }
+  }
+  let who = '';
+  for (const c of clusters) {
+    const left = c.left, x = c.lx, y0 = c.ly, lines = c.lines;
+    who += `<g class="who ${c.named.length ? '' : 'way'} ${c.colour}">`;
+    if (lines.length && c.lead) who += `<line class="lead" x1="${c.x}" y1="${c.y}" x2="${x + (left ? 10 : -10)}" y2="${y0 + (lines.length - 1) * 7.5}"/>`;
+    who += `<rect class="mark" x="${c.x - c.size}" y="${c.y - c.size}" width="${c.size * 2}" height="${c.size * 2}" transform="rotate(45 ${c.x} ${c.y})"/>`;
+    lines.forEach((t, i) => {
+      const y = y0 + i * 15;
+      who += `<circle class="key" style="fill:var(--${cls(t.country)})" cx="${x + (left ? 4 : -4)}" cy="${y}" r="3" data-target="${esc(t.key)}"/>` +
+             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}">${esc(t.name)}</text>`;
+    });
+    if (lines.length) {
+      const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
+      const places = Object.keys(tally).sort((a, b) => tally[b] - tally[a]), more = places.length - 1;
+      who += `<text class="place" x="${x + (left ? -4 : 4)}" y="${y0 + lines.length * 15 + 3}" text-anchor="${left ? 'end' : 'start'}">${esc(places[0])}${more ? ` and ${more} ${more === 1 ? 'place' : 'places'} near it` : ''}</text>`;
+    }
+    who += '</g>';
+  }
+  $('#who').innerHTML = who;
+  drawn = { arcs: all, targets };
+  highlight();
+}
+
+// ---- hover, click and the panel
+function highlight() {
+  const a = state.hover || state.pinned;
+  svg.classList.toggle('dim', !!a);
+  svg.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
+  if (!a) return;
+  const sel = a.node ? `[data-node="${CSS.escape(a.node)}"]` : `[data-target="${CSS.escape(a.target)}"]`;
+  const hit = [...svg.querySelectorAll(sel)];
+  hit.forEach(e => e.classList.add('on'));
+  // the other end of every highlighted line lights up too
+  for (const e of hit) if (e.classList.contains('arc')) {
+    svg.querySelectorAll(a.node ? `.who [data-target="${CSS.escape(e.dataset.target)}"]` : `.pin[data-node="${CSS.escape(e.dataset.node)}"]`).forEach(x => x.classList.add('on'));
+  }
+}
+const country = c => c || 'not stated';
+function orgFacts(name) {
+  const o = D.orgs[name];
+  if (!o) return '';
+  const head = o.offices.head, where = head ? `${esc(head.place)} (${esc(head.kind || 'address')})` : 'no office address on the pages read';
+  let h = `<p><b>${esc(o.entity || name)}</b>: incorporated in ${esc(o.incorporated_in === 'unknown' ? 'a place its sources do not state' : o.incorporated_in)}; office: ${where}.</p>`;
+  if (o.eu_entity) h += `<p>EU customers sign with ${esc(o.eu_entity)} (${esc(o.eu_in)}).</p>`;
+  if (o.default_entity) h += `<p>Customers sign by default with ${esc(o.default_entity)} (${esc(o.default_in)}).</p>`;
+  h += `<p class="ev">${esc(o.source || 'no source recorded')}${o.as_of ? ', read ' + esc(o.as_of) : ''}</p>`;
+  return h;
+}
+function detail() {
+  const a = state.pinned || state.hover, box = $('#detail');
+  if (!a) { box.innerHTML = '<p class="hint">Point at a pin, a shelf dot or a company name to see the evidence behind it. Click to keep it open. Keys 1, 2 and 3 switch the lens.</p>'; return; }
+  let h = '';
+  if (a.node) {
+    const n = nodes.find(x => x.id === a.node); if (!n) return;
+    h += `<h2>${esc(n.service)}</h2>`;
+    h += n.code ? `<p>Region <b>${esc(n.code)}</b>${n.label ? ': ' + esc(n.label) : ', a code with no place in the seed table'}.</p>${n.regionSource ? `<p class="ev">${esc(n.regionSource)}</p>` : ''}`
+                : '<p>No region is written in the code or its config, so it is not placed on the map.</p>';
+    h += '<h3>In these projects</h3><ul>';
+    for (const repo of n.repos) {
+      const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
+      h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` : '');
+      for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file)' : ''}</div>`;
+      if (!mine.some(x => x.evidence) && use) h += `<div class="ev">e.g. ${esc(use.example)}</div>`;
+      h += '</li>';
+    }
+    h += '</ul>';
+    if (n.direct) {
+      h += '<h3>Sign with</h3>' + `<p>${esc(signTarget(n.direct.op).name)} (${esc(country(signCountry(n.direct.op)))})</p>`;
+      h += '<h3>Controlled by</h3>' + orgFacts(n.direct.top);
+      if (n.direct.op !== n.direct.top) h += `<p>Run by ${esc(n.direct.op)}, which ${esc(n.direct.top)} acquired.</p>`;
+    } else h += '<h3>Controlled by</h3><p>No operator is recorded for it.</p>';
+    for (const c of n.through) h += `<h3>${c.role === 'model maker' ? 'Serves a model made by' : 'Runs on'}</h3><p>${esc([n.service, ...c.via.slice(1), c.top].join(' → '))} (${esc(country(ctrlCountry(c.top)))})</p>`;
+  } else {
+    const t = drawn.targets.get(a.target); if (!t) { box.innerHTML = ''; return; }
+    h += `<h2>${esc(t.name)}</h2>` + orgFacts(t.org) + '<h3>Reached from</h3><ul>';
+    for (const r of drawn.arcs.filter(r => r.target.key === a.target))
+      h += `<li>${esc(r.node.service)}${r.node.code ? ' (' + esc(r.node.code) + ')' : ''}: ${r.node.repos.length} ${r.node.repos.length === 1 ? 'project' : 'projects'}${r.kind === 'through' ? ', through ' + esc(r.chain.via.slice(1).join(' → ') || 'a hidden hop') : ''}</li>`;
+    h += '</ul>';
+  }
+  box.innerHTML = h;
+}
+function panel() {
+  const L = LENS[state.lens], count = { eu: 0, out: 0, unk: 0 };
+  for (const n of nodes) count[nodeClass(n)]++;
+  $('#note').textContent = L.note;
+  $('#stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span><i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>${L.labels[i]}</span></div>`).join('');
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
+  $('#sub').textContent = `${nodes.length} dependencies in ${state.repo || D.repos.length + ' repositories'}, read from the graph on ${D.generated}`;
+  const cell = (n, lens) => {
+    if (lens === 'runs') return n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code';
+    if (!n.direct) return 'not recorded';
+    return lens === 'signs' ? `${esc(signTarget(n.direct.op).name)}, ${esc(country(signCountry(n.direct.op)))}` : `${esc(ctrlTarget(n.direct.top).name)}, ${esc(country(ctrlCountry(n.direct.top)))}`;
+  };
+  $('#table').innerHTML = '<table><tr><th>Dependency</th><th>Projects</th><th>Runs in</th><th>Sign with</th><th>Controlled by</th></tr>' +
+    nodes.map(n => `<tr><td>${esc(n.service)}</td><td>${n.repos.length}</td><td>${cell(n, 'runs')}</td><td>${cell(n, 'signs')}</td><td>${cell(n, 'controls')}</td></tr>`).join('') + '</table>';
+  detail();
+}
+function setLens(lens) {
+  state.lens = lens; state.pinned = state.hover = null;
+  panel();
+  if (LENS[lens].view !== state.zoom) { $('#arcs').innerHTML = ''; flyTo(LENS[lens].view, () => render(true)); } else render(true);
+}
+
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
+addEventListener('keydown', e => { const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
+$('#repo').innerHTML = '<option value="">All projects</option>' + D.repos.map(r => `<option>${esc(r.name)}</option>`).join('');
+$('#repo').addEventListener('change', e => { state.repo = e.target.value; state.pinned = state.hover = null; build(); panel(); render(true); });
+$('#zoom').addEventListener('click', () => flyTo(state.zoom === 'europe' ? 'world' : 'europe'));
+$('#tablebtn').addEventListener('click', e => { const t = $('#table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = t.hidden ? 'Show everything as a table' : 'Hide the table'; });
+$('#theme').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; });
+const pick = e => { const g = e.target.closest('[data-node],[data-target]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { target: g.dataset.target }) : null; };
+svg.addEventListener('mousemove', e => { if (drag) return; const a = pick(e), same = JSON.stringify(a) === JSON.stringify(state.hover); if (!same) { state.hover = a; highlight(); detail(); } });
+svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
+svg.addEventListener('click', e => { if (moved) return; state.pinned = pick(e); highlight(); detail(); });
+
+// drag to pan, wheel to zoom
+let drag = null, moved = false;
+svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty }; moved = false; });
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { moved = true; svg.classList.add('dragging'); }
+  if (moved) { state.view = { ...state.view, tx: drag.tx + e.clientX - drag.x, ty: drag.ty + e.clientY - drag.y }; render(false); }
+});
+addEventListener('pointerup', () => { drag = null; svg.classList.remove('dragging'); });
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k;
+  state.view = { k, tx: e.clientX - (e.clientX - v.tx) * s, ty: e.clientY - (e.clientY - v.ty) * s }; render(false);
+}, { passive: false });
+addEventListener('resize', () => { W = innerWidth; H = innerHeight; state.view = VIEWS[state.zoom](); render(false); });
+
+W = innerWidth; H = innerHeight;
+$('#foot').textContent = (D.world.missing ? 'Country outlines are missing (' + D.world.missing + '). ' : '') +
+  'Tests, benchmarks and spikes are left out. Dashed pins have a region from a default value, or from a line the agent found in the project\'s documents; dotted lines start from a dependency whose location is not known. Blue and orange say inside or outside the EU under the lens above, nothing more.';
+drawLand(); build(); panel(); flyTo('europe', () => render(true));
+</script>
+</body>
+</html>

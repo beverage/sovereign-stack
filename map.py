@@ -1,0 +1,155 @@
+"""Draw the store as a map: where each dependency runs, who you sign with, and who controls it.
+
+Reads stack.rl read-only and writes one self-contained HTML page (map.html). Nothing on the page is
+typed in by hand: every pin, line and label comes from a query below, and each carries the evidence
+the scan recorded. A dependency with no region written in the code is shown as such, not placed.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+from pathlib import Path
+
+import relate
+
+HERE = Path(__file__).resolve().parent
+EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
+      "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]
+# ISO 3166-1 numeric codes of the same 27, as the world outline file identifies countries.
+EU_NUMERIC = {"040", "056", "100", "191", "196", "203", "208", "233", "246", "250", "276", "300", "348", "372", "380",
+              "428", "440", "442", "470", "528", "616", "620", "642", "703", "705", "724", "752"}
+
+# Every asset with its region and place, when the repository writes one down. An asset is left out
+# only when all the repository's evidence for it is the address of another scanned repository's app
+# (levelang-app calling levelang-backend.fly.dev is not itself a Fly.io customer); that app's own
+# repository carries the asset. Anything the repository reaches in its own right stays.
+ASSETS = """
+MATCH (a:Asset)-[:OF]->(s:Service)
+OPTIONAL MATCH (a)-[i:IN]->(g:Region)
+OPTIONAL MATCH (g)-[:AT]->(p:Place)
+WITH a, s, i, g, p
+WHERE g IS NOT NULL OR a.kind = 'deploy'
+   OR EXISTS { (f:File {repo: a.repo})-[u:USES]->(s)
+               WHERE NOT f.test AND NOT f.probe
+                 AND NOT EXISTS { (:File {repo: a.repo})-[c:CALLS]->(:Repo) WHERE c.via = u.via } }
+RETURN a.repo AS repo, a.kind AS kind, a.name AS name, s.name AS service, g.cloud AS cloud, g.code AS code,
+       g.label AS label, g.source AS region_source, p.name AS place,
+       i.evidence AS evidence, i.text AS text, i.basis AS basis, i.confidence AS confidence
+ORDER BY service, code, repo, name
+"""
+
+# From each service an asset is of: through hidden hops to whoever operates the far end, and from
+# that operator up through acquisitions to the company nobody else owns.
+CHAINS = """
+MATCH p = (s:Service)-[:ROUTES_TO|SERVES|HOSTED_ON]->{0,3}(t:Service)-[b:OPERATED_BY]->(op:Org)
+WHERE EXISTS { (:Asset)-[:OF]->(s) }
+MATCH (op)-[:ACQUIRED_BY]->{0,3}(top:Org)
+WHERE NOT EXISTS { (top)-[:ACQUIRED_BY]->(:Org) }
+RETURN s.name AS service, [n IN nodes(p) | n.name] AS chain, b.role AS role, op.name AS op, top.name AS top
+ORDER BY service, size(chain), chain
+"""
+
+ORGS = """
+MATCH (o:Org)
+OPTIONAL MATCH (o)-[x:OFFICE]->(p:Place)
+RETURN o.name AS name, o.entity AS entity, o.incorporated_in AS incorporated_in, o.located_in AS located_in,
+       o.source AS source, o.as_of AS as_of, o.eu_entity AS eu_entity, o.eu_entity_located_in AS eu_in,
+       o.default_entity AS default_entity, o.default_entity_located_in AS default_in,
+       collect(CASE WHEN x IS NULL THEN null ELSE {role: x.role, place: p.name, entity: x.entity, kind: x.kind, source: x.source} END) AS offices
+ORDER BY name
+"""
+
+PLACES = "MATCH (p:Place) RETURN p.name AS name, p.country AS country, p.lat AS lat, p.lon AS lon, p.precision AS precision"
+
+# How much code reaches each service, per repository (tests, benchmarks and spikes left out).
+USES = """
+MATCH (f:File)-[u:USES]->(s:Service {kind: 'hosted'})
+WHERE NOT f.test AND NOT f.probe
+RETURN f.repo AS repo, s.name AS service, count(DISTINCT f) AS files,
+       min(u.evidence + '  (' + u.via + ')') AS example
+"""
+
+DEPLOYS = "MATCH (r:Repo)-[d:DEPLOYS_TO]->(s:Service) RETURN r.name AS repo, s.name AS service, collect(d.evidence) AS evidence"
+REPOS = "MATCH (r:Repo) RETURN r.name AS name, r.commit AS commit ORDER BY name"
+
+
+def world_outline(path: Path) -> dict:
+    """Country outlines from a TopoJSON file (world-atlas countries-110m), as rings of [lon, lat]."""
+    if not path.is_file():
+        return {"eu": [], "other": [], "missing": str(path.name)}
+    topo = json.loads(path.read_text())
+    (sx, sy), (tx, ty) = topo["transform"]["scale"], topo["transform"]["translate"]
+    arcs = []
+    for arc in topo["arcs"]:
+        x = y = 0
+        points = []
+        for dx, dy in arc:
+            x, y = x + dx, y + dy
+            points.append((round(x * sx + tx, 2), round(y * sy + ty, 2)))
+        arcs.append(points)
+
+    def ring(indices: list[int]) -> list[float]:
+        points: list[tuple[float, float]] = []
+        for i in indices:
+            part = arcs[i] if i >= 0 else arcs[~i][::-1]
+            points += part[1:] if points else part
+        return [n for point in points for n in point]
+
+    out = {"eu": [], "other": []}
+    for geom in topo["objects"]["countries"]["geometries"]:
+        if geom.get("id") == "010":  # Antarctica: off the bottom of every view
+            continue
+        polygons = geom["arcs"] if geom["type"] == "MultiPolygon" else [geom["arcs"]]
+        bucket = out["eu" if geom.get("id") in EU_NUMERIC else "other"]
+        for polygon in polygons:
+            bucket.append(ring(polygon[0]))  # outer ring only
+    return out
+
+
+def collect(conn, outline: Path) -> dict:
+    rows = lambda q: [dict(r) for r in conn.execute(q)]
+    services: dict[str, list] = {}
+    for r in rows(CHAINS):
+        services.setdefault(r["service"], []).append(
+            {"hops": len(r["chain"]) - 2, "via": r["chain"][1:-1], "role": r["role"], "op": r["op"], "top": r["top"]})
+    orgs = {}
+    for r in rows(ORGS):
+        offices = {o["role"]: {k: o[k] for k in ("place", "entity", "kind", "source")} for o in r.pop("offices") if o}
+        orgs[r["name"]] = {**r, "offices": offices}
+    return {
+        "generated": datetime.date.today().isoformat(),
+        "eu": EU,
+        "repos": rows(REPOS),
+        "places": {r["name"]: r for r in rows(PLACES)},
+        "orgs": orgs,
+        "services": services,
+        "assets": rows(ASSETS),
+        "uses": {f"{r['repo']}|{r['service']}": {"files": r["files"], "example": r["example"]} for r in rows(USES)},
+        "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
+        "world": world_outline(outline),
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--store", default="stack.rl")
+    ap.add_argument("--out", type=Path, default=HERE / "map.html")
+    ap.add_argument("--outline", type=Path, default=HERE / "seed" / "world-110m.json")
+    args = ap.parse_args()
+    conn = relate.connect(args.store, read_only=True)
+    data = collect(conn, args.outline)
+    conn.close()
+    template = (HERE / "map.template.html").read_text(encoding="utf-8")
+    # "</" is escaped so that no text from a scanned repository can close the script element.
+    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    args.out.write_text(template.replace("/*DATA*/null", payload), encoding="utf-8")
+    located = sum(1 for a in data["assets"] if a["code"])
+    print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['assets'])} assets, "
+          f"{located} with a region written down, {len(data['orgs'])} organisations, {len(data['repos'])} repositories")
+    if data["world"].get("missing"):
+        print(f"  no country outlines: seed/{data['world']['missing']} is not there, so the page draws pins on a blank sea")
+
+
+if __name__ == "__main__":
+    main()
