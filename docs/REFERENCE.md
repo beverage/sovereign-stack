@@ -197,6 +197,17 @@ uv run python map.py
   queries `queries.py` runs.
 - `map.py` writes `map.html`, a single page showing where each dependency runs, who you sign with and
   who controls it. A dependency with no region written in the code is listed, never placed by guess.
+  The shelf it sits on is split by who decides where it runs (`region_set` in `seed/providers.toml`):
+  the customer picks a region per project, so a config, an account read or the host name could say
+  which; the provider decides for every customer, so one fact from the provider would settle it
+  everywhere; or it is off the request path (builds, signing, distribution). The classification is ours,
+  from general knowledge of each product, with no source recorded yet, and the page says so. The what-if
+  answer prints the same line under each open region question.
+  A region is tied to its route. The region written for a service is for the route where the code calls
+  it itself; when the same project also reaches that service behind another one (move-together's Bedrock,
+  `eu-west-3` for the direct route, also reached behind the Qovery AI gateway), the pin says "direct route
+  only" and the other route's region stays unwritten. A hop read from the very line the region was read
+  from (payflows-hackathon's Cognito host) is the same route, and is not flagged.
   Country outlines come from `seed/world-110m.json` (`countries-110m.json` from the `world-atlas`
   package, Natural Earth data). Natural Earth draws Crimea under Russia; `map.py` redraws it as part of
   Ukraine, the border the UN General Assembly recognises (resolution 68/262).

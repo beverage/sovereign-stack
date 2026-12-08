@@ -85,7 +85,7 @@ three different answers.
 <td><img src="docs/img/map-controlled-by.png" alt="The same dependencies by where the group parent is incorporated: lines run from Europe to the United States and Singapore" /></td>
 </tr>
 <tr>
-<td>Every region the code writes down is in Paris or Frankfurt. Eight dependencies state no region and sit on the shelf below the map, not placed by guess.</td>
+<td>Every region the code writes down is in Paris or Frankfurt. Eight dependencies state no region and sit on the shelf below the map, not placed by guess, grouped by who decides where they run: five the customer picks, two the provider decides, one not classified yet.</td>
 <td>The same stack by where each group parent is incorporated: 4 in the EU, 6 outside, 2 not stated.</td>
 </tr>
 </table>

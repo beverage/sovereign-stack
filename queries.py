@@ -130,8 +130,16 @@ WHERE ($repo IS NULL OR q.repo IS NULL OR q.repo = $repo)
      OR (t:Service AND EXISTS {{ (t)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(:Org {{name: $org}}) }}
                    AND ($repo IS NULL OR EXISTS {{ (:File {{repo: $repo}})-[:USES]->(t) }}))
      OR (t:Asset AND EXISTS {{ (t)-[:OF]->(:Service)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(:Org {{name: $org}}) }}) )
-RETURN q.id AS id, q.text AS text, q.looks AS looks ORDER BY toInteger(substring(q.id, 1))
+OPTIONAL MATCH (t)-[:OF]->(sv:Service)
+RETURN q.id AS id, q.text AS text, q.looks AS looks, sv.region_set AS region_set ORDER BY toInteger(substring(q.id, 1))
 """
+# What would settle a missing region, by who decides where the service runs (seed/providers.toml, region_set).
+# The classification is ours, with no source recorded yet, and the answer says so once.
+SETTLES = {
+    "customer": "the customer picks the region: a config, an account read or the host name could say which",
+    "provider": "the provider decides, for every customer: one fact from the provider would settle it everywhere",
+    "off-path": "not on the path of a request the code makes (builds, signing, distribution)",
+}
 UNKNOWN_SETTINGS = """
 MATCH (q:Question {status: 'open', kind: 'operator'}) WHERE $repo IS NULL OR q.repo = $repo
 RETURN count(q) AS n, collect(q.id)[0..8] AS ids
@@ -374,6 +382,10 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
         print("\n  Not evidenced, on this answer's path (open questions; `python -m memory show <id>`):")
         for r in near[:12]:
             print(f"      {r['id']}: {r['text']}" + (f"  [searched {r['looks']}x, nothing found]" if r["looks"] else ""))
+            if r.get("region_set") in SETTLES:
+                print(f"          {SETTLES[r['region_set']]}")
+        if any(r.get("region_set") in SETTLES for r in near[:12]):
+            print("      (who decides where a service runs is our classification of the product, with no source recorded yet)")
         if len(near) > 12:
             print(f"      and {len(near) - 12} more")
     unknown = next(iter(ask(conn, UNKNOWN_SETTINGS, {"repo": repo}, ws)))

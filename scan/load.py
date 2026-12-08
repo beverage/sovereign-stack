@@ -61,9 +61,11 @@ def load_seed(conn, seed: Seed) -> None:
                "kind": None, "source": o.get("source")},
           ) if row["place"]])
     _rows(conn, "UNWIND $rows AS r MERGE (s:Service {name: r.name}) SET s += r", [
-        {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source, "cloud": s.cloud}
+        {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source, "cloud": s.cloud,
+         "region_set": s.region_set, "region_note": s.region_note}
         for s in seed.services.values()
-    ] + [{"name": UNKNOWN, "kind": "unknown", "interface": None, "open_source": None, "cloud": None}])
+    ] + [{"name": UNKNOWN, "kind": "unknown", "interface": None, "open_source": None, "cloud": None,
+          "region_set": None, "region_note": None}])
     _rows(conn, "UNWIND $rows AS r MATCH (s:Service {name: r.service}), (o:Org {name: r.org}) "
                 "MERGE (s)-[b:OPERATED_BY]->(o) SET b.role = r.role",
           [{"service": s.name, "org": s.operator, "role": s.operator_role} for s in seed.services.values() if s.operator])

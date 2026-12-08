@@ -30,6 +30,8 @@ class Service:
     py_modules: tuple[str, ...] = ()
     config_files: tuple[str, ...] = ()
     downloads: tuple[str, ...] = ()  # path fragments that mark an address on its hosts as a file to fetch, not an API
+    region_set: str | None = None  # who decides where it runs: customer, provider or off-path (providers.toml)
+    region_note: str | None = None
 
 
 def _best(candidates: list[tuple[str, Service]]) -> Service | None:
@@ -96,6 +98,8 @@ class Seed:
             svc = Service(**row)
             if svc.kind not in KINDS:
                 raise ValueError(f"{svc.name}: kind must be one of {KINDS}, got {svc.kind!r}")
+            if svc.region_set not in (None, "customer", "provider", "off-path"):
+                raise ValueError(f"{svc.name}: region_set must be customer, provider or off-path, got {svc.region_set!r}")
             if svc.cloud and svc.cloud not in seed.clouds:
                 raise ValueError(f"{svc.name}: cloud {svc.cloud!r} is not in the cloud table")
             if svc.operator and svc.operator not in org_names:

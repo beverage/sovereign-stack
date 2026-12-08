@@ -48,7 +48,8 @@ MATCH p = (s:Service)-[:ROUTES_TO|SERVES|HOSTED_ON]->{0,3}(t:Service)-[b:OPERATE
 WHERE EXISTS { (:Asset)-[:OF]->(s) }
 MATCH (op)-[:ACQUIRED_BY]->{0,3}(top:Org)
 WHERE NOT EXISTS { (top)-[:ACQUIRED_BY]->(:Org) }
-RETURN s.name AS service, [n IN nodes(p) | n.name] AS chain, b.role AS role, op.name AS op, top.name AS top
+RETURN s.name AS service, [n IN nodes(p) | n.name] AS chain, b.role AS role, op.name AS op, top.name AS top,
+       [r IN relationships(p) | r.source] AS sources
 ORDER BY service, size(chain), chain
 """
 
@@ -75,6 +76,8 @@ RETURN f.repo AS repo, s.name AS service, count(DISTINCT f) AS files,
 """
 
 DEPLOYS = "MATCH (r:Repo)-[d:DEPLOYS_TO]->(s:Service) RETURN r.name AS repo, s.name AS service, collect(d.evidence) AS evidence"
+# Who decides where each service runs (seed/providers.toml, region_set): what would settle a missing region.
+REGION_SET = "MATCH (s:Service) WHERE s.region_set IS NOT NULL RETURN s.name AS name, s.region_set AS set, s.region_note AS note"
 REPOS = "MATCH (r:Repo) RETURN r.name AS name, r.commit AS commit ORDER BY name"
 
 
@@ -135,7 +138,8 @@ def collect(conn, outline: Path) -> dict:
     services: dict[str, list] = {}
     for r in rows(CHAINS):
         services.setdefault(r["service"], []).append(
-            {"hops": len(r["chain"]) - 2, "via": r["chain"][1:-1], "role": r["role"], "op": r["op"], "top": r["top"]})
+            {"hops": len(r["chain"]) - 2, "via": r["chain"][1:-1], "role": r["role"], "op": r["op"], "top": r["top"],
+             "sources": [x for x in r["sources"] if x]})
     orgs = {}
     for r in rows(ORGS):
         offices = {o["role"]: {k: o[k] for k in ("place", "entity", "kind", "source")} for o in r.pop("offices") if o}
@@ -152,6 +156,7 @@ def collect(conn, outline: Path) -> dict:
         "uses": {f"{r['repo']}|{r['service']}": {"files": r["files"], "calling": r["calling"], "confirmed": r["confirmed"],
                                                  "candidate": r["candidate"], "example": r["example"]} for r in rows(USES)},
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
+        "region_set": {r["name"]: {"set": r["set"], "note": r["note"]} for r in rows(REGION_SET)},
         "world": world_outline(outline),
     }
 

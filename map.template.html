@@ -43,6 +43,7 @@
   .pin circle.hit, .who rect.hit { fill: transparent; cursor: pointer; }
   .label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
   .label.quiet { fill: var(--text-2); font-size: 11px; }
+  .label.small { font-size: 10px; }
   .who rect.mark { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
   .who.way rect.mark { fill: var(--surface); stroke: var(--c); stroke-width: 1.6; }
   .who text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; }
@@ -66,6 +67,7 @@
   .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 14px; min-height: 54px; }
   #undrawn { min-height: 0; margin-top: 0; }
   .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .stats .split { grid-column: 1 / -1; margin: 2px 0 0; }
   .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
   .stat span { display: flex; gap: 6px; align-items: baseline; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
   .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
@@ -264,6 +266,21 @@ function routes(n) {
   }
   return out;
 }
+// Who decides where a dependency runs (seed/providers.toml, region_set): what would settle a region the code
+// does not write down. The shelf is grouped by it, in this order.
+const SETS = {
+  customer: { tag: 'customer picks', short: 'the customer picks', said: 'The customer picks a region for each project. Nothing read so far says which; a config, an account read or the host name could.' },
+  provider: { tag: 'provider decides', short: 'the provider decides', said: 'The provider decides, for every customer. One fact from the provider would settle it for every project.' },
+  'off-path': { tag: 'off the request path', short: 'off the request path', said: 'Not on the path of a request the code makes, so where it runs does not decide whether a request is served.' },
+  none: { tag: 'not classified', short: 'not classified yet', said: 'Who decides where it runs is not classified yet.' },
+};
+const setOf = service => (D.region_set && D.region_set[service] && D.region_set[service].set) || 'none';
+const SET_ORDER = ['customer', 'provider', 'off-path', 'none'];
+// A region is written for the route where the code calls a service itself. The same service can also be
+// reached behind another one (a gateway in front of a model host), and that route's region is not written.
+// A hop read from the very line the region was read from is the same route, not another one.
+const sameLine = (c, n) => (c.sources || []).some(src => n.assets.some(a => a.evidence && src.endsWith(a.repo + ' ' + a.evidence)));
+const behindOthers = n => nodes.filter(m => m !== n && m.repos.some(r => n.repos.includes(r)) && m.through.some(c => c.via.includes(n.service) && !sameLine(c, n)));
 // A hidden hop is not control. On the map its company is labelled with what the hop is, and in a sentence it is said in full.
 const hopTag = c => c.role === 'model maker' ? 'model by' : 'runs on';
 const hopWords = c => c.role === 'model maker' ? 'serves a model made by' : 'runs on';
@@ -310,9 +327,20 @@ function layout() {
     group.forEach((n, i) => { n.x = x; n.y = y + i * gap; n.first = i === 0; });
   }
   const order = { out: 0, unk: 1, eu: 2 };
-  shelf.sort((a, b) => order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
-  const room = W - PANEL - 120, pitch = Math.min(26, room / Math.max(1, shelf.length)), x0 = (W - PANEL) / 2 - pitch * (shelf.length - 1) / 2;
-  shelf.forEach((n, i) => { n.x = x0 + i * pitch; n.y = H - 58; });
+  shelf.sort((a, b) => SET_ORDER.indexOf(setOf(a.service)) - SET_ORDER.indexOf(setOf(b.service)) ||
+    order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
+  const groups2 = SET_ORDER.map(k => shelf.filter(n => setOf(n.service) === k)).filter(g => g.length);
+  // between groups, room for their labels: at least 96px, however tightly the dots are packed
+  const gaps = Math.max(0, groups2.length - 1), room = W - PANEL - 120, steps = Math.max(1, shelf.length - groups2.length);
+  const pitch = Math.max(4, Math.min(26, (room - 96 * gaps) / steps)), gap = Math.max(4 * pitch, 96);
+  const width = pitch * (shelf.length - groups2.length) + gap * gaps;
+  let x = (W - PANEL) / 2 - width / 2;
+  shelf.groups = groups2.map(g => {
+    const xa = x;
+    g.forEach((n, i) => { n.x = x; n.y = H - 58; if (i < g.length - 1) x += pitch; });
+    const xb = x; x += gap;
+    return { set: setOf(g[0].service), xa, xb, n: g.length };
+  });
   return shelf;
 }
 function render(animate) {
@@ -373,8 +401,11 @@ function render(animate) {
   let dock = '';
   if (shelf.length) {
     const xa = shelf[0].x - 16, xb = shelf[shelf.length - 1].x + 16;
-    dock += `<line x1="${xa}" x2="${xb}" y1="${H - 36}" y2="${H - 36}" stroke="var(--line)"/>`;
-    dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 19}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
+    dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 6}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
+    for (const g of shelf.groups) {
+      dock += `<line x1="${g.xa - 9}" x2="${g.xb + 9}" y1="${H - 40}" y2="${H - 40}" stroke="var(--line)"/>`;
+      dock += `<text class="label quiet small" x="${(g.xa + g.xb) / 2}" y="${H - 26}" text-anchor="middle">${esc(SETS[g.set].tag)}</text>`;
+    }
   }
   $('#dock').innerHTML = dock;
 
@@ -387,7 +418,7 @@ function render(animate) {
       (hop ? `<circle class="ring" style="--c2:var(--${hop})" cx="${n.x}" cy="${n.y}" r="${r + 4}"/>` : '') +
       `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/><circle class="hit" cx="${n.x}" cy="${n.y}" r="${r + 7}"/>`;
     if (n.located && close) {
-      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)"> · ${esc(n.code)} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}</tspan></text>`;
+      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)"> · ${esc(n.code)} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}</tspan></text>`;
       if (n.first) pins += `<text class="label quiet" x="${n.x - r - 9}" y="${n.y + 4}" text-anchor="end">${esc(n.place)}</text>`;
     }
     pins += '</g>';
@@ -479,8 +510,17 @@ function detail() {
   if (a.node) {
     const n = nodes.find(x => x.id === a.node); if (!n) return;
     h += `<h2>${esc(n.service)}</h2>`;
+    const rs = D.region_set && D.region_set[n.service], others = behindOthers(n);
     h += n.code ? `<p>Region <b>${esc(n.code)}</b>${n.label ? ': ' + esc(n.label) : ', a code with no place in the seed table'}.</p>${n.regionSource ? `<p class="ev">${esc(n.regionSource)}</p>` : ''}`
-                : '<p>No region is written in the code or its config, so it is not placed on the map.</p>';
+                : '<p>No region is written in the code or its config, so it is not placed on the map.</p>' +
+                  `<p>${esc(SETS[setOf(n.service)].said)}${rs && rs.note ? ' (' + esc(rs.note) + ')' : ''}</p>` +
+                  (rs ? '<p class="hint">Who decides is our classification of the product, from general knowledge; no source recorded yet.</p>' : '');
+    if (n.code && others.length)
+      h += `<p><b>Direct route only.</b> This region is for the route where the code calls ${esc(n.service)} itself. ` +
+        `${esc(n.service)} is also reached behind ${others.map(m => esc(m.service)).join(' and ')}, and where it runs on that route is not written down.</p>`;
+    const pinnedBehind = new Set(n.through.flatMap(c => nodes.filter(m => m !== n && m.code && c.via.includes(m.service) && m.repos.some(r => n.repos.includes(r)) && !sameLine(c, m))));
+    for (const pinned of pinnedBehind)
+      h += `<p class="hint">Behind ${esc(n.service)}, the region of ${esc(pinned.service)} is not written down. The ${esc(pinned.code)} on the map is for the route where the code calls ${esc(pinned.service)} directly.</p>`;
     h += '<h3>In these projects</h3><ul>';
     for (const repo of n.repos) {
       const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
@@ -513,6 +553,10 @@ function panel() {
   for (const n of nodes) count[nodeClass(n)]++;
   $('#note').textContent = L.note;
   $('#stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span><i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>${L.labels[i]}</span></div>`).join('');
+  if (state.lens === 'runs' && count.unk) {
+    const by = {}; nodes.filter(n => !n.located).forEach(n => by[setOf(n.service)] = (by[setOf(n.service)] || 0) + 1);
+    $('#stats').innerHTML += `<p class="hint split">Of the ${count.unk} with no region: ` + SET_ORDER.filter(k => by[k]).map(k => `${by[k]} ${esc(SETS[k].short)}`).join(', ') + '.</p>';
+  }
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
   const off = undrawn(), list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
   $('#undrawn').hidden = !off.length;
