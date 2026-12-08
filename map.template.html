@@ -47,6 +47,7 @@
   .who.way rect.mark { fill: var(--surface); stroke: var(--c); stroke-width: 1.6; }
   .who text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; }
   .who text.place { fill: var(--text-2); font-size: 11px; }
+  .who text.name tspan.via { fill: var(--text-2); }
   .who circle.key { fill: var(--c); }
   .who line.lead { stroke: var(--text-2); stroke-width: .8; opacity: .7; }
   .dim .arc, .dim .pin, .dim .who text.name, .dim .who circle.key, .dim .who line.lead { opacity: .12; }
@@ -63,6 +64,7 @@
   .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
   .seg button:focus-visible, select:focus-visible, .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 14px; min-height: 54px; }
+  #undrawn { min-height: 0; margin-top: 0; }
   .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
   .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
   .stat span { display: flex; gap: 6px; align-items: baseline; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
@@ -113,6 +115,7 @@
   </div>
   <p class="lens-note" id="note"></p>
   <div class="stats" id="stats"></div>
+  <p class="lens-note" id="undrawn" hidden></p>
   <div class="row" id="wsrow"><select id="ws" aria-label="Workspace"></select></div>
   <p class="lens-note" id="scope" hidden></p>
   <div class="row">
@@ -151,7 +154,7 @@ const LENS = {
     note: 'The company an EU customer signs the contract with, at the address its own terms or a public register give. A lens you choose, not a verdict.',
     labels: ['sign with an EU entity', 'sign with one outside the EU', 'entity or address not stated'], view: 'world' },
   controls: {
-    note: 'The group parent behind that company, coloured by where it is incorporated. Thin lines are hidden hops: what the dependency itself runs on, or whose model it serves.',
+    note: 'The group parent behind that company, coloured by where it is incorporated. Thin lines are hidden hops, not control: what the dependency itself runs on, or whose model it serves. A company reached only that way is labelled so.',
     labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world' },
 };
 const state = { lens: 'runs', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
@@ -261,6 +264,27 @@ function routes(n) {
   }
   return out;
 }
+// A hidden hop is not control. On the map its company is labelled with what the hop is, and in a sentence it is said in full.
+const hopTag = c => c.role === 'model maker' ? 'model by' : 'runs on';
+const hopWords = c => c.role === 'model maker' ? 'serves a model made by' : 'runs on';
+// What this lens cannot draw: a company with no office on record has nowhere on the map to stand. Each is
+// listed in the panel instead, so that a line left off is never read as a link that is not there.
+function undrawn() {
+  if (state.lens === 'runs') return [];
+  const groups = new Map();
+  const add = (n, t, how) => {
+    if (t.place) return;
+    const k = n.service + '|' + how, g = groups.get(k) || groups.set(k, { service: n.service, how, to: new Map() }).get(k);
+    g.to.set(t.key, t);
+  };
+  for (const n of nodes) {
+    if (!n.direct) continue;
+    if (state.lens === 'signs') { add(n, signTarget(n.direct.op), 'sign'); continue; }
+    add(n, ctrlTarget(n.direct.top), 'is controlled by');
+    for (const c of n.through) add(n, ctrlTarget(c.top), hopWords(c));
+  }
+  return [...groups.values()];
+}
 
 // ---- drawing
 function drawLand() {
@@ -301,8 +325,9 @@ function render(animate) {
   for (const r of all) {
     for (const t of [r.target, ...(r.ways || [])]) {
       if (!t.place) continue;
-      const e = targets.get(t.key) || targets.set(t.key, { ...t, n: 0, way: true, pos: at(t.place) }).get(t.key);
-      if (t === r.target) { e.n++; e.way = false; }
+      const e = targets.get(t.key) || targets.set(t.key, { ...t, n: 0, way: true, pos: at(t.place), direct: false, hops: new Set() }).get(t.key);
+      // a company some line ends at is either what the lens asks about, or only the far end of a hidden hop
+      if (t === r.target) { e.n++; e.way = false; if (r.kind === 'through') e.hops.add(hopTag(r.chain)); else e.direct = true; }
     }
   }
   const clusters = [];
@@ -405,8 +430,10 @@ function render(animate) {
     who += `<rect class="mark" x="${c.x - c.size}" y="${c.y - c.size}" width="${c.size * 2}" height="${c.size * 2}" transform="rotate(45 ${c.x} ${c.y})"/>`;
     lines.forEach((t, i) => {
       const y = y0 + i * 15;
+      // reached only by hidden hops: the name says which kind, so it is not read as the answer to the lens
+      const via = !t.direct && t.hops && t.hops.size ? `<tspan class="via">${esc([...t.hops].sort().join(', '))} </tspan>` : '';
       who += `<circle class="key" style="fill:var(--${cls(t.country)})" cx="${x + (left ? 4 : -4)}" cy="${y}" r="3" data-target="${esc(t.key)}"/>` +
-             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}">${esc(t.name)}</text>`;
+             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}">${via}${esc(t.name)}</text>`;
     });
     if (lines.length) {
       const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
@@ -485,6 +512,11 @@ function panel() {
   $('#note').textContent = L.note;
   $('#stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span><i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>${L.labels[i]}</span></div>`).join('');
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
+  const off = undrawn(), list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+  $('#undrawn').hidden = !off.length;
+  const said = g => { const who = list([...g.to.values()].map(t => `${esc(t.name)} (${esc(country(t.country))})`));
+    return g.how === 'sign' ? `for <b>${esc(g.service)}</b> you sign with ${who}` : `<b>${esc(g.service)}</b> ${g.how} ${who}`; };
+  $('#undrawn').innerHTML = off.length ? 'Not drawn, because no office is on record for the company: ' + off.map(said).join('; ') + '.' : '';
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   $('#sub').textContent = `${nodes.length} dependencies in ${state.repo || (chosen ? chosen.repos.length : D.repos.length) + ' repositories'}, read from the graph on ${D.generated}`;
   // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
