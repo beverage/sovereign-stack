@@ -23,7 +23,7 @@ DNS zone, an account, an open question.
 
 ![One lead, then a loop: the frontier lists what the graph leaves open, the agent picks one entry, code makes the move and checks the evidence, the journal records it, the store is rebuilt, and its open ends are the next frontier](docs/img/agent-loop.svg)
 
-The agent chooses; code does every read and every check. The agent never writes a query and cannot
+The agent chooses; code does every read and every check. The agent can read the graph, never writes to it, and cannot
 assert a fact: a fact enters the graph only when code has found the quoted line in the file.
 
 The prompt, in full:

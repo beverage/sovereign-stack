@@ -110,7 +110,7 @@ While it works (65 s in rehearsal; the three moves landed in the first 35 s):
 
 > The graph keeps its own to-do list: a domain nobody has read, an account that is named and unread, an
 > app that is called and that nobody deploys. The agent picks the next entry and says why. Code does
-> every read and every check. The agent writes no query and never touches the store.
+> every read and every check. The agent can read the graph and never writes to it.
 
 As the moves print, and as L1 fills in:
 
@@ -363,7 +363,7 @@ until the new store exists.
 
 1. **What does the agent decide, and what does code decide?** The agent chooses which entry of the
    graph's to-do list to follow next and says why. Code does every read and check and is the only thing
-   that writes; the agent never writes Cypher and never edits a store.
+   that writes; the agent never writes Cypher that changes anything and never edits a store.
 2. **Did the agent answer anything today?** No. In the two recorded runs it made 15 searches that found
    nothing, each on record so it is not repeated; the one closed question in the store is from earlier
    today, and it stands because its quote was checked against the file.
