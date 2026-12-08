@@ -1,0 +1,65 @@
+# Workspaces: which repositories, accounts and DNS zones are read together.
+#
+# One table per workspace. The table's name is the workspace's key (used in --workspace and in links);
+# `name` is what is shown. A workspace holds:
+#
+#   repos        repositories, by the name the scan gives them (the directory's name)
+#   repos_under  directories, as a pattern relative to this file: every directory that matches is claimed
+#                under its own name, the way `python -m scan <pattern>` would name it. Matching nothing is normal.
+#   accounts     accounts that were read, by service and organisation
+#   zones        DNS zones that were read, by name. A zone is claimed by name even when its account is not:
+#                one DNS account can hold zones of several workspaces.
+#   constructed  true for an example that was built to be shown, not somebody's real stack. It is labelled
+#                as one wherever the workspace is named.
+#
+# An entry is a name, or a table when the assignment rests on what somebody said and on nothing that was
+# read: { name = "...", stated = "<their words>", by = "<who>", on = "<date>" } (an account keeps its
+# service and org and takes the same three fields). A statement is kept as a statement, with who said it
+# and when, and is shown as one wherever the assignment is listed.
+#
+# A repository, account or zone belongs to at most one workspace. What no workspace claims stays in the
+# store and is reported as unassigned. What is known about providers is shared by every workspace.
+# The scan folds this file into the store (workspaces.py); nothing here is guessed.
+
+[levelang]
+name = "Levelang"
+repos = [
+    "levelang-app",
+    "levelang-backend",
+    "levelang-mcp",
+    "levelang-mcp-app",
+    "levelang-reader",
+    "levelang-voice",
+    "levelang-website",
+]
+accounts = [
+    { service = "Fly.io", org = "levelang-staging" },
+    { service = "Fly.io", org = "levelang-app" },
+]
+zones = ["levelang.app"]
+
+[hackathons]
+name = "Hackathons"
+repos = [
+    "move-together",
+    "edth-hackathon",
+    "mistral-hackathon",
+    "launchpilot",
+    "par-hack-game",
+    "hexa-devday-hackathon",
+    "payflows-hackathon",
+    "404-brainnotfound",
+]
+accounts = [
+    # the Vercel team read on 2026-12-08 holds two projects, par-hack-game and edth-hackathon, both of this workspace
+    { service = "Vercel", org = "39fc4845" },
+]
+zones = [
+    # this rests on the owner's word; the Vercel read of 2026-12-08 agrees (the project par-hack-game lists the name as a domain)
+    { name = "afterflow.stream", stated = "afterflow.stream is the gaming hackathon", by = "the owner", on = "2026-12-08" },
+]
+
+[reference-stack]
+name = "Reference stack"
+constructed = true
+repos_under = ["fixtures/reference-stack/*"]

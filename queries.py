@@ -2,6 +2,8 @@
 
     uv run python queries.py                    # query 1, then query 2 for Amazon
     uv run python queries.py --org "Anthropic"  # query 2 for another organisation
+    uv run python queries.py --only workspaces  # what each workspace holds, what is in none, what crosses
+    uv run python queries.py --workspace hackathons --only what-if --org "Anthropic"   # one workspace only
 
 Preliminary: queries 1 and 2 of the five planned. Fallbacks are not modelled yet, so query 2
 lists what is *reachable* from an organisation and flags a documented local alternative
@@ -14,6 +16,8 @@ import argparse
 from datetime import date
 
 import relate
+
+import workspaces
 
 # The lens is a choice, stated on screen, never implied. This default is one reading of "exposed".
 # It judges the group parent: the operator itself, or whoever acquired it. The entity an EU customer
@@ -138,28 +142,45 @@ WITH g, min(length(p)) AS hops
 RETURN g.repo AS repo, hops, count(*) AS files ORDER BY repo, hops
 """
 
-# Other repositories whose code calls an app deployed by a repository that reaches $org.
-ACROSS = DIRECT + """
-UNWIND direct AS f WITH DISTINCT f.repo AS callee
-MATCH (c:File)-[call:CALLS]->(:Repo {name: callee}) WHERE NOT c.test AND NOT c.probe
+# A call leads on: the app that is called is deployed from a repository, and a file in that repository may
+# call a further app, up to three more times. The link from one call to the next is the repository, not a
+# path through its code: which request needs which call is not modelled.
+ONWARD = "((:Repo)-[:HAS]->(:Feature)<-[:PART_OF]-(k:File)-[e:CALLS]->(b:Repo) WHERE NOT k.test AND NOT k.probe){0,3}"
+
+# Other repositories whose code calls an app deployed by a repository that reaches $org, or by one whose
+# own code calls on to such a repository. `onward` is the shortest way on from the app that is called:
+# empty when its repository reaches $org itself.
+ACROSS = DIRECT + f"""
+UNWIND direct AS f WITH collect(DISTINCT f.repo) AS reaching
+MATCH (c:File)-[call:CALLS]->(mid:Repo) WHERE NOT c.test AND NOT c.probe
+MATCH (mid) {ONWARD} (last:Repo) WHERE last.name IN reaching
+WITH c, call, mid, [x IN b | x.name] AS onward ORDER BY size(onward), reduce(way = '', x IN b | way + '/' + x.name)
+WITH c, call, mid, head(collect(onward)) AS onward
 OPTIONAL MATCH p = ANY SHORTEST (g:File)-[:IMPORTS]->+(c) WHERE NOT g.test AND NOT g.probe
-RETURN c.repo AS caller, callee, count(DISTINCT c) AS files, count(DISTINCT g) AS behind,
+RETURN c.repo AS caller, mid.name AS callee, onward, count(DISTINCT c) AS files, count(DISTINCT g) AS behind,
        max(length(p)) AS deepest, collect(DISTINCT call.app) AS apps, collect(DISTINCT call.confidence) AS confidence,
        min(call.evidence + '  (' + call.via + ')  because  ' + call.basis) AS example
-ORDER BY caller
+ORDER BY size(onward), caller, callee
 """
 
 # One chain end to end, the longest: a file, the imports that lead to the calling file, the app it
-# calls, a file in that app's repository that reaches the provider, and the provider chain.
+# calls, any further apps called from that app's repository, a file in the last repository that reaches
+# the provider, and the provider chain. The chain through the most of our own apps comes first, then the
+# one with the most imports. With $repo, it is a chain that ends in that repository.
 LONGEST = f"""
 MATCH (c:File)-[call:CALLS]->(r:Repo) WHERE NOT c.test AND NOT c.probe
-MATCH (f:File {{repo: r.name}})-[u:USES]->(s:Service {{kind: 'hosted'}}) WHERE NOT f.test AND NOT f.probe
+MATCH (r) {ONWARD} (last:Repo)
+MATCH (f:File {{repo: last.name}})-[u:USES]->(s:Service {{kind: 'hosted'}})
+WHERE NOT f.test AND NOT f.probe AND ($repo IS NULL OR last.name = $repo)
 MATCH q = (s)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o:Org)
 WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
 MATCH p = ANY SHORTEST (g:File)-[:IMPORTS]->+(c) WHERE NOT g.test AND NOT g.probe
 RETURN g.repo AS caller, [n IN nodes(p) | n.path] AS imports, call.evidence AS call_evidence, call.app AS app,
-       r.name AS callee, f.path AS file, u.evidence AS use_evidence, u.via AS via, [n IN nodes(q) | n.name] AS chain
-ORDER BY length(p) DESC, size(chain) DESC, COUNT {{ (:File)-[:IMPORTS]->(f) }} DESC, caller, file LIMIT 1
+       r.name AS callee, [x IN k | x.repo + '/' + x.path] AS onward_files, [x IN e | x.app] AS onward_apps,
+       [x IN e | x.evidence] AS onward_evidence, [x IN b | x.name] AS onward_repos,
+       last.name AS reaches_from, f.path AS file, u.evidence AS use_evidence, u.via AS via, [n IN nodes(q) | n.name] AS chain
+ORDER BY size(k) DESC, length(p) DESC, size(chain) DESC, COUNT {{ (:File)-[:IMPORTS]->(f) }} DESC, caller,
+         reduce(way = '', x IN k | way + '/' + x.path), file LIMIT 1
 """
 
 # Benchmark, probe and spike scripts that reach $org, directly or by calling an app whose code does.
@@ -207,13 +228,13 @@ def eu_entity(row) -> str | None:
     return f"EU customers contract with {row['eu_entity']} ({row['eu_in']}: {row['eu_kind']}; {row['eu_law']} law)"
 
 
-def exposure(conn, as_of: str) -> None:
+def exposure(conn, as_of: str, ws: dict | None = None) -> None:
     print(f"\n=== 1. Exposure under the lens: {LENS} ===")
     print(f"    (a lens the reader chooses, not a verdict; through hidden hops; ownership as of {as_of};")
-    print("     tests, benchmarks and spikes left out)\n")
-    rows = list(conn.execute(EXPOSURE, {"inside": EU, "as_of": as_of}))
+    print("     tests, benchmarks and spikes left out" + (f"; only the workspace {ws['label']}" if ws else "") + ")\n")
+    rows = ask(conn, EXPOSURE, {"inside": EU, "as_of": as_of}, ws)
     deployed: dict[str, list[dict]] = {}
-    for d in conn.execute(EXPOSURE_DEPLOYS, {"inside": EU, "as_of": as_of}):
+    for d in ask(conn, EXPOSURE_DEPLOYS, {"inside": EU, "as_of": as_of}, ws):
         deployed.setdefault(d["org"], []).append(d)
     # A host nothing calls still belongs in the list when a repository is deployed on it.
     rows += [{**ds[0], "features": 0, "files": 0, "calling": 0, "repos": [], "called": [], "roles": ["operator"], "through": []}
@@ -244,11 +265,14 @@ def exposure(conn, as_of: str) -> None:
             print(f"      {eu_entity(r)}")
 
 
-def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
-    scope = f" (in {repo})" if repo else ""
+def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None = None) -> None:
+    scope = (f" (in {repo})" if repo else "") + (f" (workspace {ws['label']})" if ws else "")
+    p = {"org": org, "as_of": as_of, "repo": repo}
     print(f"\n=== 2. What if {org} went dark{scope}: features that reach it, and the chain that explains why ===")
-    print(f"    (ownership as of {as_of}; fallbacks are not subtracted yet; a documented local alternative is flagged)\n")
-    rows = list(conn.execute(WHAT_IF, {"org": org, "as_of": as_of, "repo": repo}))
+    print(f"    (ownership as of {as_of}; fallbacks are not subtracted yet; a documented local alternative is flagged)" + (
+        f"\n    (only files in the {len(ws['repos'])} repositories of the workspace {ws['label']} are counted;"
+        "\n     a call that leaves the workspace is kept, and named as a crossing)" if ws else "") + "\n")
+    rows = ask(conn, WHAT_IF, p, ws)
     for r in rows:
         chain = " -> ".join(r["chain"])
         role = "" if r["role"] == "operator" else f" [{r['role']}]"
@@ -258,25 +282,34 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
         if fetch_only(r):
             print(f"      {fetch_only(r)}")
         print(f"      e.g. {r['example']}")
-    deploys = list(conn.execute(WHAT_IF_DEPLOYS, {"org": org, "as_of": as_of, "repo": repo}))
-    fronts = list(conn.execute(WHAT_IF_FRONTS, {"org": org, "as_of": as_of, "repo": repo}))
-    if not rows:
-        print("  no file in the scanned code calls it" if deploys or fronts else "  nothing in the scanned code reaches it")
+    deploys = ask(conn, WHAT_IF_DEPLOYS, p, ws)
+    fronts = ask(conn, WHAT_IF_FRONTS, p, ws)
+    runs = ask(conn, WHAT_IF_RUNS, p, ws)
+    # In a workspace a call can reach the organisation through another workspace's code, with no file of its own that does.
+    across = ask(conn, ACROSS, p, ws) if rows or ws else []
+    if not rows and ws:
+        print("  no file in this workspace calls it directly" if deploys or fronts or runs or across else "  nothing in this workspace reaches it")
+    elif not rows:
+        print("  no file in the scanned code calls it" if deploys or fronts or runs else "  nothing in the scanned code reaches it")
     else:
-        once = ", ".join(f"{r['repo']} {r['files']}" for r in conn.execute(WHAT_IF_FILES, {"org": org, "as_of": as_of, "repo": repo}))
+        once = ", ".join(f"{r['repo']} {r['files']}" for r in ask(conn, WHAT_IF_FILES, p, ws))
         print(f"  Distinct files (a file on two chains is counted once): {once}")
     if deploys:
         print("\n  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code,")
         print("  so where an account has been read, what it showed is on the line below):")
-        seen = {(repo_, d["app"]): d for d in conn.execute(OBSERVED) for repo_ in d["repos"]}
-        read = {c["service"]: c for c in conn.execute(ACCOUNTS)}
-        told = {(a["repo"], a["app"]): a for a in conn.execute(NOT_FOUND) if a["stated"]}
+        seen = {(repo_, d["app"]): d for d in ask(conn, OBSERVED, None, ws) for repo_ in d["repos"]}
+        read = {c["service"]: c for c in accounts_read(conn, ws) if c["whole"]}
+        told = {(a["repo"], a["app"]): a for a in ask(conn, NOT_FOUND, None, ws) if a["stated"]}
+        # a vercel.json names no project: the account's project is found by repository and service
+        projects = {(repo_, d["service"]): d for d in ask(conn, OBSERVED, None, ws) if d["kind"] == "project" for repo_ in d["repos"]}
         for r in deploys:
             detail = f" ({r['detail']})" if r["detail"] else ""
             print(f"      {r['repo']}: {' -> '.join(r['chain'])}{detail}; evidence {r['evidence']}")
             app = (r["detail"] or "")[5:] if (r["detail"] or "").startswith("app: ") else None
             if (r["repo"], app) in seen:
                 print(f"          account, read {seen[(r['repo'], app)]['read']}: {observed(seen[(r['repo'], app)])}")
+            elif (r["repo"], r["chain"][0]) in projects:
+                print(f"          account, read {projects[(r['repo'], r['chain'][0])]['read']}: {observed(projects[(r['repo'], r['chain'][0])])}")
             elif (r["repo"], app) in told:
                 print(f"          not in the organisations read; {stated(told[(r['repo'], app)])}")
             elif app and r["chain"][0] in read:
@@ -285,8 +318,20 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
         print("\n  In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys):")
         for f in fronts:
             how = "requests pass through it" if f["mode"] == "proxied" else "it answers the name only"
-            print(f"      {f['repo']}: {f['host']} -> app {f['app']}; {how}; evidence {f['evidence']}")
-    placed = list(conn.execute(WHAT_IF_REGIONS, {"org": org, "as_of": as_of, "repo": repo}))
+            to = f"app {f['app']}" if f["app"] else "this repository, on the owner's word"
+            also = f"; {f['by']} also said on {f['said_on']}: \"{f['text']}\"" if f["text"] and f["basis"] != "stated" else ""
+            print(f"      {f['repo']}: {f['host']} -> {to}; {how}; evidence {f['evidence']}{also}")
+    if runs:
+        print("\n  Running on it, by a connected account or on the owner's word (not from the code; each line says whether")
+        print("  a file in the code declares it too):")
+        for x in runs:
+            declared = "a deploy config in the code declares it too" if x["declared"] else "no file in the code declares it"
+            if x["basis"] == "stated":
+                print(f"      {x['repo']}: {', '.join(x['hosts'])}; {declared}; {x['evidence']}")
+            else:
+                also = f"; {x['by']} also said on {x['said_on']}: \"{x['text']}\"" if x["text"] else ""
+                print(f"      {x['repo']}: project {x['app']}, {x['status']}; {declared}; evidence {x['evidence']}{also}")
+    placed = ask(conn, WHAT_IF_REGIONS, p, ws)
     if placed:
         print(f"\n  Also running in a region of a cloud {org} operates, by the repository's own account")
         print("  (the provider's chain does not say so; the repository does):")
@@ -294,29 +339,31 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
             how = "found by the agent, quote checked against the file" if r["confidence"] == "agent" else f"{r['confidence']} confidence"
             where = f" ({r['place']})" if r["place"] else ""
             print(f"      {r['repo']}: {r['service']} in {r['code']}{where}, {r['files']} files; {r['evidence']}: \"{r['text']}\"  [{how}]")
-    near = list(conn.execute(OPEN_NEAR, {"org": org, "as_of": as_of, "repo": repo}))
+    near = ask(conn, OPEN_NEAR, p, ws)
     if near:
         print("\n  Not evidenced, on this answer's path (open questions; `python -m memory show <id>`):")
         for r in near[:12]:
             print(f"      {r['id']}: {r['text']}" + (f"  [searched {r['looks']}x, nothing found]" if r["looks"] else ""))
         if len(near) > 12:
             print(f"      and {len(near) - 12} more")
-    unknown = next(iter(conn.execute(UNKNOWN_SETTINGS, {"repo": repo})))
+    unknown = next(iter(ask(conn, UNKNOWN_SETTINGS, {"repo": repo}, ws)))
     if unknown["n"]:
-        scope = f"in {repo} " if repo else ""
+        scope = f"in {repo} " if repo else "in this workspace " if ws else ""
         print(f"  {unknown['n']} setting{'s' if unknown['n'] != 1 else ''} {scope}with nobody evidenced behind, so possibly further paths: {', '.join(unknown['ids'])}{' …' if unknown['n'] > 8 else ''}")
-    aside = list(conn.execute(ASIDE, {"org": org, "as_of": as_of, "repo": repo})) + (list(conn.execute(ASIDE_CALLS, {"org": org, "as_of": as_of, "repo": repo})) if rows else [])
+    aside = ask(conn, ASIDE, p, ws) + (ask(conn, ASIDE_CALLS, p, ws) if rows or ws else [])
     if aside:
         print("\n  Set aside, not counted here (benchmark, probe and spike scripts, recognised by their path):")
         for r in aside:
             one = r["files"] == 1
             how = f"call{'s' if one else ''} {r['callee']}" if r["callee"] else f"reach{'es' if one else ''} it"
+            if r["callee"] and outside(ws, r["callee"]):
+                how += f", crossing into {outside(ws, r['callee'])}"
             print(f"      {r['repo']}: {r['files']} script{'' if one else 's'} {how}, e.g. {r['example']}")
-    if not rows:
+    if not rows and not across:
         return
 
     behind: dict[str, list[tuple[int, int]]] = {}
-    for r in conn.execute(BEHIND, {"org": org, "as_of": as_of, "repo": repo}):
+    for r in ask(conn, BEHIND, p, ws):
         behind.setdefault(r["repo"], []).append((r["hops"], r["files"]))
     if behind:
         print("\n  Behind those files, following imports (a file that imports one of them, and so on):")
@@ -325,25 +372,44 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None) -> None:
             spread = ", ".join(f"{n} at {h}" for h, n in steps)
             print(f"      {name}: {total} more files, by imports away: {spread}")
 
-    across = list(conn.execute(ACROSS, {"org": org, "as_of": as_of, "repo": repo}))
     if across:
         print("\n  Across repositories (a file names the address of an app that another repository deploys;")
         print("  the call reaches whatever that repository's code reaches, which request needs what is not modelled):")
+        if any(r["onward"] for r in across):
+            print("  (a call can lead on: where the app's own repository does not reach it, a file in that repository calls a further app)")
         for r in across:
             more = f"; {r['behind']} more files import them, up to {r['deepest']} imports away" if r["behind"] else ""
-            print(f"      {r['caller']} -> {r['callee']} ({', '.join(sorted(r['apps']))}): {r['files']} files ({', '.join(sorted(r['confidence']))} confidence){more}")
+            crosses = f" [crosses into {outside(ws, r['callee'])}]" if outside(ws, r["callee"]) else ""
+            print(f"      {r['caller']} -> {r['callee']}{crosses} ({', '.join(sorted(r['apps']))}): {r['files']} files ({', '.join(sorted(r['confidence']))} confidence){more}")
+            if r["onward"]:
+                way = " -> ".join(tagged(ws, name) for name in r["onward"])
+                print(f"          {r['callee']} does not reach it itself; it calls on: {r['callee']} -> {way}, which does")
             print(f"          e.g. {r['example']}")
-        for r in conn.execute(LONGEST, {"org": org, "as_of": as_of, "repo": repo}):
+        for r in ask(conn, LONGEST, p, ws):
             print("\n  The longest chain, end to end:")
             for step in r["imports"][:-1]:
                 print(f"      {r['caller']}/{step}  imports")
-            print(f"      {r['caller']}/{r['imports'][-1]}  calls the app {r['app']}  ({r['call_evidence']})")
-            print(f"      {r['callee']}/{r['file']}  reaches {r['chain'][0]}  ({r['use_evidence']}, {r['via']})")
+            crosses = f", crossing into {outside(ws, r['callee'])}" if outside(ws, r["callee"]) else ""
+            print(f"      {r['caller']}/{r['imports'][-1]}  calls the app {r['app']}{crosses}  ({r['call_evidence']})")
+            for file, app, evidence, into in zip(r["onward_files"], r["onward_apps"], r["onward_evidence"], r["onward_repos"]):
+                crosses = f", crossing into {outside(ws, into)}" if outside(ws, into) else ""
+                print(f"      {file}  calls the app {app}{crosses}  ({evidence})")
+            print(f"      {r['reaches_from']}/{r['file']}  reaches {r['chain'][0]}  ({r['use_evidence']}, {r['via']})")
             print(f"      {' -> '.join(r['chain'])}")
+            if r["onward_files"]:
+                print("      (from one call to the next the link is the repository the app is deployed from, not a path through its code)")
+    inbound = list(conn.execute(INBOUND, {**p, "repos": ws["repos"]})) if ws and rows else []
+    if inbound:
+        print("\n  Calling in from outside this workspace (an app deployed from here is named in their code; their files are not counted here):")
+        for r in inbound:
+            one = r["files"] == 1
+            scripts = "" if not r["probes"] else " (a benchmark, probe or spike script)" if one else f" ({r['probes']} of them benchmark, probe or spike scripts)"
+            print(f"      {tagged(ws, r['caller'])} -> {r['callee']}: {r['files']} file{'' if one else 's'}{scripts}, e.g. {r['example']}")
 
 
-def memory(conn) -> None:
-    print("\n=== 3. What the memory holds: what is not known, what was found, and what is reused ===\n")
+def memory(conn, ws: dict | None = None) -> None:
+    print("\n=== 3. What the memory holds: what is not known, what was found, and what is reused ==="
+          + ("\n    (one memory for the whole store: this section is not split by workspace)" if ws else "") + "\n")
     status = {r["status"]: r["n"] for r in conn.execute("MATCH (q:Question) RETURN q.status AS status, count(*) AS n")}
     if not status:
         print("  no questions in this store (it was built before the memory existed; scan again)")
@@ -387,8 +453,10 @@ ZONES = "MATCH (z:Zone) RETURN z.name AS zone, z.mail AS mail, z.senders AS send
 HOSTS = """
 MATCH (z:Zone)-[:HAS_HOST]->(h:Host)
 OPTIONAL MATCH (h)-[p:POINTS_TO]->(t) OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(t) OPTIONAL MATCH (t)-[:BUILT_FROM]->(b:Repo)
+OPTIONAL MATCH (h)-[st:STATED_AS]->(sr:Repo)
 RETURN z.name AS zone, h.name AS host, h.proxied AS proxied, h.target AS target, labels(t)[0] AS kind, t.name AS leads_to,
-       collect(DISTINCT a.repo) + collect(DISTINCT b.name) AS repos, p.basis AS basis
+       collect(DISTINCT a.repo) + collect(DISTINCT b.name) AS repos, p.basis AS basis, t.kind AS what,
+       sr.name AS said_repo, st.text AS said_text, st.by AS said_by, st.on AS said_on, st.check AS said_check, st.note AS said_note
 ORDER BY zone, host
 """
 WHAT_IF_FRONTS = f"""
@@ -396,8 +464,19 @@ MATCH (repo:Repo)-[f:FRONTED_BY]->(s:Service)
 MATCH p = (s)-{HOPS}->{{0,3}}(t:Service)-[:OPERATED_BY]->(o:Org)
 WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
   AND ($repo IS NULL OR repo.name = $repo)
-RETURN repo.name AS repo, f.host AS host, f.mode AS mode, f.app AS app, f.evidence AS evidence, [n IN nodes(p) | n.name] AS chain
+RETURN repo.name AS repo, f.host AS host, f.mode AS mode, f.app AS app, f.evidence AS evidence, [n IN nodes(p) | n.name] AS chain,
+       f.basis AS basis, f.stated_text AS text, f.stated_by AS by, f.stated_on AS said_on
 ORDER BY repo, host
+"""
+# Not from the code: an account shows a project built from the repository, or the owner says its domain is that repository.
+WHAT_IF_RUNS = f"""
+MATCH (repo:Repo)-[x:RUNS_ON]->(s:Service)
+MATCH p = (s)-{HOPS}->{{0,3}}(t:Service)-[:OPERATED_BY]->(o:Org)
+WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
+  AND ($repo IS NULL OR repo.name = $repo)
+RETURN DISTINCT repo.name AS repo, x.app AS app, x.basis AS basis, x.status AS status, x.hosts AS hosts, x.evidence AS evidence,
+       x.stated_text AS text, x.stated_by AS by, x.stated_on AS said_on, EXISTS {{ (repo)-[:DEPLOYS_TO]->(s) }} AS declared
+ORDER BY repo, basis
 """
 OBSERVED = """
 MATCH (c:Account)-[:RUNS]->(d:Deployment)
@@ -408,7 +487,8 @@ WITH c, d, codes, counts, up, collect(DISTINCT a.repo) AS repos, collect(DISTINC
 OPTIONAL MATCH (d)-[:BUILT_FROM]->(r:Repo)
 RETURN c.org AS org, d.name AS app, d.status AS status, d.machines AS machines, d.started AS started, codes, counts, up,
        repos, declared, d.built_from AS built_from, d.commit AS commit, r.commit AS scanned, d.last_release AS released,
-       d.read AS read, size(d.secret_names) AS secrets, d.kind AS kind
+       d.read AS read, size(d.secret_names) AS secrets, d.kind AS kind, c.service AS service, r.name AS built_repo,
+       d.default_region AS default_region, d.source AS source, d.dirty AS dirty
 ORDER BY org, app
 """
 NOT_FOUND = """
@@ -434,10 +514,105 @@ ORDER BY repo, service, name
 """
 
 
+# ---- one workspace
+
+def _narrow(cypher: str, place: str, becomes: str) -> str:
+    """A query for one workspace: one place in it is rewritten. Fails if that place has gone from the query."""
+    if cypher.count(place) != 1:
+        raise ValueError(f"cannot narrow a query to a workspace: it should contain {place!r} once")
+    return cypher.replace(place, becomes)
+
+
+def _also(cypher: str, place: str, condition: str) -> str:
+    return _narrow(cypher, place, f"{place} AND {condition}")
+
+
+_REPO, _FILE, _CALLER = "($repo IS NULL OR repo.name = $repo)", "($repo IS NULL OR f.repo = $repo)", "NOT c.test AND NOT c.probe"
+# The same questions asked of one workspace ($repos, $accounts, $zones). The queries above stay as they are,
+# so a run without --workspace, and blast.py which borrows them, ask exactly what they asked before.
+# Only files in the workspace's repositories are counted. A call is followed wherever it leads: the file
+# that calls must be in the workspace, the app it calls need not be, and the answer says when it is not.
+IN_WORKSPACE = {
+    EXPOSURE: _also(EXPOSURE, "NOT o.incorporated_in IN $inside", "repo.name IN $repos"),
+    EXPOSURE_DEPLOYS: _also(EXPOSURE_DEPLOYS, "NOT o.incorporated_in IN $inside", "repo.name IN $repos"),
+    WHAT_IF: _also(WHAT_IF, _REPO, "repo.name IN $repos"),
+    WHAT_IF_FILES: _also(WHAT_IF_FILES, _REPO, "repo.name IN $repos"),
+    WHAT_IF_DEPLOYS: _also(WHAT_IF_DEPLOYS, _REPO, "repo.name IN $repos"),
+    WHAT_IF_FRONTS: _also(WHAT_IF_FRONTS, _REPO, "repo.name IN $repos"),
+    WHAT_IF_RUNS: _also(WHAT_IF_RUNS, _REPO, "repo.name IN $repos"),
+    WHAT_IF_REGIONS: _also(WHAT_IF_REGIONS, _REPO, "repo.name IN $repos"),
+    OPEN_NEAR: _narrow(_also(_also(OPEN_NEAR, "($repo IS NULL OR q.repo IS NULL OR q.repo = $repo)", "(q.repo IS NULL OR q.repo IN $repos)"),
+                             "($repo IS NULL OR EXISTS { (:File {repo: $repo})-[:USES]->(t) })",
+                             "EXISTS { (wf:File)-[:USES]->(t) WHERE wf.repo IN $repos }"),
+                       "(t:Asset AND", "(t:Asset AND t.repo IN $repos AND"),
+    UNKNOWN_SETTINGS: _narrow(UNKNOWN_SETTINGS, "WHERE $repo IS NULL OR q.repo = $repo", "WHERE ($repo IS NULL OR q.repo = $repo) AND q.repo IN $repos"),
+    BEHIND: _also(BEHIND, _FILE, "f.repo IN $repos"),
+    ACROSS: _also(ACROSS, _CALLER, "c.repo IN $repos"),
+    LONGEST: _also(LONGEST, _CALLER, "c.repo IN $repos"),
+    ASIDE: _also(ASIDE, _FILE, "f.repo IN $repos"),
+    ASIDE_CALLS: _narrow(ASIDE_CALLS, "(:Repo {name: callee})", "(:Repo {name: callee}) WHERE c.repo IN $repos"),
+    ACCOUNTS: _narrow(ACCOUNTS, "(c)-[:HOLDS]->(z:Zone)", "(c)-[:HOLDS]->(z:Zone) WHERE z.name IN $zones"),
+    OBSERVED: _narrow(OBSERVED, "(c:Account)-[:RUNS]->(d:Deployment)", "(c:Account)-[:RUNS]->(d:Deployment) WHERE c.key IN $accounts"),
+    NOT_FOUND: _also(NOT_FOUND, "WHERE NOT EXISTS { (a)-[:OBSERVED_AS]->(:Deployment) }", "c.key IN $accounts AND a.repo IN $repos"),
+}
+
+# The other direction, asked only of a workspace: files outside it that call an app one of its repositories
+# deploys, where that repository reaches $org. They would be hit too; they are another workspace's files.
+INBOUND = _also(DIRECT, _FILE, "f.repo IN $repos") + """
+UNWIND direct AS f WITH DISTINCT f.repo AS callee
+MATCH (c:File)-[call:CALLS]->(:Repo {name: callee}) WHERE NOT c.test AND NOT c.repo IN $repos
+RETURN c.repo AS caller, callee, count(DISTINCT c) AS files, count(DISTINCT CASE WHEN c.probe THEN c END) AS probes,
+       min(call.evidence) AS example
+ORDER BY caller, callee
+"""
+
+
+def scope(conn, key: str) -> dict:
+    """One workspace as the queries need it: what it holds, and the workspace of every other repository."""
+    seen = workspaces.overview(conn)
+    chosen = next((w for w in seen["workspaces"] if w["key"] == key), None)
+    if chosen is None:
+        known = ", ".join(w["key"] for w in seen["workspaces"]) or "none; scan again, or: uv run python -m workspaces --store <store>"
+        raise SystemExit(f"no workspace '{key}' in this store (workspaces: {known})")
+    shown = {w["key"]: w["label"] for w in seen["workspaces"]}
+    return {**chosen, "account_keys": [a["key"] for a in chosen["accounts"]],
+            "home": {name: shown[k] for name, k in seen["of"]["Repo"].items()}}
+
+
+def ask(conn, cypher: str, params: dict | None = None, ws: dict | None = None) -> list:
+    """Run a query as it stands, or, when a workspace is chosen, its form narrowed to that workspace."""
+    if ws is None:
+        return list(conn.execute(cypher, params) if params is not None else conn.execute(cypher))
+    return list(conn.execute(IN_WORKSPACE[cypher], {**(params or {}), "repos": ws["repos"], "accounts": ws["account_keys"], "zones": ws["zones"]}))
+
+
+def outside(ws: dict | None, repo: str) -> str | None:
+    """Where a repository is, when it is not in the chosen workspace: the other workspace by name. None when it is inside."""
+    if ws is None or repo in ws["repos"]:
+        return None
+    return f"the workspace {ws['home'][repo]}" if repo in ws["home"] else "a repository no workspace holds"
+
+
+def tagged(ws: dict | None, repo: str) -> str:
+    return f"{repo} [in {outside(ws, repo)}]" if outside(ws, repo) else repo
+
+
+def accounts_read(conn, ws: dict | None = None) -> list[dict]:
+    """The accounts read. For one workspace: those it holds whole, and those it holds a zone of, counted by those zones only."""
+    if ws is None:
+        return [{**dict(c), "whole": True} for c in conn.execute(ACCOUNTS)]
+    held = {(a["service"], a["org"]) for a in ws["accounts"]}
+    return [{**dict(c), "whole": (c["service"], c["org"]) in held, "apps": c["apps"] if (c["service"], c["org"]) in held else 0}
+            for c in ask(conn, ACCOUNTS, None, ws) if (c["service"], c["org"]) in held or c["zones"]]
+
+
 def observed(d) -> str:
     """One line for what an account showed of an app."""
     if d["kind"] == "pages":
         return f"a Pages project, {d['status']}"
+    if d["kind"] == "project":
+        where = f", in {', '.join(sorted(d['codes']))}" if d["codes"] else ""
+        return f"a {d['service']} project, {d['status']}; latest production deployment {d['released'] or 'not on record'}{where}"
     if not d["machines"]:
         up = "no machines"
     else:
@@ -450,37 +625,55 @@ def stated(a) -> str:
     return f"{a['stated']}, {a['by']} said on {a['said_on']}: \"{a['text']}\""
 
 
-def account(conn) -> None:
-    print("\n=== 4. What the account shows, beside what the code declares ===")
-    accounts = list(conn.execute(ACCOUNTS))
+def account(conn, ws: dict | None = None) -> None:
+    print("\n=== 4. What the account shows, beside what the code declares" + (f" (workspace {ws['label']})" if ws else "") + " ===")
+    accounts = accounts_read(conn, ws)
     if not accounts:
-        print("    no account has been read (uv run python -m account fly <organisation>)")
+        print("    no account or zone is connected to this workspace" if ws else "    no account has been read (uv run python -m account fly <organisation>)")
         return
     print("    (read-only listings; setting names only, never values; started machines are counted at the moment of the read,")
     print("     and an app set to start on demand can show none)")
     print("    A setting baked into an image at build time is not in the account, so 'set in none' can also mean that.")
     for c in accounts:
-        holds = f"{c['zones']} zones, {c['hosts']} hostnames" + (f", {c['apps']} Pages projects" if c["apps"] else "") if c["zones"] else f"{c['apps']} apps"
-        print(f"    {c['service']} {'account' if c['zones'] else 'organisation'} {c['org']}: {holds}, {c['by']}, read {c['read']}")
-    rows = list(conn.execute(OBSERVED))
+        holds = f"{c['zones']} zones, {c['hosts']} hostnames" + (f", {c['apps']} Pages projects" if c["apps"] else "") if c["zones"] else f"{c['apps']} {'projects' if c['service'] == 'Vercel' else 'apps'}"
+        part = "" if c["whole"] else "; of this account, only the zones this workspace holds"
+        print(f"    {c['service']} {'account' if c['zones'] else 'team' if c['service'] == 'Vercel' else 'organisation'} {c['org']}: {holds}, {c['by']}, read {c['read']}{part}")
+    rows = ask(conn, OBSERVED, None, ws)
     print("\n  Running, and declared by a scanned repository:")
     for d in (d for d in rows if d["repos"]):
-        print(f"      {d['app']} ({', '.join(d['repos'])}): {observed(d)}")
+        print(f"      {d['app']} ({', '.join(tagged(ws, r) for r in d['repos'])}): {observed(d)}")
+        project = d["kind"] == "project"
+        built = "its latest production deployment was built" if project else "the running image was built"
         if d["codes"] and sorted(d["codes"]) != sorted(d["declared"]):
-            print(f"          differs: the deploy config names {', '.join(d['declared']) or 'no region'}; machines run in {', '.join(sorted(d['codes']))}")
+            runs_in = "its latest production deployment ran in" if project else "machines run in"
+            print(f"          differs: the deploy config names {', '.join(d['declared']) or 'no region'}; {runs_in} {', '.join(sorted(d['codes']))}")
+        if project and d["default_region"] and d["codes"] and d["default_region"] not in d["codes"]:
+            print(f"          the project's own default region is {d['default_region']}; its latest production deployment ran in {', '.join(sorted(d['codes']))}")
+        if project and (d["source"] == "cli" or d["dirty"]):
+            print("          that deployment was " + " and ".join(x for x in ("sent from the command line, not built from a push" if d["source"] == "cli" else "",
+                                                                             "made from a folder with uncommitted changes" if d["dirty"] else "") if x))
         if d["commit"] and d["scanned"] and d["commit"] != d["scanned"]:
-            print(f"          differs: the running image was built from commit {d['commit']} of {d['built_from']}; the scan read {d['scanned']}")
+            print(f"          differs: {built} from commit {d['commit']} of {d['built_from']}; the scan read {d['scanned']}")
         elif d["commit"] and d["scanned"]:
-            print(f"          the running image was built from the commit the scan read ({d['commit']})")
+            print(f"          {built} from the commit the scan read ({d['commit']})")
         elif d["machines"] and not d["commit"]:
             print("          the image carries no label naming the repository or commit it was built from")
-    undeclared = [d for d in rows if not d["repos"]]
+    by_account = [d for d in rows if not d["repos"] and d["built_repo"]]
+    if by_account:
+        print("\n  Running, built from a scanned repository, and declared by no file in its code (the account is the evidence):")
+        for d in by_account:
+            print(f"      {d['app']} ({tagged(ws, d['built_repo'])}): {observed(d)}")
+            if d["commit"] and d["scanned"] and d["commit"] != d["scanned"]:
+                print(f"          differs: it was built from commit {d['commit']} of {d['built_from']}; the scan read {d['scanned']}")
+            elif d["commit"] and d["scanned"]:
+                print(f"          built from the commit the scan read ({d['commit']})")
+    undeclared = [d for d in rows if not d["repos"] and not d["built_repo"]]
     if undeclared:
         print("\n  Running, and declared by no scanned repository (so nothing in the graph says what it reaches):")
         for d in undeclared:
             built = f"; image built from {d['built_from']}" if d["built_from"] else ""
             print(f"      {d['app']} ({d['org']}): {observed(d)}; {d['secrets']} secret name{'' if d['secrets'] == 1 else 's'} set{built}")
-    missing = list(conn.execute(NOT_FOUND))
+    missing = ask(conn, NOT_FOUND, None, ws)
     said = [a for a in missing if a["stated"]]
     if said:
         print("\n  Declared by a deploy config, not in the organisations read, and stated by the owner (a statement, not a read):")
@@ -492,10 +685,11 @@ def account(conn) -> None:
         print("\n  Declared by a deploy config, and not in the organisations read (it may run in one not read, or not at all):")
         for a in unknown:
             print(f"      {a['app']} ({a['repo']}): config names {', '.join(a['declared']) or 'no region'}; read: {', '.join(sorted(a['orgs']))}")
-    hostnames(conn)
+    hostnames(conn, ws)
     by_repo: dict[str, list] = {}
     for r in conn.execute(SETTINGS):
-        by_repo.setdefault(r["repo"], []).append(r)
+        if ws is None or r["repo"] in ws["repos"]:
+            by_repo.setdefault(r["repo"], []).append(r)
     if by_repo:
         print("\n  Settings the code reads on the way to a provider, against the names set in the running apps:")
     for repo, names in by_repo.items():
@@ -514,8 +708,8 @@ def account(conn) -> None:
             print(f"          set in the account, tied to no provider by the scan: {', '.join(loose)}")
 
 
-def hostnames(conn) -> None:
-    hosts = list(conn.execute(HOSTS))
+def hostnames(conn, ws: dict | None = None) -> None:
+    hosts = [h for h in conn.execute(HOSTS) if ws is None or h["zone"] in ws["zones"]]
     if not hosts:
         return
     print("\n  Hostnames in a connected DNS account, and what each leads to (addresses are not kept):")
@@ -527,16 +721,79 @@ def hostnames(conn) -> None:
             z = notes.get(zone) or {}
             mail = f"; mail handled by {', '.join(z['mail'])}" if z.get("mail") else ""
             senders = f"; may send mail: {', '.join(z['senders'])}" if z.get("senders") else ""
-            print(f"      {zone}{mail}{senders}")
+            said = next((workspaces.stated(x) for x in (ws or {}).get("held", []) if x["kind"] == "Zone" and x["id"] == zone and workspaces.stated(x)), None)
+            print(f"      {zone}{mail}{senders}" + (f"; in this workspace on a statement, not a read: {said}" if said else ""))
         how = "proxied through it" if h["proxied"] else "DNS only"
         if h["kind"] == "Deployment":
-            repos = sorted(set(h["repos"]))
-            leads = f"the app {h['leads_to']}" + (f" ({', '.join(repos)})" if repos else " (no scanned repository)") + f", because {h['basis']}"
+            repos = [tagged(ws, r) for r in sorted(set(h["repos"]))]
+            leads = f"the {'project' if h['what'] == 'project' else 'app'} {h['leads_to']}" + (f" ({', '.join(repos)})" if repos else " (no scanned repository)") + f", because {h['basis']}"
         elif h["kind"] == "Service":
             leads = f"{h['leads_to']}, because {h['basis']}"
         else:
             leads = (f"{h['target']}, " if h["target"] else "an address, ") + "which nothing read so far explains"
         print(f"          {h['host']}: {how} -> {leads}")
+        if h["said_repo"]:
+            print(f"              stated, not read: {h['said_by']} said on {h['said_on']}: \"{h['said_text']}\" ({tagged(ws, h['said_repo'])}); "
+                  + h["said_check"] + (f": {h['said_note']}" if h["said_check"] == "a read differs" else ""))
+
+
+def _lines(held: list[dict]) -> str:
+    """Where workspaces.toml says so: the line, or the run of lines, behind a list of things a workspace holds."""
+    numbers = sorted(int(h["evidence"].rsplit(":", 1)[1]) for h in held if ":" in h["evidence"])
+    name = held[0]["evidence"].split(":")[0]
+    if len(numbers) != len(held):
+        return name
+    return f"{name}:{numbers[0]}" if numbers[0] == numbers[-1] else f"{name}:{numbers[0]}-{numbers[-1]}"
+
+
+def workspaces_section(conn) -> None:
+    print("\n=== 5. Workspaces: what is read together, what is in none, and what crosses between them ===")
+    seen = workspaces.overview(conn)
+    if not seen["workspaces"]:
+        print("    no workspaces in this store (scan again, or: uv run python -m workspaces --store <store>)")
+        return
+    print("    (from workspaces.toml, with the lines that say so; a thing is in at most one workspace;")
+    print("     what is known about providers is shared by all of them)\n")
+    shown = {w["key"]: w["label"] for w in seen["workspaces"]}
+    accounts = {a["key"]: f"{a['service']} {a['org']}" for w in seen["workspaces"] for a in w["accounts"]}
+    for w in seen["workspaces"]:
+        print(f"  {w['label']}  (--workspace {w['key']})")
+        for kind, word, names in (("Repo", "repositories", w["repos"]), ("Account", "accounts", [a["key"] for a in w["accounts"]]), ("Zone", "zones", w["zones"])):
+            held = [h for h in w["held"] if h["kind"] == kind]
+            if names:
+                print(f"      {word} ({len(names)}): {', '.join(accounts.get(n, n) if kind == 'Account' else n for n in names)}  [{_lines(held)}]")
+            elif kind == "Repo" and w["patterns"]:
+                print(f"      repositories (0): none in this store; it claims every directory scanned from {', '.join(w['patterns'])}")
+            else:
+                print(f"      {word}: none" + (" connected" if kind == "Account" else ""))
+        for h in w["held"]:
+            if workspaces.stated(h):
+                what = accounts.get(h["id"], h["id"]) if h["kind"] == "Account" else h["id"]
+                print(f"          {what}: a statement, not a read; {workspaces.stated(h)}")
+        for kind, text in (("missing", "named in workspaces.toml, not in this store"), ("not_scanned", "matched by its pattern, not scanned into this store"),
+                           ("conflicts", "claimed twice")):
+            if w[kind]:
+                print(f"      {text}: {', '.join(w[kind])}")
+    print("\n  In no workspace (in the store, claimed by none):")
+    u = seen["unassigned"]
+    held_in = {s["key"]: f"{s['service']} account {s['org']}" for s in seen["split"]}
+    loose = ([f"repository {r}" for r in u["repos"]] + [f"account {a['service']} {a['org']}" for a in u["accounts"]]
+             + [f"zone {z['name']}" + (f", held in the {held_in[z['account']]}" if z["account"] in held_in else "") for z in u["zones"]])
+    for line in loose or ["nothing"]:
+        print(f"      {line}")
+    if seen["split"]:
+        print("\n  Accounts held zone by zone, not as a whole:")
+        for s in seen["split"]:
+            print(f"      {s['service']} {s['org']}: " + "; ".join(f"{z['name']} in {shown[z['workspace']] if z['workspace'] else 'no workspace'}" for z in s["zones"]))
+    print("\n  Calls that cross between workspaces (a file in one names the address of an app that a repository in another deploys):")
+    if not seen["crossings"]:
+        print("      none")
+    for c in seen["crossings"]:
+        ends = " -> ".join(shown[k] if k else "no workspace" for k in (c["from"], c["to"]))
+        print(f"      {ends}: {c['caller']}/{c['file']} calls the app {c['app']} of {c['callee']}")
+        print(f"          evidence {c['evidence']}  ({c['via']})  because  {c['basis']}  [{c['confidence']} confidence]")
+        if c["probe"] or c["test"]:
+            print(f"          a {'test' if c['test'] else 'benchmark, probe or spike script'}: set aside in the what-if counts, and listed there as set aside")
 
 
 def main() -> None:
@@ -546,18 +803,25 @@ def main() -> None:
     ap.add_argument("--as-of", default=date.today().isoformat(), metavar="YYYY-MM-DD",
                     help="follow ownership as it stood on this date (default: today)")
     ap.add_argument("--repo", help="answer query 2 for one repository only")
-    ap.add_argument("--only", choices=("exposure", "what-if", "memory", "account"), help="run one query")
+    ap.add_argument("--workspace", metavar="KEY", help="count only what one workspace holds (the keys: --only workspaces); "
+                    "a call that leaves the workspace is kept and named as a crossing")
+    ap.add_argument("--only", choices=("exposure", "what-if", "memory", "account", "workspaces"), help="run one query")
     args = ap.parse_args()
     conn = relate.connect(args.store, read_only=True)
+    ws = scope(conn, args.workspace) if args.workspace else None
+    if ws and args.repo and args.repo not in ws["repos"]:
+        raise SystemExit(f"{args.repo} is not in the workspace {ws['label']}" + (f"; it is in {outside(ws, args.repo)}" if args.repo in ws["home"] else ""))
     if args.only in (None, "exposure"):
-        exposure(conn, args.as_of)
+        exposure(conn, args.as_of, ws)
     if args.only in (None, "what-if"):
         for org in args.org or ["Amazon"]:
-            what_if(conn, org, args.as_of, args.repo)
+            what_if(conn, org, args.as_of, args.repo, ws)
     if args.only in (None, "memory"):
-        memory(conn)
+        memory(conn, ws)
     if args.only in (None, "account"):
-        account(conn)
+        account(conn, ws)
+    if args.only in (None, "workspaces"):
+        workspaces_section(conn)
     conn.close()
 
 

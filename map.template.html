@@ -69,6 +69,8 @@
   .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
   .sw.hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
   .row { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .row[hidden] { display: none; } #wsrow { margin-bottom: 8px; }
+  #scope { min-height: 0; margin: 0 0 10px; font-size: 12px; } #scope b { color: var(--text); font-weight: 600; }
   select, .ghost { font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
   select { flex: 1; min-width: 0; } .ghost { cursor: pointer; }
   #detail { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
@@ -105,6 +107,8 @@
   </div>
   <p class="lens-note" id="note"></p>
   <div class="stats" id="stats"></div>
+  <div class="row" id="wsrow"><select id="ws" aria-label="Workspace"></select></div>
+  <p class="lens-note" id="scope" hidden></p>
   <div class="row">
     <select id="repo" aria-label="Project"></select>
     <button class="ghost" id="zoom" title="Switch between Europe and the world">Europe</button>
@@ -133,7 +137,12 @@ const LENS = {
     note: 'The group parent behind that company, coloured by where it is incorporated. Thin lines are hidden hops: what the dependency itself runs on, or whose model it serves.',
     labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world' },
 };
-const state = { lens: 'runs', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
+const state = { lens: 'runs', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
+// Workspaces: one store, read through a mapping the graph holds. With one chosen, only its repositories are drawn.
+const WS = D.workspaces || { workspaces: [], of: { Repo: {} }, crossings: [] };
+const wsOf = repo => WS.of.Repo[repo] || null;
+const wsLabel = key => (WS.workspaces.find(w => w.key === key) || { label: 'no workspace' }).label;  // a constructed example says so in its label
+const inWs = repo => !state.ws || wsOf(repo) === state.ws;
 let W = 0, H = 0, nodes = [], drawn = { arcs: [], targets: new Map() };
 
 // Natural Earth projection (the polynomial of Šavrič et al.), centred on the Atlantic.
@@ -200,7 +209,7 @@ function ctrlTarget(org) {
 function build() {
   const by = new Map();
   for (const a of D.assets) {
-    if (state.repo && a.repo !== state.repo) continue;
+    if (!inWs(a.repo) || (state.repo && a.repo !== state.repo)) continue;
     const id = a.service + '|' + (a.code ? a.cloud + ':' + a.code : '');
     if (!by.has(id)) by.set(id, { id, service: a.service, code: a.code, label: a.label, place: a.place, regionSource: a.region_source, assets: [], repos: [] });
     const n = by.get(id); n.assets.push(a); if (!n.repos.includes(a.repo)) n.repos.push(a.repo);
@@ -461,7 +470,21 @@ function panel() {
   $('#note').textContent = L.note;
   $('#stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span><i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>${L.labels[i]}</span></div>`).join('');
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
-  $('#sub').textContent = `${nodes.length} dependencies in ${state.repo || D.repos.length + ' repositories'}, read from the graph on ${D.generated}`;
+  const chosen = WS.workspaces.find(w => w.key === state.ws);
+  $('#sub').textContent = `${nodes.length} dependencies in ${state.repo || (chosen ? chosen.repos.length : D.repos.length) + ' repositories'}, read from the graph on ${D.generated}`;
+  // all workspaces read together: say so when a constructed example is among them
+  const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
+  $('#scope').hidden = !chosen && !examples.length;
+  if (!chosen && examples.length) $('#scope').innerHTML = `Showing all workspaces together, ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')} included: ` +
+    `${(n => n + (n === 1 ? ' repository' : ' repositories'))(examples.reduce((n, w) => n + w.repos.length, 0))} written for this project, drawn with the rest. Choose a workspace to read one on its own.`;
+  if (chosen) {
+    // a call that leaves the workspace, or comes in: named, with the other workspace, and not drawn as a dependency of this one
+    const out = WS.crossings.filter(c => c.from === state.ws && (!state.repo || c.caller === state.repo)), into = WS.crossings.filter(c => c.to === state.ws && (!state.repo || c.callee === state.repo));
+    const said = c => `${esc(c.caller)} calls the app ${esc(c.app)} of ${esc(c.callee)} (${esc(c.evidence)}${c.probe || c.test ? ', a script set aside in the counts' : ''})`;
+    $('#scope').innerHTML = `Showing the workspace <b>${esc(chosen.label)}</b>: ${chosen.repos.length} ${chosen.repos.length === 1 ? 'repository' : 'repositories'}. Only its dependencies are drawn.` +
+      (out.length ? ` Crosses into another workspace: ${out.map(c => said(c) + ', in ' + esc(wsLabel(c.to))).join('; ')}. What that app depends on is on that workspace's map, not this one.` : '') +
+      (into.length ? ` Called from another workspace: ${into.map(c => said(c) + ', from ' + esc(wsLabel(c.from))).join('; ')}.` : '');
+  }
   const cell = (n, lens) => {
     if (lens === 'runs') return n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code';
     if (!n.direct) return 'not recorded';
@@ -479,8 +502,26 @@ function setLens(lens) {
 
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
 addEventListener('keydown', e => { const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
-$('#repo').innerHTML = '<option value="">All projects</option>' + D.repos.map(r => `<option>${esc(r.name)}</option>`).join('');
-$('#repo').addEventListener('change', e => { state.repo = e.target.value; state.pinned = state.hover = null; build(); panel(); render(true); });
+// the choice of workspace and project lives in the link, so a view can be passed on
+const fromLink = () => { const hash = new URLSearchParams(location.hash.slice(1));
+  state.ws = WS.workspaces.some(w => w.key === hash.get('ws')) ? hash.get('ws') : '';
+  state.repo = D.repos.some(r => r.name === hash.get('repo') && inWs(r.name)) ? hash.get('repo') : ''; state.pinned = state.hover = null; };
+fromLink();
+function choices() {
+  const repos = D.repos.filter(r => inWs(r.name));
+  if (state.repo && !repos.some(r => r.name === state.repo)) state.repo = '';
+  $('#repo').innerHTML = `<option value="">All projects${state.ws ? ' (' + repos.length + ')' : ''}</option>` + repos.map(r => `<option value="${esc(r.name)}"${r.name === state.repo ? ' selected' : ''}>${esc(r.name)}${!state.ws && (WS.workspaces.find(w => w.key === wsOf(r.name)) || {}).constructed ? ' · constructed example' : ''}</option>`).join('');
+  $('#ws').value = state.ws;
+  const link = new URLSearchParams({ ...(state.ws ? { ws: state.ws } : {}), ...(state.repo ? { repo: state.repo } : {}) }).toString();
+  history.replaceState(null, '', link ? '#' + link : location.pathname + location.search);
+}
+$('#ws').innerHTML = '<option value="">All workspaces</option>' + WS.workspaces.map(w => `<option value="${esc(w.key)}">${esc(w.label)} · ${w.repos.length} ${w.repos.length === 1 ? 'repository' : 'repositories'}</option>`).join('');
+$('#wsrow').hidden = !WS.workspaces.length;  // a store built before workspaces existed: nothing to choose
+choices();
+$('#ws').addEventListener('change', e => { state.ws = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
+$('#repo').addEventListener('change', e => { state.repo = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
+// a link to another view, opened while this page is showing
+addEventListener('hashchange', () => { fromLink(); choices(); build(); panel(); if (state.view) render(true); });
 $('#zoom').addEventListener('click', () => flyTo(state.zoom === 'europe' ? 'world' : 'europe'));
 $('#tablebtn').addEventListener('click', e => { const t = $('#table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = t.hidden ? 'Show everything as a table' : 'Hide the table'; });
 $('#theme').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; });

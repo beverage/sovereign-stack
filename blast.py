@@ -5,7 +5,9 @@ any organisation the scanned code reaches, the same answer `queries.py --only wh
 repository -> feature -> the service the code names -> the hops behind it -> the organisation, with
 the files that sit behind through imports, the repositories that call in from outside, and the open
 questions on the path. Beside what the code declares it draws what an account read observed in front
-of a repository (a hostname that leads to an app the repository deploys). Nothing on the page is
+of a repository (a hostname that leads to an app the repository deploys). The page can be read one
+workspace at a time: it carries the workspaces the store holds (workspaces.py) and filters by them, and
+a call from one workspace into another is drawn as a crossing with the other's name. Nothing on the page is
 typed in by hand: every bar, band and label comes from a query below, most of them the very queries
 the command line runs.
 """
@@ -19,6 +21,7 @@ from pathlib import Path
 import relate
 
 import queries as Q
+import workspaces
 
 HERE = Path(__file__).resolve().parent
 
@@ -94,6 +97,7 @@ ORDER BY toInteger(substring(q.id, 1))
 def build(store: Path, as_of: str) -> dict:
     conn = relate.connect(str(store), read_only=True)
     rows = lambda cypher, **p: [dict(r) for r in conn.execute(cypher, p)]
+    seen = workspaces.overview(conn)  # which workspace holds what, and the calls that cross between them
     answers = {}
     for target in [r["name"] for r in rows(TARGETS)]:
         p = {"org": target, "as_of": as_of, "repo": None}
@@ -110,6 +114,8 @@ def build(store: Path, as_of: str) -> dict:
         if answer["rows"] or answer["deploys"] or answer["regions"] or answer["fronts"]:
             if answer["rows"]:
                 answer["aside"] += rows(Q.ASIDE_CALLS, **p)
+                # the longest chain that starts in each workspace, as `queries.py --workspace` prints it
+                answer["longest_in"] = {w["key"]: rows(Q.IN_WORKSPACE[Q.LONGEST], **p, repos=w["repos"]) for w in seen["workspaces"]}
             else:  # the command line prints none of these when no file reaches the organisation
                 answer["behind"], answer["across"], answer["longest"] = [], [], []
             answers[target] = answer
@@ -123,6 +129,7 @@ def build(store: Path, as_of: str) -> dict:
         "services": {r["name"]: r for r in rows(SERVICES)},
         "questions": rows(QUESTIONS),
         "repos": [r["name"] for r in rows("MATCH (r:Repo) RETURN r.name AS name ORDER BY name")],
+        "workspaces": seen,
     }
     conn.close()
     return data
@@ -141,7 +148,8 @@ def main() -> None:
     args.out.write_text(page, encoding="utf-8")
     print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['answers'])} organisations, "
           f"{sum(len(a['rows']) for a in data['answers'].values())} chain rows, "
-          f"{sum(len(a['fronts']) for a in data['answers'].values())} hostnames in front, {len(data['questions'])} questions")
+          f"{sum(len(a['fronts']) for a in data['answers'].values())} hostnames in front, {len(data['questions'])} questions, "
+          f"{len(data['workspaces']['workspaces'])} workspaces")
 
 
 if __name__ == "__main__":

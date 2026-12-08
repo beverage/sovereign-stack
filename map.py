@@ -13,6 +13,8 @@ from pathlib import Path
 
 import relate
 
+import workspaces
+
 HERE = Path(__file__).resolve().parent
 EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
       "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]
@@ -141,6 +143,7 @@ def collect(conn, outline: Path) -> dict:
         "generated": datetime.date.today().isoformat(),
         "eu": EU,
         "repos": rows(REPOS),
+        "workspaces": workspaces.overview(conn),  # which workspace holds what, and the calls that cross between them
         "places": {r["name"]: r for r in rows(PLACES)},
         "orgs": orgs,
         "services": services,
@@ -166,7 +169,8 @@ def main() -> None:
     args.out.write_text(template.replace("/*DATA*/null", payload), encoding="utf-8")
     located = sum(1 for a in data["assets"] if a["code"])
     print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['assets'])} assets, "
-          f"{located} with a region written down, {len(data['orgs'])} organisations, {len(data['repos'])} repositories")
+          f"{located} with a region written down, {len(data['orgs'])} organisations, {len(data['repos'])} repositories, "
+          f"{len(data['workspaces']['workspaces'])} workspaces")
     if data["world"].get("missing"):
         print(f"  no country outlines: seed/{data['world']['missing']} is not there, so the page draws pins on a blank sea")
 

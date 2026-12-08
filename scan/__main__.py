@@ -17,6 +17,7 @@ from .load import load_assets, load_calls, load_repo, load_seed, open_fresh
 from .repo import scan_repo
 from .seed import DEFAULT_SEED, Seed
 
+import workspaces
 from account import sync as sync_account
 from memory import sync as sync_memory
 
@@ -94,6 +95,7 @@ def main() -> None:
     if seen["accounts"]:
         print(f"\naccounts: {seen['accounts']} read earlier (account/snapshots/), {seen['apps']} apps, "
               f"{seen['matched']} of them declared by a scanned repository")
+    print("\n" + workspaces.summary(workspaces.sync(conn)))  # after the accounts: a workspace holds accounts and zones too
     mem = sync_memory(conn, seed)
     print(f"\nmemory: {mem['questions']} questions on record, {mem['open']} open; replayed {mem['facts']} facts and "
           f"{mem['looks']} fruitless searches from memory/journal.jsonl")

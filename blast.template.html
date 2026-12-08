@@ -36,6 +36,7 @@
   .bar { fill: var(--c); stroke: var(--surface); stroke-width: 2; cursor: pointer; transition: opacity .5s var(--d, 0s); }
   .bar.repo, .bar.feature { fill: var(--text); }
   .bar.hollow { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5; }
+  .bar.elsewhere { stroke-dasharray: 3 2; }
   .bar.region { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; stroke-dasharray: 2 2; }
   .bar.host { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; } .bar.host.through { fill: var(--c); }
   .dot { fill: var(--text-2); transition: opacity .6s var(--d, 0s); }
@@ -56,11 +57,12 @@
            border-left: 1px solid var(--line); overflow-y: auto; }
   h1 { font-size: 17px; line-height: 1.25; margin: 0 0 10px; font-weight: 650; }
   .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; } .nav a { color: var(--text-2); } .nav b { font-weight: 600; }
-  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; } .row[hidden] { display: none; }
   select, .ghost { font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
   select { flex: 1; min-width: 0; } .ghost { cursor: pointer; }
   select:focus-visible, .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   .note { color: var(--text-2); font-size: 12px; margin: 6px 0 14px; }
+  #scope { margin: 2px 0 10px; } #scope b { color: var(--text); font-weight: 600; }
   .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
   .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
   .stat span { display: block; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
@@ -88,6 +90,8 @@
 <aside id="panel">
   <p class="nav"><b>What breaks</b><a href="map.html">Where it runs, who controls it</a></p>
   <h1>What breaks if it goes dark</h1>
+  <div class="row"><select id="ws" aria-label="Workspace"></select></div>
+  <p class="note" id="scope" hidden></p>
   <div class="row"><select id="org" aria-label="Organisation"></select></div>
   <div class="row">
     <select id="repo" aria-label="Project"></select>
@@ -109,13 +113,27 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const svg = $('#g'), PANEL = 330, LEFT = 200, RIGHT = 170, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
-const state = { org: null, repo: '', hover: null, pinned: null };
+const state = { org: null, ws: '', repo: '', hover: null, pinned: null };
 let M = null;  // the model on screen
 
+// Workspaces: one store, read through a mapping the graph holds. With one chosen, only its repositories are
+// counted; a call that leaves it, or comes in from another, is kept and named after the other workspace.
+const WS = D.workspaces || { workspaces: [], of: { Repo: {} }, crossings: [] };
+const wsOf = repo => WS.of.Repo[repo] || null;
+const wsLabel = key => (WS.workspaces.find(w => w.key === key) || { label: 'no workspace' }).label;  // a constructed example says so in its label
+const where = repo => wsLabel(wsOf(repo));
+const inWs = repo => !state.ws || wsOf(repo) === state.ws;
+// a repository of a workspace marked as a constructed example: said by name wherever all workspaces are read together
+const built = repo => (WS.workspaces.find(w => w.key === wsOf(repo)) || {}).constructed === true;
+const mark = repo => !state.ws && built(repo) ? ' · constructed example' : '';
+const named = repo => esc(repo) + (state.ws && !inWs(repo) ? ' (in ' + esc(where(repo)) + ')' : '');
+const onward = x => x.onward || [];
+const inView = repo => inWs(repo) && (!state.repo || repo === state.repo);
+
 const orgClass = name => { const o = D.orgs[name], c = o && o.incorporated_in !== 'unknown' ? o.incorporated_in : null; return c ? (EU.has(c) ? 'eu' : 'out') : 'unk'; };
-const fileCount = a => new Set(a.rows.map(r => r.repo + '|' + r.file)).size;
+const fileCount = a => new Set(a.rows.filter(r => inWs(r.repo)).map(r => r.repo + '|' + r.file)).size;
 // What an account read found in front: one entry per repository and hostname, whatever chain it is on.
-const frontsOf = (a, repo) => { const seen = new Set(); return a.fronts.filter(f => (!repo || f.repo === repo) && !seen.has(f.repo + '|' + f.host) && seen.add(f.repo + '|' + f.host)); };
+const frontsOf = (a, keep = inView) => { const seen = new Set(); return a.fronts.filter(f => keep(f.repo) && !seen.has(f.repo + '|' + f.host) && seen.add(f.repo + '|' + f.host)); };
 const through = f => f.mode === 'proxied';
 const how = f => through(f) ? 'requests pass through it' : 'it answers the name only';
 const READS = [...new Set(Object.values(D.answers).flatMap(a => a.fronts.map(f => f.read)))].sort();
@@ -124,7 +142,7 @@ const textWidth = (text, px, weight = 400) => { pen.font = `${weight} ${px}px sy
 
 // ---- the model: nodes and links for one organisation, optionally one repository
 function build() {
-  const A = D.answers[state.org], inView = repo => !state.repo || repo === state.repo;
+  const A = D.answers[state.org];
   const nodes = new Map(), links = new Map();
   const node = (id, kind, label, dist) => {
     let n = nodes.get(id);
@@ -193,11 +211,20 @@ function build() {
     path.forEach(n => n.ext += g.files);
   }
   for (const b of A.behind) { const n = nodes.get('R:' + b.repo); if (n) n.dots.push({ hops: b.hops, n: b.files }); }
-  for (const x of A.across) {
-    const callee = nodes.get('R:' + x.callee);
+  // A call can lead on: every call on the way is a row of its own, and a repository that only passes one on is drawn
+  // like any other caller, with no files. Nearest the organisation first, so its bar is there before its own callers arrive.
+  for (const x of [...A.across].sort((a, b) => onward(a).length - onward(b).length)) {
+    let callee = nodes.get('R:' + x.callee);
+    // a crossing out: the file that calls is in this workspace, the app it calls is deployed from another.
+    // The call is kept; the other repository is drawn as a bar of its own, with no files, under its workspace's name.
+    if (!callee && state.ws && inView(x.caller) && !inWs(x.callee)) callee = node('X:' + x.callee, 'elsewhere', x.callee);
     if (!callee) continue;
     let caller = nodes.get('R:' + x.caller);
-    if (!caller) { caller = node('R:' + x.caller, 'caller', x.caller); if (x.behind) caller.dots.push({ hops: 0, n: x.behind }); }
+    if (!caller) {
+      caller = node('R:' + x.caller, 'caller', x.caller);
+      caller.elsewhere = !inWs(x.caller);  // a crossing in: its files are another workspace's and are not counted here
+      if (x.behind && !caller.elsewhere) caller.dots.push({ hops: 0, n: x.behind });
+    }
     link(caller, callee, 'calls').meta.push(x);
   }
   for (const q of D.questions) {
@@ -214,13 +241,13 @@ function build() {
 
 // ---- layout: columns by distance from the organisation, heights by number of files
 function layout(m) {
-  const left = new Set(['repo', 'caller', 'feature', 'host']), hasHosts = m.nodes.some(n => n.kind === 'host');
+  const left = new Set(['repo', 'caller', 'elsewhere', 'feature', 'host']), hasHosts = m.nodes.some(n => n.kind === 'host');
   const maxDist = Math.max(1, ...m.nodes.filter(n => !left.has(n.kind)).map(n => n.dist));
   // a hostname is a long label: with hostnames on screen the columns keep room for one, and the page scrolls sideways if it must
   const nCols = 3 + maxDist, W = Math.max(760, innerWidth - PANEL, hasHosts ? LEFT + RIGHT + HOSTW * (nCols - 1) : 0), H = innerHeight, x0 = LEFT, x1 = W - RIGHT;
   m.links.forEach(l => l.w = Math.max(l.files.size, l.ext));
   m.nodes.forEach(n => {
-    n.col = n.kind === 'repo' || n.kind === 'caller' ? 0 : n.kind === 'feature' || n.kind === 'host' ? 1 : 2 + maxDist - n.dist;
+    n.col = n.kind === 'repo' || n.kind === 'caller' || n.kind === 'elsewhere' ? 0 : n.kind === 'feature' || n.kind === 'host' ? 1 : 2 + maxDist - n.dist;
     n.x = x0 + (x1 - x0) * n.col / (nCols - 1);
     n.v = n.files.size + n.ext;  // a file on two chains is one file: its bands overlap on the bar rather than stack
     n.dotN = n.dots.reduce((s, d) => s + d.n, 0);
@@ -241,7 +268,7 @@ function layout(m) {
   let unit = first;
   for (let i = 0; i < 6 && size(unit) > avail && unit > 1.2; i++) unit = Math.max(1.2, unit * Math.min(.97, avail / size(unit)));
   m.unit = unit;
-  const order = { repo: 0, caller: 1 };
+  const order = { repo: 0, caller: 1, elsewhere: 2 };
   cols[0].sort((a, b) => order[a.kind] - order[b.kind] || a.label.localeCompare(b.label));
   let tallest = 0, mid = 0;
   cols.forEach((col, c) => {
@@ -329,8 +356,8 @@ function render(animate) {
       });
       h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     }
-    const kind = n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
-    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' ? '' : c}" data-node="${esc(n.id)}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
+    const kind = n.kind === 'elsewhere' || n.elsewhere ? 'hollow elsewhere' : n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
+    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : c}" data-node="${esc(n.id)}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
     const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
     if (n.kind === 'host') {  // the name above its line and, below it in plain words, what the provider does for it
       let name = n.label; const words = n.through ? 'requests pass through it' : 'it answers the name only';
@@ -339,11 +366,14 @@ function render(animate) {
            (textWidth(words, 11) <= room ? `<tspan class="n" x="${n.x + BAR + 6}" dy="21">${words}</tspan>` : '') + `</text>`;
       continue;
     }
-    let count = n.kind === 'caller' ? ` · calls ${esc([...new Set(n.out.map(l => l.b.label))].join(', '))}`
+    let count = n.kind === 'elsewhere' ? ` · in ${esc(where(n.label))}`
+      : n.kind === 'caller' ? ` · calls ${esc([...new Set(n.out.map(l => l.b.label))].join(', '))}` + (n.elsewhere ? ` · from ${esc(where(n.label))}` : '')
       : n.files.size ? ` · ${n.files.size}` + (n.ext && n.kind === 'org' ? ` + ${n.ext} by region` : '') + (n.out.some(l => l.kind === 'deploy') ? ', deployed on it' : '')
       : n.ext ? ` · ${n.ext}` : n.out.some(l => l.kind === 'deploy') ? ' · deployed on it' : '';
     // hostnames are named as hostnames, beside any count of files and never added to it; a repository's own are drawn next to it
     if (n.hosts.size && n.kind !== 'repo') count += (count ? ', ' : ' · ') + plural(n.hosts.size, 'hostname', 'hostnames');
+    // a constructed example is named on its bar where the words fit before the next column; its detail says so either way
+    if (n.kind === 'caller' || n.kind === 'repo' && textWidth(n.label, 12, 650) + textWidth(count + mark(n.label), 11) <= room) count += mark(n.label);
     h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${esc(n.label)}<tspan class="n">${count}</tspan></text>`;
     const marks = [];
     if (n.q.length) marks.push(['?', plural(n.q.length, 'open question', 'open questions')]);
@@ -410,6 +440,8 @@ function linkDetail(l) {
   if (l.kind === 'calls') { const x = l.meta[0];
     return `<h2>${esc(x.caller)} calls ${esc(x.callee)}</h2><p>${plural(x.files, 'file names', 'files name')} the address of an app that ${esc(x.callee)} deploys (${esc(x.apps.join(', '))})` +
       (x.behind ? `; ${plural(x.behind, 'more file imports', 'more files import')} them, up to ${x.deepest} imports away` : '') + `.</p><p class="ev">${esc(x.example)}</p>` +
+      (onward(x).length ? `<p>${esc(x.callee)} does not reach ${esc(state.org)} itself; it calls on: ${[x.callee, ...onward(x)].map(named).join(' → ')}, which does.</p>` : '') +
+      (state.ws && wsOf(x.caller) !== wsOf(x.callee) ? `<p><b>Crosses from ${esc(where(x.caller))} into ${esc(where(x.callee))}.</b> Files outside ${esc(wsLabel(state.ws))} are not counted here.</p>` : '') +
       `<p class="hint">The call reaches whatever ${esc(x.callee)}'s code reaches. Which request needs which provider is not modelled.</p>`; }
   if (l.kind === 'front') { const host = l.a.kind === 'host' ? l.a : l.b, s = l.meta[0].service;
     return `<h2>${esc(s)} is in front of ${esc(host.label)}</h2><p>${host.through ? `Requests for this name pass through ${esc(s)}` : `${esc(s)} answers this name only`}.</p>` + frontNote(l.meta) + frontList(l.meta); }
@@ -430,11 +462,13 @@ function linkDetail(l) {
 function nodeDetail(n) {
   let h = `<h2>${esc(n.label)}</h2>`;
   const rows = [...new Set(n.in.concat(n.out).flatMap(l => l.rows))];
+  if ((n.kind === 'repo' || n.kind === 'caller') && mark(n.label)) h += `<p class="hint">In ${esc(where(n.label))}.</p>`;
   if (n.kind === 'org') h += orgFacts(n.label);
   if (n.kind === 'service') { const s = D.services[n.label] || {}; h += `<p>${esc(s.kind || '')} service${s.operators && s.operators.length ? ', ' + esc(s.operators.join('; ')) : ''}.</p>`; }
   if (n.kind === 'region') return linkDetail(n.in[0]);
   if (n.kind === 'host') return linkDetail(n.out[0]);
-  if (n.kind === 'caller') return h + `<p>Does not reach ${esc(state.org)} itself. It calls a repository that does.</p>` + n.out.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
+  if (n.kind === 'elsewhere') return h + `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}. Its code reaches ${esc(state.org)}; its files are not counted here.</p>` + n.in.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
+  if (n.kind === 'caller') return h + (n.elsewhere ? `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}: its files are not counted here.</p>` : '') + `<p>Does not reach ${esc(state.org)} itself. ${n.out.some(l => onward(l.meta[0]).length) ? 'It calls an app whose repository calls on to one that does.' : 'It calls a repository that does.'}</p>` + n.out.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
   if (n.files.size) h += `<p>${plural(n.files.size, 'file', 'files')} on the path to ${esc(state.org)}.</p>`;
   if (n.kind === 'repo') {
     if (n.dotN) h += `<p>${plural(n.dotN, 'more file sits', 'more files sit')} behind them through imports: ${n.dots.slice().sort((a, b) => a.hops - b.hops).map(d => `${d.n} at ${d.hops}`).join(', ')} imports away.</p>`;
@@ -451,7 +485,7 @@ function nodeDetail(n) {
 function overview() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
   const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dotN, 0), questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
-  const fronts = frontsOf(A, state.repo), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
+  const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
   // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
   $('#stats').innerHTML = (fronts.length ? '<div class="cap">In the code</div>' : '') +
@@ -460,19 +494,42 @@ function overview() {
       [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') : '');
   let h = '';
   const fetchOnly = files && [...files.files].every(f => !m.links.some(l => l.calls.has(f)));
-  if (!n) h += `<p>No file in the scanned code calls it.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + (A.regions.length ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '') + '</p>';
+  if (!n) h += `<p>No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '') + '</p>';
   else if (fetchOnly) h += `<p>None of the files calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.</p>`;
-  A.regions.filter(g => !state.repo || g.repo === state.repo).forEach(g => h += `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
+  A.regions.filter(g => inView(g.repo)).forEach(g => h += `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
     `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`);
   if (fronts.length) h += '<h3>In front of it</h3>' + frontNote(fronts) + frontList(fronts);
   if (questions.size) h += '<h3>Not evidenced, on this path</h3>' + questionList([...questions.values()].slice(0, 5)) + (questions.size > 5 ? `<p class="hint">and ${questions.size - 5} more; point at a “?” to see which.</p>` : '');
-  const chain = A.longest.find(x => m.byId.has('R:' + x.callee) && (!state.repo || x.caller === state.repo || x.callee === state.repo));
-  if (chain) h += '<h3>The longest chain, end to end</h3><ol class="ev">' + chain.imports.slice(0, -1).map(s => `<li>${esc(chain.caller)}/${esc(s)} imports</li>`).join('') +
-    `<li>${esc(chain.caller)}/${esc(chain.imports[chain.imports.length - 1])} calls the app ${esc(chain.app)}</li>` +
-    `<li>${esc(chain.callee)}/${esc(chain.file)} reaches ${esc(chain.chain[0])} (${esc(chain.via)})</li><li>${esc(chain.chain.join(' → '))}</li></ol>`;
-  const aside = A.aside.filter(a => !state.repo || a.repo === state.repo);
+  // one workspace: the calls that leave it and the calls that come in, each named after the other workspace
+  if (state.ws) {
+    const out = A.across.filter(x => inView(x.caller) && !inWs(x.callee));
+    const outAside = A.aside.filter(a => a.callee && inView(a.repo) && !inWs(a.callee));
+    const into = A.across.filter(x => !inWs(x.caller) && inView(x.callee)).map(x => ({ repo: x.caller, callee: x.callee, files: x.files, example: x.example, script: false }))
+      .concat(A.aside.filter(a => a.callee && !inWs(a.repo) && inView(a.callee)).map(a => ({ ...a, script: true })));
+    if (out.length || outAside.length) h += '<h3>Crosses into another workspace</h3><ul class="ev">' +
+      out.map(x => `<li>${esc(x.caller)} calls ${esc(x.callee)}, in ${esc(where(x.callee))}: ${plural(x.files, 'file', 'files')}, e.g. ${esc(x.example)}` +
+        (onward(x).length ? `; ${esc(x.callee)} does not reach it itself, it calls on: ${[x.callee, ...onward(x)].map(named).join(' → ')}` : '') + '</li>').join('') +
+      outAside.map(a => `<li>${esc(a.repo)} calls ${esc(a.callee)}, in ${esc(where(a.callee))}: ${plural(a.files, 'script', 'scripts')} set aside (benchmark, probe or spike), e.g. ${esc(a.example)}</li>`).join('') +
+      `</ul><p class="hint">The call is kept. It reaches ${esc(state.org)} through the other workspace's code, whose files are not counted here.</p>`;
+    if (into.length) h += '<h3>Called from another workspace</h3><ul class="ev">' +
+      into.map(a => `<li>${esc(a.repo)}, in ${esc(where(a.repo))}, calls ${esc(a.callee)}: ${plural(a.files, a.script ? 'script' : 'file', a.script ? 'scripts' : 'files')}${a.script ? ' set aside (benchmark, probe or spike)' : ''}, e.g. ${esc(a.example)}</li>`).join('') +
+      '</ul><p class="hint">Their files are another workspace\'s and are not counted here.</p>';
+  }
+  // the longest chain: imports up to the file that calls, each further call from the called app's repository, then the file that reaches the provider
+  const last = x => x.reaches_from || x.callee, onChain = x => [x.caller, x.callee, ...(x.onward_repos || []), last(x)];
+  const chain = (state.ws ? (A.longest_in || {})[state.ws] || [] : A.longest).find(x => (state.ws || m.byId.has('R:' + last(x))) && (!state.repo || onChain(x).includes(state.repo)));
+  if (chain) {
+    const crossing = repo => state.ws && !inWs(repo) ? ', crossing into ' + esc(where(repo)) : '';
+    const further = (chain.onward_files || []).map((f, i) => `<li>${esc(f)} calls the app ${esc(chain.onward_apps[i])}${crossing(chain.onward_repos[i])}</li>`).join('');
+    h += '<h3>The longest chain, end to end</h3>' + (!state.ws && built(chain.caller) ? `<p class="hint">In ${esc(where(chain.caller))}.</p>` : '') +
+      '<ol class="ev">' + chain.imports.slice(0, -1).map(s => `<li>${esc(chain.caller)}/${esc(s)} imports</li>`).join('') +
+      `<li>${esc(chain.caller)}/${esc(chain.imports[chain.imports.length - 1])} calls the app ${esc(chain.app)}${crossing(chain.callee)}</li>` + further +
+      `<li>${esc(last(chain))}/${esc(chain.file)} reaches ${esc(chain.chain[0])} (${esc(chain.via)})</li><li>${esc(chain.chain.join(' → '))}</li></ol>` +
+      (further ? '<p class="hint">From one call to the next the link is the repository the app is deployed from, not a path through its code.</p>' : '');
+  }
+  const aside = A.aside.filter(a => inView(a.repo));
   if (aside.length) h += '<h3>Set aside, not counted</h3><p class="hint">Benchmark, probe and spike scripts, recognised by their path.</p><ul class="ev">' +
-    aside.map(a => `<li>${esc(a.repo)}: ${plural(a.files, 'script', 'scripts')} ${a.callee ? 'calling ' + esc(a.callee) : 'reaching it'}, e.g. ${esc(a.example)}</li>`).join('') + '</ul>';
+    aside.map(a => `<li>${esc(a.repo)}: ${plural(a.files, 'script', 'scripts')} ${a.callee ? 'calling ' + esc(a.callee) + (state.ws && !inWs(a.callee) ? ', crossing into ' + esc(where(a.callee)) : '') : 'reaching it'}, e.g. ${esc(a.example)}</li>`).join('') + '</ul>';
   h += `<p class="hint" style="margin-top:10px">Point at a bar or a band to see the evidence behind it. Click to keep it open.</p>`;
   return h;
 }
@@ -482,11 +539,11 @@ function detail() {
   $('#detail').innerHTML = n ? nodeDetail(n) : l ? linkDetail(l) : overview();
 }
 function table() {
-  const rows = M.A.rows.filter(r => !state.repo || r.repo === state.repo);
+  const rows = M.A.rows.filter(r => inView(r.repo));
   $('#table').innerHTML = '<table><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>How</th><th>Evidence</th></tr>' +
     rows.map(r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td><td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`).join('') + '</table>' +
     (rows.length ? '' : '<p class="hint">No file calls it.</p>');
-  const fronts = frontsOf(M.A, state.repo);
+  const fronts = frontsOf(M.A);
   if (fronts.length) $('#table').innerHTML += '<p class="hint" style="margin:14px 0 0">In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys).</p>' +
     '<table><tr><th>Repository</th><th>Hostname</th><th>Leads to the app</th><th>Chain</th><th>How</th><th>Evidence</th></tr>' +
     fronts.map(f => `<tr><td>${esc(f.repo)}</td><td>${esc(f.host)}</td><td>${esc(f.app)}</td><td>${esc(f.chain.join(' → '))}</td><td>${how(f)}</td><td>${esc(f.evidence)}${f.basis ? '; leads to the app because ' + esc(f.basis) : ''}</td></tr>`).join('') + '</table>';
@@ -495,26 +552,46 @@ function table() {
 // ---- controls
 function refresh(animate) {
   const A = D.answers[state.org];
-  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].sort();
+  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].filter(inWs).sort();
   if (state.repo && !repos.includes(state.repo)) state.repo = '';
-  $('#repo').innerHTML = `<option value="">All projects (${repos.length})</option>` + repos.map(r => `<option${r === state.repo ? ' selected' : ''}>${esc(r)}</option>`).join('');
+  $('#repo').innerHTML = `<option value="">All projects (${repos.length})</option>` + repos.map(r => `<option value="${esc(r)}"${r === state.repo ? ' selected' : ''}>${esc(r)}${mark(r)}</option>`).join('');
   $('#org').value = state.org;
   $('#note').textContent = `Ownership as of ${D.as_of}. Tests, benchmarks and spikes are left out. Fallbacks are not subtracted: a documented local alternative is noted in the evidence.`;
-  history.replaceState(null, '', '#' + new URLSearchParams(state.repo ? { org: state.org, repo: state.repo } : { org: state.org }));
+  const chosen = WS.workspaces.find(w => w.key === state.ws);
+  const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
+  $('#ws').value = state.ws; $('#scope').hidden = !chosen && !examples.length;
+  if (!chosen && examples.length) $('#scope').innerHTML = `Showing all workspaces together, ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')} included: ` +
+    `${plural(examples.reduce((n, w) => n + w.repos.length, 0), 'repository', 'repositories')} written for this project, counted with the rest. Choose a workspace to read one on its own.`;
+  if (chosen) $('#scope').innerHTML = `Showing the workspace <b>${esc(chosen.label)}</b>: ${plural(chosen.repos.length, 'repository', 'repositories')}. Only its files are counted. ` +
+    'A call that leaves it, or comes in from another workspace, is kept and named after that workspace.';
+  history.replaceState(null, '', '#' + new URLSearchParams({ org: state.org, ...(state.ws ? { ws: state.ws } : {}), ...(state.repo ? { repo: state.repo } : {}) }));
   M = build(); layout(M); render(animate); detail(); table(); $('#tablebtn').textContent = tableLabel();
 }
-const names = Object.keys(D.answers).sort((a, b) => fileCount(D.answers[b]) - fileCount(D.answers[a]) || a.localeCompare(b));
-const reach = a => [fileCount(a) ? plural(fileCount(a), 'file', 'files') : a.deploys.length ? plural(new Set(a.deploys.map(d => d.repo)).size, 'deployment', 'deployments') : '',
-  a.fronts.length ? plural(frontsOf(a).length, 'hostname', 'hostnames') + ' by an account' : ''].filter(Boolean).join(', ') || 'a region a repository names';
-$('#org').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} · ${reach(D.answers[n])}</option>`).join('');
-const hash = new URLSearchParams(location.hash.slice(1));
-state.org = D.answers[hash.get('org')] ? hash.get('org') : (D.answers.Amazon ? 'Amazon' : names[0]);
-state.repo = hash.get('repo') || '';
+// what the organisation list says beside each name: counted for the workspace on screen, or for all of them
+const reach = a => { const deployed = new Set(a.deploys.filter(d => inWs(d.repo)).map(d => d.repo)).size, fronts = frontsOf(a, inWs).length;
+  return [fileCount(a) ? plural(fileCount(a), 'file', 'files') : deployed ? plural(deployed, 'deployment', 'deployments') : '',
+    fronts ? plural(fronts, 'hostname', 'hostnames') + ' by an account' : ''].filter(Boolean).join(', ') || (a.regions.some(g => inWs(g.repo)) ? 'a region a repository names' : a.across.some(x => inWs(x.caller) && !inWs(x.callee)) ? 'through a call into another workspace' : 'nothing in this workspace'); };
+function orgOptions() {
+  const names = Object.keys(D.answers).sort((a, b) => fileCount(D.answers[b]) - fileCount(D.answers[a]) || a.localeCompare(b));
+  $('#org').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} · ${reach(D.answers[n])}</option>`).join('');
+  return names;
+}
+// the choice lives in the link: read on arrival, and again when a link to another view is opened on this page
+const fromLink = () => { const hash = new URLSearchParams(location.hash.slice(1));
+  state.ws = WS.workspaces.some(w => w.key === hash.get('ws')) ? hash.get('ws') : '';
+  const names = orgOptions();
+  state.org = D.answers[hash.get('org')] ? hash.get('org') : (D.answers.Amazon ? 'Amazon' : names[0]);
+  state.repo = hash.get('repo') || ''; state.pinned = state.hover = null; };
+$('#ws').innerHTML = '<option value="">All workspaces</option>' + WS.workspaces.map(w => `<option value="${esc(w.key)}">${esc(w.label)} · ${plural(w.repos.length, 'repository', 'repositories')}</option>`).join('');
+$('#ws').parentElement.hidden = !WS.workspaces.length;  // a store built before workspaces existed: nothing to choose
+fromLink();
+addEventListener('hashchange', () => { fromLink(); refresh(true); });
+$('#ws').addEventListener('change', e => { state.ws = e.target.value; state.pinned = state.hover = null; orgOptions(); refresh(true); });
 $('#org').addEventListener('change', e => { state.org = e.target.value; state.pinned = state.hover = null; refresh(true); });
 $('#repo').addEventListener('change', e => { state.repo = e.target.value; state.pinned = state.hover = null; refresh(true); });
 $('#replay').addEventListener('click', () => render(true));
 $('#theme').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; });
-const tableLabel = () => $('#table').hidden ? (M && M.A.fronts.length ? 'Show every file and hostname as a table' : 'Show every file as a table') : 'Hide the table';
+const tableLabel = () => $('#table').hidden ? (M && frontsOf(M.A).length ? 'Show every file and hostname as a table' : 'Show every file as a table') : 'Hide the table';
 $('#tablebtn').addEventListener('click', e => { const t = $('#table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = tableLabel(); });
 const pick = e => { const g = e.target.closest('[data-node],[data-link]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { link: g.dataset.link }) : null; };
 svg.addEventListener('mousemove', e => { const a = pick(e); if (JSON.stringify(a) !== JSON.stringify(state.hover)) { state.hover = a; highlight(); detail(); } });
@@ -522,7 +599,7 @@ svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); deta
 svg.addEventListener('click', e => { state.pinned = pick(e); highlight(); detail(); });
 addEventListener('resize', () => { layout(M); render(false); });
 $('#foot').textContent = 'A band is as thick as the number of files on it. Dashed band: files that only fetch a file from the provider. Dotted band: a region the repository itself names. ' +
-  'Dashed line: deployed on it, where no file calls it. ' + (READS.length ? `Double line: not in the code. A hostname in a connected account (read ${READS.join(', ')}) leads to an app the repository deploys; ` +
+  'Dashed line: deployed on it, where no file calls it. ' + (WS.workspaces.length ? 'Hollow bar with a broken outline, when one workspace is shown: a repository in another workspace, on a call that crosses between them. ' : '') + (READS.length ? `Double line: not in the code. A hostname in a connected account (read ${READS.join(', ')}) leads to an app the repository deploys; ` +
   'solid where requests pass through the provider, broken where it answers the name only. Hostnames are counted as hostnames, never as files, and their bars have no size. ' : '') + 'Grey dots: files that import their way to a file on the path, fainter the further away. “?” marks something the graph does not know; ✓ something the agent found and code checked.';
 refresh(true);
 </script>
