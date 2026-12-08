@@ -1239,3 +1239,83 @@ to = "Hetzner"
 source = "https://www.hanko.io/dpa"
 as_of = "2026-12-08"
 note = "Schedule 3 of the data processing agreement authorises Hetzner Online GmbH for 'cloud hosting; computing; databases; storage; networking; backups', processing location Germany, with the same caveat as for Amazon Web Services."
+
+# ---- hosting hops for Mistral API and Gradium (added 2026-12-08). Rows only; no row above is changed.
+#
+# Mistral's list (https://trust.mistral.ai/subprocessors) has a "Products" column. Only rows that name
+# the API or all products are hops here; Scaleway, OVH, Megaport, Backblaze and Vultr are listed for
+# "Vibe Code Web" only and are left out. The page would not render in a browser on the day; its rows
+# were read twice through a fetch tool, with the same result.
+
+[[org]]
+name = "Microsoft"
+entity = "Microsoft Corp"
+incorporated_in = "US"
+note = "Washington, per the SEC record (stateOfIncorporation WA). Mistral's sub-processor list writes 'Microsoft Inc.'; it is taken to be this company. Read only as the far end of a hop: its terms and its EU contracting entity were not read."
+source = "https://data.sec.gov/submissions/CIK0000789019.json"
+as_of = "2026-12-08"
+
+[[org]]
+name = "CoreWeave"
+entity = "CoreWeave, Inc."
+incorporated_in = "US"
+note = "Delaware, per the SEC record (stateOfIncorporation DE). Read only as the far end of a hop."
+source = "https://data.sec.gov/submissions/CIK0001769628.json"
+as_of = "2026-12-08"
+
+# The next three rows have no pattern: nothing in a repository is recognised as them. Each exists as the far end of a hop.
+[[service]]
+name = "Microsoft cloud infrastructure"
+kind = "hosted"
+operator = "Microsoft"
+
+[[service]]
+name = "CoreWeave"
+kind = "hosted"
+operator = "CoreWeave"
+
+[[service]]
+name = "Scaleway"
+cloud = "scaleway"
+kind = "hosted"
+operator = "Scaleway"
+
+[[hop]]
+from = "Mistral API"
+rel = "HOSTED_ON"
+to = "Microsoft cloud infrastructure"
+source = "https://trust.mistral.ai/subprocessors"
+as_of = "2026-12-08"
+note = "The list names 'Microsoft Inc.' for 'Cloud Infrastructure', location 'Sweden, Norway', products 'Vibe, Studio / API'. It does not say which listed company carries a given request. The same list names 'Mistral Compute' for 'Cloud infrastructure' in France for all products, and does not say whose it is; no hop is recorded for it."
+
+[[hop]]
+from = "Mistral API"
+rel = "HOSTED_ON"
+to = "Google Cloud"
+source = "https://trust.mistral.ai/subprocessors"
+as_of = "2026-12-08"
+note = "The list names 'Google LLC' for 'Cloud Infrastructure', location 'Netherlands, Belgium, United States (US API endpoint)', products 'Vibe, Studio/API (US API)'. It does not say which listed company carries a given request."
+
+[[hop]]
+from = "Mistral API"
+rel = "HOSTED_ON"
+to = "CoreWeave"
+source = "https://trust.mistral.ai/subprocessors"
+as_of = "2026-12-08"
+note = "The list names 'CoreWeave Inc.' as 'Inference Provider', location 'EEA', products 'All SaaS'. It does not say which listed company carries a given request."
+
+[[hop]]
+from = "Gradium"
+rel = "HOSTED_ON"
+to = "AWS"
+source = "https://gradium.ai/privacy ; https://trust.gradium.ai/"
+as_of = "2026-12-08"
+note = "The privacy policy names 'hosting and inference providers (Amazon Web Services, Scaleway)'. The trust centre lists Amazon Web Services for 'Cloud Infrastructure', location 'EU, US', and Scaleway in France; it also lists Google Cloud Platform for 'Cloud services, starting on December 9, 2026', which is after this row's date, so no hop is recorded for it. Which host serves which of api.gradium.ai, eu.api.gradium.ai and us.api.gradium.ai is not stated."
+
+[[hop]]
+from = "Gradium"
+rel = "HOSTED_ON"
+to = "Scaleway"
+source = "https://gradium.ai/privacy ; https://trust.gradium.ai/"
+as_of = "2026-12-08"
+note = "The privacy policy names 'hosting and inference providers (Amazon Web Services, Scaleway)'. The trust centre lists Scaleway for 'Cloud Infrastructure', location 'France'."

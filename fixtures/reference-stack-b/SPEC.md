@@ -39,8 +39,8 @@ api  app/main.py → routes.py → db.py        ⟶ Aiven for PostgreSQL (Aiven 
                              → session.py   ⟶ Hanko Cloud
 narrator  app/worker.py                     ⟵ Aiven for Apache Kafka
           → places.py   ⟶ Overpass API (FOSSGIS e.V., DE)
-          → script.py   ⟶ Mistral API (Mistral AI, FR)
-          → voice.py    ⟶ Gradium (Gradium, FR)
+          → script.py   ⟶ Mistral API (Mistral AI, FR) ⟶ Microsoft, Google Cloud or CoreWeave (all US)
+          → voice.py    ⟶ Gradium (Gradium, FR) ⟶ AWS (Amazon.com, Inc., US) or Scaleway (FR)
           → storage.py  ⟶ Scaleway Object Storage, fr-par
 ```
 
@@ -61,7 +61,10 @@ Rows added to `seed/providers.toml` for this stack, all read on 8 December 2026:
 Scaleway, Mollie, Hanko and Hetzner; the services Scaleway Serverless Containers, Scaleway Object
 Storage, Scaleway Transactional Email, Mollie, Hanko Cloud, Hanko (the software, which can be run by
 anyone), Google Cloud and Hetzner (the last two have no pattern and exist as the far end of a hop);
-the hops from Mollie to Google Cloud and from Hanko Cloud to AWS and to Hetzner; the place Kiel; the cloud `scaleway` with the regions `fr-par` and `nl-ams`; three open questions. No
+the hops from Mollie to Google Cloud and from Hanko Cloud to AWS and to Hetzner; the place Kiel;
+and, for two operators that were already in the table, the hops from Mistral API to Microsoft, Google
+Cloud and CoreWeave and from Gradium to AWS and to Scaleway, with the organisations Microsoft and
+CoreWeave and three more services that exist only as the far end of a hop; the cloud `scaleway` with the regions `fr-par` and `nl-ams`; three open questions. No
 existing row was changed.
 
 | Operator | Entity, where incorporated | Parent | Where it runs, as far as a page says |
@@ -70,19 +73,18 @@ existing row was changed.
 | Mollie | Mollie B.V., NL (user agreement; GLEIF) | None stated; GLEIF records it as not public. A question is open. | The sub-processor list names Google Cloud Platform for disputes, invoicing and receipt capture. Where the payments API runs is not stated. Hop recorded, marked "in part". |
 | Hanko | Hanko GmbH, DE (legal notice; terms) | None named on the pages read; the register's shareholder list was not read | The data processing agreement authorises Amazon Web Services EMEA SARL and Hetzner Online GmbH for cloud hosting, both in Germany, and says a listed company is not necessarily in use yet. Two hops recorded. |
 | Aiven | existing row | existing row | On a cloud the customer chooses, by Aiven's own pages. The existing rows record no hop; a change is proposed, not made. |
-| Mistral AI | existing row | existing row | Its sub-processor list names several infrastructure companies. No hop in the existing row; a change is proposed, not made. |
-| Gradium | existing row | existing row | Its privacy page names Amazon Web Services and Scaleway as hosts. No hop in the existing row; a change is proposed, not made. |
+| Mistral AI | existing row | existing row | Its sub-processor list names Microsoft, Google and CoreWeave for the API, and "Mistral Compute" in France without saying whose it is. Three hops recorded; none for Mistral Compute. |
+| Gradium | existing row | existing row | Its privacy page names Amazon Web Services and Scaleway as hosts. Two hops recorded. Its trust centre lists Google Cloud Platform from 9 December 2026; no hop for that yet. |
 | FOSSGIS e.V. | existing row | existing row | Not stated on a page that could be read. |
 
 ## How the stack stands, as checked
 
 An illustration on a constructed example, from the store as scanned on 8 December 2026. Of the ten
 hosted services the three repositories reach, none has an operator whose group parent is incorporated
-outside the EU; two (Mollie, Hanko Cloud) are EU-operated with a recorded hop to a company incorporated
-outside the EU; eight are EU-operated with no hop recorded, which for Aiven, Mistral AI and Gradium is a gap in
-the seed and not a finding about them; none has an operator whose incorporation the source does not
-state. Section 1 of `queries.py` names `flanova-api` under Google, and `flanova-api` and `flanova-web` under
-Amazon.
+outside the EU; four (Gradium, Hanko Cloud, Mistral API, Mollie) are EU-operated with a recorded hop to
+a company incorporated outside the EU; six are EU-operated with no hop recorded, which for Aiven is a
+gap in the seed and not a finding about it; none has an operator whose incorporation the source does not
+state. Section 1 of `queries.py` names Flanova repositories under Amazon, Google, CoreWeave and Microsoft.
 
 ## Rebuilding the store with both fixtures
 
