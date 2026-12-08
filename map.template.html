@@ -82,6 +82,7 @@
   #detail p { margin: 0 0 4px; } #detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
   #detail a { color: inherit; } #detail ul { margin: 0; padding-left: 16px; } #detail li { margin-bottom: 3px; }
   .hint { color: var(--text-2); }
+  #detail .dns { color: var(--text-2); font-size: 12px; margin-top: 2px; }
   #table { font-size: 12.5px; } #table[hidden] { display: none; }
   #tablebtn { margin-top: 14px; width: 100%; }
   table { border-collapse: collapse; width: 100%; margin-top: 8px; } th, td { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
@@ -276,6 +277,22 @@ const SETS = {
 };
 const setOf = service => (D.region_set && D.region_set[service] && D.region_set[service].set) || 'none';
 const SET_ORDER = ['customer', 'provider', 'off-path', 'none'];
+// What public DNS showed for a hostname a project's code writes (resolve/, saved reads). It is shown as DNS
+// evidence with its date and places nothing: a DNS region is one asker's answer on one day, a front says who
+// fronts the name, a registry's holder says whose address it is.
+const CLOUDS = { aws: 'AWS', gcp: 'Google Cloud', azure: 'Azure' };
+const dnsOf = n => n.repos.flatMap(r => ((D.dns || {})[r + '|' + n.service] || []).map(d => ({ ...d, repo: r })));
+const dnsRegion = g => `${CLOUDS[g.cloud] || g.cloud} ${g.code}${g.label ? ', ' + g.label : ''}`;
+function dnsSaid(d, n) {
+  if (d.regions.length) {
+    const same = n.code && d.regions.some(g => g.code === n.code);
+    return `answered in ${d.regions.map(dnsRegion).join('; ')}. ` + (n.code ? (same ? 'The same region the code writes.' : `Not the ${n.code} the code writes.`) :
+      'One asker\'s answer on that day, not what the code states, so it is not placed on the map.');
+  }
+  if (d.fronts.length) return `fronted by ${d.fronts.join(', ')}. That says who fronts the name, not where the service behind it runs.`;
+  if (d.holders.length) return `answers from an address ${d.holders.join(', ')} holds, per the registry. That says whose address it is, not where the machine stands.`;
+  return 'gave no answer that names a provider.';
+}
 // A region is written for the route where the code calls a service itself. The same service can also be
 // reached behind another one (a gateway in front of a model host), and that route's region is not written.
 // A hop read from the very line the region was read from is the same route, not another one.
@@ -530,6 +547,7 @@ function detail() {
           (use.candidate ? `<div class="ev">a candidate, ${esc(use.candidate)}</div>` : '')) : '');
       for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file)' : ''}</div>`;
       if (!mine.some(x => x.evidence) && use) h += `<div class="ev">e.g. ${esc(use.example)}</div>`;
+      for (const d of dnsOf(n).filter(d => d.repo === repo)) h += `<div class="dns">Public DNS, ${esc(d.read)}: <span class="ev">${esc(d.host)}</span> ${esc(dnsSaid(d, n))}</div>`;
       h += '</li>';
     }
     h += '</ul>';
@@ -556,6 +574,9 @@ function panel() {
   if (state.lens === 'runs' && count.unk) {
     const by = {}; nodes.filter(n => !n.located).forEach(n => by[setOf(n.service)] = (by[setOf(n.service)] || 0) + 1);
     $('#stats').innerHTML += `<p class="hint split">Of the ${count.unk} with no region: ` + SET_ORDER.filter(k => by[k]).map(k => `${by[k]} ${esc(SETS[k].short)}`).join(', ') + '.</p>';
+    const answered = nodes.filter(n => !n.located && dnsOf(n).some(d => d.regions.length)).map(n => n.service);
+    if (answered.length) $('#stats').innerHTML += `<p class="hint split">Public DNS answered in a cloud region for ${answered.map(esc).join(' and ')}. ` +
+      `${answered.length === 1 ? 'It stays' : 'They stay'} on the shelf: a DNS answer is one asker's on one day, not what the code states.</p>`;
   }
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
   const off = undrawn(), list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
@@ -599,7 +620,10 @@ function panel() {
   if (!chosen && !examples.length && fixed.length) { $('#scope').hidden = false;
     $('#scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Drawn with the rest.`; }
   const cell = (n, lens) => {
-    if (lens === 'runs') return n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code';
+    if (lens === 'runs') {
+      const dns = [...new Set(dnsOf(n).flatMap(d => d.regions.map(g => `${dnsRegion(g)} (public DNS, ${d.read})`)))];
+      return (n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code') + (dns.length ? '; ' + dns.map(esc).join('; ') : '');
+    }
     if (!n.direct) return 'not recorded';
     return lens === 'signs' ? `${esc(signTarget(n.direct.op).name)}, ${esc(country(signCountry(n.direct.op)))}` : `${esc(ctrlTarget(n.direct.top).name)}, ${esc(country(ctrlCountry(n.direct.top)))}`;
   };

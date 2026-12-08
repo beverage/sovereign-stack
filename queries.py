@@ -140,6 +140,47 @@ SETTLES = {
     "provider": "the provider decides, for every customer: one fact from the provider would settle it everywhere",
     "off-path": "not on the path of a request the code makes (builds, signing, distribution)",
 }
+# What public DNS showed for the hostname a question's repository writes (resolve/, saved reads). It never
+# answers the question: a DNS region is one asker's answer on one day, a front says who fronts the name,
+# and a registry's holder says whose address it is. The answer prints it under the question, as that.
+DNS_NEAR = """
+MATCH (q:Question)-[:ABOUT]->(:Asset)-[:RESOLVED_AS]->(r:Resolution) WHERE q.id IN $ids
+OPTIONAL MATCH (r)-[:ANSWERS_IN]->(g:Region)
+OPTIONAL MATCH (r)-[:FRONTED_BY]->(fo:Org)
+OPTIONAL MATCH (r)-[h:ANSWERS_FROM {shows: 'holder'}]->(ho:Org)
+RETURN q.id AS id, r.name AS host, r.read AS read, collect(DISTINCT g.cloud + '|' + g.code + '|' + coalesce(g.label, '')) AS regions,
+       collect(DISTINCT fo.name) AS fronts, collect(DISTINCT ho.name) AS holders
+ORDER BY id, host
+"""
+DNS_SAYS = {
+    "regions": "one asker's answer on that day, not what the code states: the question stays open",
+    "fronts": "that says who fronts the name, not where the service behind it runs",
+    "holders": "that says whose address it is, not where the machine stands",
+}
+
+
+CLOUDS = {"aws": "AWS", "gcp": "Google Cloud", "azure": "Azure"}
+
+
+def dns_region(key: str) -> str:
+    """'aws|eu-central-1|Europe (Frankfurt)' as 'AWS eu-central-1, Europe (Frankfurt)'."""
+    cloud, code, label = (key.split("|") + ["", ""])[:3]
+    return f"{CLOUDS.get(cloud, cloud)} {code}" + (f", {label}" if label else "")
+
+
+def dns_line(r: dict) -> str:
+    """One saved DNS read, said as what it shows and no more."""
+    if r["regions"]:
+        what, says = "answered in " + "; ".join(dns_region(k) for k in r["regions"]), DNS_SAYS["regions"]
+    elif r["fronts"]:
+        what, says = "fronted by " + ", ".join(r["fronts"]), DNS_SAYS["fronts"]
+    elif r["holders"]:
+        what, says = "address held by " + ", ".join(r["holders"]) + " (per the registry)", DNS_SAYS["holders"]
+    else:
+        what, says = "no answer that names a provider", "nothing to read from it"
+    return f"public DNS, {r['read']}: {r['host']} {what}; {says}"
+
+
 UNKNOWN_SETTINGS = """
 MATCH (q:Question {status: 'open', kind: 'operator'}) WHERE $repo IS NULL OR q.repo = $repo
 RETURN count(q) AS n, collect(q.id)[0..8] AS ids
@@ -380,10 +421,15 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
     near = ask(conn, OPEN_NEAR, p, ws)
     if near:
         print("\n  Not evidenced, on this answer's path (open questions; `python -m memory show <id>`):")
+        dns: dict[str, list] = {}
+        for d in ask(conn, DNS_NEAR, {"ids": [r["id"] for r in near[:12]]}):
+            dns.setdefault(d["id"], []).append(d)
         for r in near[:12]:
             print(f"      {r['id']}: {r['text']}" + (f"  [searched {r['looks']}x, nothing found]" if r["looks"] else ""))
             if r.get("region_set") in SETTLES:
                 print(f"          {SETTLES[r['region_set']]}")
+            for d in dns.get(r["id"], []):
+                print(f"          {dns_line(d)}")
         if any(r.get("region_set") in SETTLES for r in near[:12]):
             print("      (who decides where a service runs is our classification of the product, with no source recorded yet)")
         if len(near) > 12:

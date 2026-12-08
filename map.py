@@ -79,6 +79,18 @@ DEPLOYS = "MATCH (r:Repo)-[d:DEPLOYS_TO]->(s:Service) RETURN r.name AS repo, s.n
 # Who decides where each service runs (seed/providers.toml, region_set): what would settle a missing region.
 REGION_SET = "MATCH (s:Service) WHERE s.region_set IS NOT NULL RETURN s.name AS name, s.region_set AS set, s.region_note AS note"
 REPOS = "MATCH (r:Repo) RETURN r.name AS name, r.commit AS commit ORDER BY name"
+# What public DNS showed for a hostname a project's own code writes for a service (resolve/, saved reads).
+# Never a region the code states: the page shows it as DNS evidence with its date, and places nothing by it.
+DNS = """
+MATCH (a:Asset)-[:RESOLVED_AS]->(r:Resolution), (a)-[:OF]->(s:Service)
+OPTIONAL MATCH (r)-[:ANSWERS_IN]->(g:Region)
+OPTIONAL MATCH (r)-[:FRONTED_BY]->(fo:Org)
+OPTIONAL MATCH (r)-[:ANSWERS_FROM {shows: 'holder'}]->(ho:Org)
+RETURN a.repo AS repo, s.name AS service, r.name AS host, r.read AS read,
+       collect(DISTINCT g.cloud + '|' + g.code + '|' + coalesce(g.label, '')) AS regions,
+       collect(DISTINCT fo.name) AS fronts, collect(DISTINCT ho.name) AS holders
+ORDER BY repo, service, host
+"""
 
 
 def world_outline(path: Path) -> dict:
@@ -133,6 +145,16 @@ def world_outline(path: Path) -> dict:
     return out
 
 
+def dns_reads(rows: list[dict]) -> dict:
+    """The saved DNS reads by 'repo|service': each hostname, its date, and what it showed."""
+    out: dict[str, list] = {}
+    for r in rows:
+        regions = [dict(zip(("cloud", "code", "label"), k.split("|"))) for k in r["regions"]]
+        out.setdefault(f"{r['repo']}|{r['service']}", []).append(
+            {"host": r["host"], "read": r["read"], "regions": regions, "fronts": r["fronts"], "holders": r["holders"]})
+    return out
+
+
 def collect(conn, outline: Path) -> dict:
     rows = lambda q: [dict(r) for r in conn.execute(q)]
     services: dict[str, list] = {}
@@ -157,6 +179,7 @@ def collect(conn, outline: Path) -> dict:
                                                  "candidate": r["candidate"], "example": r["example"]} for r in rows(USES)},
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
         "region_set": {r["name"]: {"set": r["set"], "note": r["note"]} for r in rows(REGION_SET)},
+        "dns": dns_reads(rows(DNS)),
         "world": world_outline(outline),
     }
 

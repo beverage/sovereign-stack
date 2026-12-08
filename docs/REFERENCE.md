@@ -205,6 +205,11 @@ uv run python map.py
   everywhere; or it is off the request path (builds, signing, distribution). The classification is ours,
   from general knowledge of each product, with no source recorded yet, and the page says so. The what-if
   answer prints the same line under each open region question.
+  What public DNS showed for a hostname a project writes (see "A third source: public DNS") is shown
+  under that project in the detail, in the table, and as a line under the shelf split naming the services
+  DNS answered in a cloud region for (Grafana Cloud and Payflows today). It places nothing: such a
+  service stays on the shelf. Where the code writes a region too, the detail says whether DNS agrees
+  (payflows-hackathon's Cognito host does). The what-if prints the same reads under each open region question.
   A region is tied to its route. The region written for a service is for the route where the code calls
   it itself; when the same project also reaches that service behind another one (move-together's Bedrock,
   `eu-west-3` for the direct route, also reached behind the Qovery AI gateway), the pin says "direct route
@@ -437,8 +442,8 @@ What an address shows is read strictly:
 
 - **An address in a regional range** (an AWS region, a Google Cloud region, an Azure region) shows
   where the name answered on that date, for that asker. It is recorded as DNS evidence with its date,
-  on its own edge (`ANSWERS_IN`), never as the code's `IN`: a page that reads only `IN` never shows it,
-  and the region question stays open.
+  on its own edge (`ANSWERS_IN`), never as the code's `IN`: no pin is drawn from it, and the region
+  question stays open. The map and the what-if show it as DNS evidence, with its date.
 - **An anycast or CDN address** (Cloudflare, CloudFront, Global Accelerator, Fastly, Google's own
   network, Azure Front Door) says who fronts the name, not where the service runs. `FRONTED_BY`, no
   region.
