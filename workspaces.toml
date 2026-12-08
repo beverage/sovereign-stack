@@ -63,3 +63,8 @@ zones = [
 name = "Reference stack"
 constructed = true
 repos_under = ["fixtures/reference-stack/*"]
+
+[reference-stack-b]
+name = "Reference stack B"
+constructed = true
+repos_under = ["fixtures/reference-stack-b/*"]
