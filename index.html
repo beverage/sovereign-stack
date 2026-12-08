@@ -108,12 +108,14 @@
   .told .fold > :first-child { margin-top: 0; }
   .told .light { margin: 0 0 8px; }
   #v-breaks #b-detail .light[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
-  .told .about .foot { margin: 0 0 6px; }
+  #v-breaks .about .foot { margin: 0 0 8px; }
   .told .about summary::after { margin-left: auto; }
   /* with the table on screen there is no graph to point at or to light */
   body[data-show="table"] #b-detail .start, body[data-show="table"] #b-detail .light { display: none; }
   @media (prefers-reduced-motion: reduce) { .told summary::after { transition: none; } }
   /* the browser's own surfaces, in the page's colours */
+  .view :is(p, li, td, .note, .hint, summary) { text-wrap: pretty; }
+  .lede h1 { text-wrap: balance; }
   ::selection { background: color-mix(in srgb, var(--eu) 32%, transparent); }
   html { scrollbar-color: var(--line) transparent; accent-color: var(--eu); }
   .view table { font-variant-numeric: tabular-nums; }
@@ -191,12 +193,12 @@
   #v-breaks #b-detail p { margin: 0 0 4px; }
   #v-breaks #b-detail ul, #v-breaks #b-detail ol { margin: 0; padding-left: 16px; }
   #v-breaks #b-detail li { margin-bottom: 4px; }
-  #v-breaks #b-detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  #v-breaks #b-detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
   #v-breaks .hint { color: var(--text-2); }
   #v-breaks table { border-collapse: collapse; width: 100%; margin-top: 8px; }
   #v-breaks th, #v-breaks td { text-align: left; padding: 3px 8px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
-  #v-breaks th { color: var(--text-2); font-weight: 600; font-size: 11px; }
-  #v-breaks .foot { color: var(--text-2); font-size: 11px; margin: 12px 0 0; }
+  #v-breaks th { color: var(--text-2); font-weight: 600; font-size: 11.5px; }
+  #v-breaks .foot { color: var(--text-2); font-size: 12px; margin: 12px 0 0; }
   #v-breaks .foot + .foot { margin-top: 6px; }
   #v-breaks #b-moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; }
   #v-breaks #b-moves[hidden] { display: none; }
@@ -204,7 +206,7 @@
   #v-breaks #b-moves ul { margin: 0; padding: 0; list-style: none; }
   #v-breaks #b-moves li { margin-bottom: 6px; }
   #v-breaks #b-moves p { margin: 4px 0 0; }
-  #v-breaks #b-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  #v-breaks #b-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
   /* ==== Where it runs */
   #v-where #w-map { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; width: 100%; height: calc(100% - var(--top) - var(--lede) - var(--key)); display: block; cursor: grab; touch-action: none; }
   #v-where #w-map.dragging { cursor: grabbing; }
@@ -230,11 +232,12 @@
   #v-where .who rect.mark { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
   #v-where .who.way rect.mark { fill: var(--surface); stroke: var(--c); stroke-width: 1.6; }
   #v-where .who text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; }
-  #v-where .who text.place { fill: var(--text-2); font-size: 11px; }
+  #v-where .who text.place { fill: var(--text-2); font-size: 11.5px; }
   #v-where .who text tspan.aside { fill: var(--text-2); }
   #v-where .who circle.key { fill: var(--c); }
   #v-where .who line.lead { stroke: var(--text-2); stroke-width: .8; opacity: .7; }
   #v-where .dim .arc, #v-where .dim .pin, #v-where .dim .who text.name, #v-where .dim .who circle.key, #v-where .dim .who line.lead { opacity: .12; }
+  #v-where .dim .who:not(:has(.name.on)) :is(text.place, rect.mark) { opacity: .12; }  /* a city and a marker fade with the companies they belong to */
   #v-where .dim .arc.on { opacity: 1; stroke-width: 2.2; }
   #v-where .dim .pin.on, #v-where .dim .who text.name.on, #v-where .dim .who circle.key.on { opacity: 1; }
   #v-where #w-panel { position: fixed; top: var(--top); right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
@@ -256,22 +259,22 @@
   #v-where #w-detail h2 { font-size: 14px; margin: 0 0 2px; }
   #v-where #w-detail h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 3px; font-weight: 600; }
   #v-where #w-detail p { margin: 0 0 4px; }
-  #v-where #w-detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  #v-where #w-detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
   #v-where #w-detail a { color: inherit; }
   #v-where #w-detail ul { margin: 0; padding-left: 16px; }
   #v-where #w-detail li { margin-bottom: 3px; }
   #v-where .hint { color: var(--text-2); }
   #v-where table { border-collapse: collapse; width: 100%; margin-top: 8px; }
   #v-where th, #v-where td { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
-  #v-where th { color: var(--text-2); font-weight: 600; font-size: 11px; }
-  #v-where .foot { color: var(--text-2); font-size: 11px; margin-top: 12px; }
+  #v-where th { color: var(--text-2); font-weight: 600; font-size: 11.5px; }
+  #v-where .foot { color: var(--text-2); font-size: 12px; margin-top: 12px; }
   #v-where #w-moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; }
   #v-where #w-moves[hidden] { display: none; }
   #v-where #w-moves h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 0 0 4px; font-weight: 600; }
   #v-where #w-moves ul { margin: 0; padding: 0; list-style: none; }
   #v-where #w-moves li { margin-bottom: 6px; }
   #v-where #w-moves p { margin: 4px 0 0; }
-  #v-where #w-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  #v-where #w-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
   /* ==== A narrow screen: one column that scrolls. The answer, then the choices, then the table or the picture, then the
      detail of what is chosen in it. Nothing is laid over anything else; the header stays at the top. */
   @media (max-width: 899px) {
@@ -300,12 +303,14 @@
     .view .sheet { order: 3; padding: 12px 16px 20px; overflow-x: auto; }
     body[data-show="table"] #v-breaks #b-wrap, body[data-show="table"] #v-where #w-map { display: none; }
     .view .told { order: 4; padding: 14px 16px 32px; }
+    /* in one column nothing sits beside the note to keep still: it takes only its own lines */
+    #b-lensnote > span:not(.is), #w-note > span:not(.is) { display: none; }
     /* a table too wide for the screen becomes one card a row, each value under its column's name */
     #v-breaks .sheet :is(table, tbody, tr, td), #v-where .sheet :is(table, tbody, tr, td) { display: block; }
     #v-breaks .sheet tr:has(th), #v-where .sheet tr:has(th) { display: none; }
     #v-breaks .sheet tr, #v-where .sheet tr { padding: 9px 0; border-bottom: 1px solid var(--line); }
     #v-breaks .sheet td, #v-where .sheet td { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 1px 0; border: 0; overflow-wrap: anywhere; }
-    #v-breaks .sheet td::before, #v-where .sheet td::before { content: attr(data-label); color: var(--text-2); font-size: 11px; padding-top: 1px; }
+    #v-breaks .sheet td::before, #v-where .sheet td::before { content: attr(data-label); color: var(--text-2); font-size: 11.5px; padding-top: 1px; }
     #v-breaks .sheet td:first-child, #v-where .sheet td:first-child { font-weight: 600; }
     /* a finger needs more than a pointer */
     .seg button { padding: 12px 4px; }
@@ -1275,6 +1280,7 @@ addEventListener('keydown', e => { if (SHELL.view !== 'breaks') return;
   if (e.key === 'Escape' && state.pinned && state.pinned.chain) { state.pinned = null; highlight(); detail(); SHELL.say('breaks', 'The graph shows every chain again.'); return; }
   const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
 // Where it runs has read the store: the bands it colours can now be coloured
+SHELL.touch.addEventListener('change', () => { if (M) detail(); });  // a tablet docked or undocked: point, or tap
 addEventListener('shell:data', () => { if (!M) return; lensPanel(); if (state.lens !== 'controls') { recolour(); table(); } });
 const pick = e => { const g = e.target.closest('[data-node],[data-link]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { link: g.dataset.link }) : null; };
 svg.addEventListener('mousemove', e => { const a = pick(e); if (JSON.stringify(a) !== JSON.stringify(state.hover)) { state.hover = a; highlight(); detail(); } });
@@ -1799,6 +1805,7 @@ function setLens(lens) {
 }
 
 document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
+SHELL.touch.addEventListener('change', () => detail());  // a tablet docked or undocked: point, or tap
 addEventListener('keydown', e => { if (SHELL.view !== 'where') return; const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
 // What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
 // (served by serve.py, it grows) shows the same workspace and project, or shows them once they are there.
