@@ -52,6 +52,18 @@
         "8768"
       ],
       "port": 8768
+    },
+    {
+      "name": "shell-static-files",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8769",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8769
     }
   ]
 }

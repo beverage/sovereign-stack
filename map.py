@@ -1,12 +1,12 @@
 """Draw the store as a map: where each dependency runs, who you sign with, and who controls it.
 
-Reads stack.rl read-only and writes one self-contained HTML page (map.html). Nothing on the page is
+Builds, from a store read read-only, the data of the Where it runs view (pages.py bakes it into index.html;
+serve.py hands it to a live page). Nothing on the page is
 typed in by hand: every pin, line and label comes from a query below, and each carries the evidence
 the scan recorded. A dependency with no region written in the code is shown as such, not placed.
 """
 from __future__ import annotations
 
-import argparse
 import datetime
 import json
 from pathlib import Path
@@ -152,28 +152,3 @@ def collect(conn, outline: Path) -> dict:
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
         "world": world_outline(outline),
     }
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--store", default="stack.rl")
-    ap.add_argument("--out", type=Path, default=HERE / "map.html")
-    ap.add_argument("--outline", type=Path, default=HERE / "seed" / "world-110m.json")
-    args = ap.parse_args()
-    conn = relate.connect(args.store, read_only=True)
-    data = collect(conn, args.outline)
-    conn.close()
-    template = (HERE / "map.template.html").read_text(encoding="utf-8")
-    # "</" is escaped so that no text from a scanned repository can close the script element.
-    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
-    args.out.write_text(template.replace("/*DATA*/null", payload), encoding="utf-8")
-    located = sum(1 for a in data["assets"] if a["code"])
-    print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['assets'])} assets, "
-          f"{located} with a region written down, {len(data['orgs'])} organisations, {len(data['repos'])} repositories, "
-          f"{len(data['workspaces']['workspaces'])} workspaces")
-    if data["world"].get("missing"):
-        print(f"  no country outlines: seed/{data['world']['missing']} is not there, so the page draws pins on a blank sea")
-
-
-if __name__ == "__main__":
-    main()

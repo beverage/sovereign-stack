@@ -145,7 +145,8 @@ You need [`uv`](https://docs.astral.sh/uv/).
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
 ```
 
-The pages, served from the committed store, at `http://127.0.0.1:8765/blast.html`:
+The page, What breaks and Where it runs as two views, served from the committed store at
+`http://127.0.0.1:8765/` (or open `index.html` from disk: the same page, baked from `stack.rl` by `pages.py`):
 
 ```bash
 uv run python serve.py --store stack.rl

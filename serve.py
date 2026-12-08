@@ -1,12 +1,13 @@
-"""Serve the two pages from a store while it grows.
+"""Serve the page from a store while it grows: What breaks and Where it runs, two views of one page.
 
     uv run python serve.py                     # grown.live if it is there, else stack.live, else stack.rl
     uv run python serve.py --store <store>
 
-blast.py and map.py write each page once, with its data baked in. This serves the same two templates
-with no data in them: each page then asks for its data, and asks again every few seconds, so a store
-an agent is growing is drawn as it grows. The data is what the generators bake in, computed by their
-own functions (blast.build, map.collect); no query is repeated here.
+pages.py writes the page once, with its data baked in (index.html). This serves the same template with
+no data in it: each view then asks for its data, and asks again every few seconds, so a store an agent
+is growing is drawn as it grows. The data is what pages.py bakes in, computed by the same functions
+(blast.build, map.collect); no query is repeated here. blast.html and map.html, the old addresses, are
+served as they are: each sends its link on to the view it was.
 
 It listens on 127.0.0.1 only, uses the standard library only, and opens the store read-only, afresh
 for every read. A store is read again only when one of its files has changed, and a page is told to
@@ -36,7 +37,7 @@ from urllib.parse import parse_qs, urlsplit
 import relate
 
 import blast
-import map as map_page  # the generator of map.html, not the built-in
+import map as map_page  # the data of Where it runs, not the built-in
 
 HERE = Path(__file__).resolve().parent
 DEFAULTS = ("grown.live", "stack.live", "stack.rl")
@@ -146,7 +147,7 @@ class Feed:
 def handler(store: Path, port: int) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
     pages = {"/": "index.template.html", "/index.html": "index.template.html",
-             "/blast.html": "blast.template.html", "/map.html": "map.template.html"}
+             "/blast.html": "blast.html", "/map.html": "map.html"}  # the old addresses: redirects to a view
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -164,7 +165,7 @@ def handler(store: Path, port: int) -> type[BaseHTTPRequestHandler]:
             url = urlsplit(self.path)
             if self.headers.get("Host") not in hosts:  # asked for under another name: not this machine's own browser
                 self.send(403, "text/plain; charset=utf-8", b"this server answers on 127.0.0.1 only\n")
-            elif url.path in pages:  # the template as it is: with no data baked in, the page asks for it
+            elif url.path in pages:  # the template as it is (with no data baked in, the page asks for it), or an old address
                 self.send(200, "text/html; charset=utf-8", (HERE / pages[url.path]).read_bytes())
             elif url.path in feeds:
                 have = parse_qs(url.query).get("have", [None])[0]
@@ -191,9 +192,8 @@ def main() -> None:
     store = args.store or next((HERE / name for name in DEFAULTS if (HERE / name).exists()), HERE / DEFAULTS[-1])
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(store.resolve(), args.port))
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
-    print(f"  both views     http://127.0.0.1:{args.port}/")
-    print(f"  what breaks    http://127.0.0.1:{args.port}/blast.html")
-    print(f"  where it runs  http://127.0.0.1:{args.port}/map.html", flush=True)
+    print(f"  what breaks    http://127.0.0.1:{args.port}/#view=breaks")
+    print(f"  where it runs  http://127.0.0.1:{args.port}/#view=where", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

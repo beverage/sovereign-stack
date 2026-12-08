@@ -359,7 +359,7 @@ const SHELL = (() => {
 
 // ==== What breaks
 (function () {
-// The data: baked in by blast.py. serve.py serves this page with none, and the page then asks for it (see the end).
+// The data: baked in by pages.py. serve.py serves this page with none, and the view then asks for it (see the end).
 const BAKED = /*DATA:breaks*/null;
 let D, EU, WS, READS;
 // The moves an agent has made in a grown store, from serve.py; a baked page has none. A grown store holds no
@@ -990,7 +990,7 @@ if (LIVE) { $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'A
 })();
 // ==== Where it runs
 (function () {
-// The data: baked in by map.py. serve.py serves this page with none, and the page then asks for it (see the end).
+// The data: baked in by pages.py. serve.py serves this page with none, and the view then asks for it (see the end).
 const BAKED = /*DATA:where*/null;
 let D, EU, WS;
 // The moves an agent has made in a grown store, from serve.py; a baked page has none. A grown store holds no

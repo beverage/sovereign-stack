@@ -1,7 +1,8 @@
 """Draw one what-if answer as a graph: what breaks if an organisation goes dark, and why.
 
-Reads stack.rl read-only and writes one self-contained HTML page (blast.html). The page shows, for
-any organisation the scanned code reaches, the same answer `queries.py --only what-if` prints:
+Builds, from a store read read-only, the data of the What breaks view (pages.py bakes it into index.html;
+serve.py hands it to a live page). The view shows, for any organisation the scanned code reaches, the
+same answer `queries.py --only what-if` prints:
 repository -> feature -> the service the code names -> the hops behind it -> the organisation, with
 the files that sit behind through imports, the repositories that call in from outside, and the open
 questions on the path. Beside what the code declares it draws what an account read observed in front
@@ -13,9 +14,7 @@ the command line runs.
 """
 from __future__ import annotations
 
-import argparse
 import datetime
-import json
 from pathlib import Path
 
 import relate
@@ -139,24 +138,3 @@ def _build(conn, as_of: str) -> dict:
         "workspaces": seen,
     }
     return data
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--store", type=Path, default=HERE / "stack.rl")
-    ap.add_argument("--as-of", default=datetime.date.today().isoformat(), metavar="YYYY-MM-DD",
-                    help="follow ownership as it stood on this date (default: today)")
-    ap.add_argument("--out", type=Path, default=HERE / "blast.html")
-    args = ap.parse_args()
-    data = build(args.store, args.as_of)
-    template = (HERE / "blast.template.html").read_text(encoding="utf-8")
-    page = template.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
-    args.out.write_text(page, encoding="utf-8")
-    print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['answers'])} organisations, "
-          f"{sum(len(a['rows']) for a in data['answers'].values())} chain rows, "
-          f"{sum(len(a['fronts']) for a in data['answers'].values())} hostnames in front, {len(data['questions'])} questions, "
-          f"{len(data['workspaces']['workspaces'])} workspaces")
-
-
-if __name__ == "__main__":
-    main()

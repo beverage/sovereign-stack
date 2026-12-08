@@ -59,11 +59,16 @@ uv run python serve.py --store runs/stage.live
 
 | Tab | Address | Shows |
 |---|---|---|
-| **S1** | `http://127.0.0.1:8766/blast.html#ws=hackathons&org=Amazon&repo=move-together` | Static. Opening. |
-| **S2** | `http://127.0.0.1:8766/map.html#ws=hackathons&repo=move-together` | Static. 5:00 version only. |
-| **L1** | `http://127.0.0.1:8765/blast.html` | Live, follows `runs/stage.live`. Empty until the agent starts. |
+| **S1** | `http://127.0.0.1:8766/index.html#view=breaks&ws=hackathons&org=Amazon&repo=move-together` | Static. Opening. |
+| **S2** | `http://127.0.0.1:8766/index.html#view=where&ws=hackathons&repo=move-together&lens=runs` | Static. 5:00 version only. |
+| **L1** | `http://127.0.0.1:8765/#view=breaks` | Live, follows `runs/stage.live`. Empty until the agent starts. |
 | **Agent** | A Claude Code session in the repository, prompt pasted and not yet sent | |
 | **Terminal** | A shell in the repository | |
+
+S1 and S2 are the two views of one page, What breaks and Where it runs; the tabs at its top switch
+between them and keep the workspace and project. S2 names `lens=runs` because the script opens the map on
+Runs in; the page itself opens on Controlled by. The old addresses `blast.html` and `map.html` still work:
+each sends its link on to the view it was.
 
 Every static address carries `ws=`. Without it the pages open on "All workspaces", which mixes the two
 constructed stacks with the real repositories. The live page needs no `ws=`: a grown store holds only
@@ -322,12 +327,12 @@ Every live step has a recorded or static version. Say which one you are showing.
 |---|---|---|---|
 | The agent stops at a permission prompt | It waits | Approve it yourself, once. If it stops again, replay. | Nothing. |
 | The agent is slow, errors, or picks nothing by 1:45 | | `uv run python -m lead replay runs/afterflow.jsonl --store runs/stage.live` (0.4 s; L1 follows within about four seconds). Then beats 3 and 4 with `--journal runs/afterflow.jsonl`. | "This is the same run, recorded at 16:33 today, rebuilt from its journal with no model." |
-| L1 does not fill in, or `serve.py` is down | | Stay in the Agent window; the moves print there. Afterwards open `http://127.0.0.1:8766/blast.html#ws=hackathons&org=Amazon&repo=par-hack-game`. | "The same repository on the page built from the full scan." |
+| L1 does not fill in, or `serve.py` is down | | Stay in the Agent window; the moves print there. Afterwards open `http://127.0.0.1:8766/index.html#view=breaks&ws=hackathons&org=Amazon&repo=par-hack-game`. | "The same repository on the page built from the full scan." |
 | The trail prints nothing | The store is empty or half built | Replay as above, then run it again. Or read the trail from `runs/afterflow.md`. | |
 | `compare.py` errors | | Read the line from `runs/afterflow.md`: 30 of 30, three moves. | "From the record of the run." |
 | The Praxanto replay errors | | Run the answer against the store that is already built: `uv run python queries.py --store runs/praxanto.live --only what-if --org "Amazon" \| tail -9`. Or open `runs/praxanto.md`. | "Constructed example, from the store the run left." |
-| No terminal, no agent | | S1, then `http://127.0.0.1:8766/blast.html#ws=reference-stack&org=Amazon` (the page labels it "Praxanto (constructed example)"), then `runs/afterflow.md` in an editor. | "The agent's run, from its record." |
-| A static page will not load | | Open the file itself: `blast.html`, then choose the workspace and the repository from the lists. Deep links from a `file://` address were not verified. | |
+| No terminal, no agent | | S1, then `http://127.0.0.1:8766/index.html#view=breaks&ws=reference-stack&org=Amazon` (the page labels it "Praxanto (constructed example)"), then `runs/afterflow.md` in an editor. | "The agent's run, from its record." |
+| A static page will not load | | Open the file itself: `index.html`, with the same `#…` as S1 or S2 after it. Links work from a `file://` address too (checked in Chrome). | |
 
 A second take needs a clean start: `rm -rf runs/stage.live runs/stage.jsonl`, then restart `serve.py`.
 `lead start` refuses an existing journal, and a page server left running keeps drawing the previous take

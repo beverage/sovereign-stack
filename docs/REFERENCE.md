@@ -123,7 +123,7 @@ Relate is used in three modes:
 
 | Mode | Where | Why this mode |
 |---|---|---|
-| **Embedded, single `.rl` file** | `stack.rl`, opened in-process by `scan`, `queries.py`, `map.py` and `memory` through `relate.connect()` | The whole graph is one committed file a judge can inspect. No server, no keys. |
+| **Embedded, single `.rl` file** | `stack.rl`, opened in-process by `scan`, `queries.py`, `pages.py` and `memory` through `relate.connect()` | The whole graph is one committed file a judge can inspect. No server, no keys. |
 | **Embedded, directory store, followed live** | `stack.live/` (git-ignored), served by `relate serve --read-only=live` | An agent session needs a reader that stays open while a writer commits. A `.rl` file cannot be served live; a directory store can. A fact the agent records is in its next read. |
 | **MCP, read-only** | `agent/relate-mcp.sh`, wired in `.mcp.json` | The agent reads the graph with `read_cypher` and `get_schema`. Read-only mode exposes no write tool, so the agent cannot write Cypher at all. |
 
@@ -178,7 +178,7 @@ uv run python -m memory show q30
 ```
 
 ```bash
-uv run python map.py
+uv run python pages.py
 ```
 
 - `--as-of` asks the question of another date. Langfuse was a Berlin company until ClickHouse, Inc.
@@ -187,7 +187,8 @@ uv run python map.py
 - `--only memory` shows what the agent has found and the reuse count: 58 provider needs across 15
   repositories were met by 30 lookups, because a provider's facts are looked up once and serve every
   repository that reaches it.
-- `blast.py` writes `blast.html`, the what-if answer drawn as a graph: pick an organisation and see the
+- `pages.py` writes `index.html`, one page with two views. **What breaks** (its data from `blast.py`) is
+  the what-if answer drawn as a graph: pick an organisation and see the
   repositories, features and provider chains that reach it, with the files behind them through imports,
   the repositories that call in from outside, and a "?" wherever the graph holds an open question. A
   band is as thick as the number of distinct files on it; pointing at any bar or band shows the evidence
@@ -195,7 +196,7 @@ uv run python map.py
   through each hostname (solid where requests pass through the provider, broken where it answers the name
   only), with the date of the read, and is counted in hostnames, never in files. The numbers are the same
   queries `queries.py` runs.
-- `map.py` writes `map.html`, a single page showing where each dependency runs, who you sign with and
+- **Where it runs** (its data from `map.py`) shows where each dependency runs, who you sign with and
   who controls it. A dependency with no region written in the code is listed, never placed by guess.
   Country outlines come from `seed/world-110m.json` (`countries-110m.json` from the `world-atlas`
   package, Natural Earth data). Natural Earth draws Crimea under Russia; `map.py` redraws it as part of
@@ -437,7 +438,8 @@ uv run python -m scan demo-repos/* --store stack.live
 | `memory/` | Questions, checked facts and recorded searches; `journal.jsonl` is the replayable record |
 | `queries.py` | Exposure, what-if, memory and account queries |
 | `account/` | Reads a provider account read-only; `snapshots/` holds each read, replayed by every scan |
-| `blast.py`, `blast.template.html`, `blast.html` | The what-breaks page |
-| `map.py`, `map.template.html`, `map.html` | The map page |
+| `pages.py`, `index.template.html`, `index.html` | The page: What breaks and Where it runs, two views |
+| `blast.py`, `map.py` | The data of each view |
+| `blast.html`, `map.html` | The old addresses, kept as redirects to their view |
 | `.claude/skills/sovereignty-analyst/SKILL.md` | The agent's prompt |
 | `.mcp.json`, `agent/relate-mcp.sh` | The read-only MCP server |
