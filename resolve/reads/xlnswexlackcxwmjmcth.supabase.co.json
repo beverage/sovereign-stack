@@ -1,0 +1,61 @@
+{
+ "host": "xlnswexlackcxwmjmcth.supabase.co",
+ "read": "2026-12-08",
+ "by": "public DNS over HTTPS (dns.google JSON API), asked with no client subnet",
+ "asked": [
+  "https://dns.google/resolve?name=xlnswexlackcxwmjmcth.supabase.co&type=A&edns_client_subnet=0.0.0.0%2F0",
+  "https://dns.google/resolve?name=xlnswexlackcxwmjmcth.supabase.co&type=AAAA&edns_client_subnet=0.0.0.0%2F0"
+ ],
+ "status": "answered",
+ "chain": [
+  "xlnswexlackcxwmjmcth.supabase.co"
+ ],
+ "addresses": [
+  {
+   "family": "IPv4",
+   "count": 1,
+   "list": "cloudflare",
+   "range": "104.16.0.0/13"
+  },
+  {
+   "family": "IPv4",
+   "count": 1,
+   "list": "cloudflare",
+   "range": "172.64.0.0/13"
+  }
+ ],
+ "unmatched": {
+  "IPv4": 0,
+  "IPv6": 0
+ },
+ "lists": {
+  "cloudflare": {
+   "url": "https://api.cloudflare.com/client/v4/ips",
+   "etag": "38f79d050aa027e3be3865e495dcc9bc"
+  },
+  "fastly": {
+   "url": "https://api.fastly.com/public-ip-list"
+  },
+  "aws": {
+   "url": "https://ip-ranges.amazonaws.com/ip-ranges.json",
+   "published": "2026-12-08-18-17-05",
+   "sync_token": "1796753825"
+  },
+  "gcp": {
+   "url": "https://www.gstatic.com/ipranges/cloud.json",
+   "published": "2026-12-08T12:08:47.144225",
+   "sync_token": "1796760527144"
+  },
+  "google": {
+   "url": "https://www.gstatic.com/ipranges/goog.json",
+   "published": "2026-12-08T12:08:47.144225",
+   "sync_token": "1796760527144"
+  },
+  "azure": {
+   "url": "https://www.microsoft.com/en-us/download/details.aspx?id=56519",
+   "file": "https://download.microsoft.com/download/7/1/d/71d86715-5596-4529-9b13-da13a5de5b63/ServiceTags_Public_20261207.json",
+   "published": "20261207",
+   "change": 430
+  }
+ }
+}

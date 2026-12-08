@@ -20,7 +20,8 @@ STATUS (kept current): see the last section, "What works today".
 
 The journal is the source and the store is what it produces. `follow` checks the move, appends one line
 to the run's journal and rebuilds the store from the whole journal: seed, then every repository followed
-so far, then every saved account read and DNS zone followed so far, then the run's questions and facts.
+so far, then every saved account read and DNS zone followed so far, then every public DNS read of a hostname
+followed so far, then the run's questions and facts.
 `replay` is the same rebuild from the same file, so it gives the same store. The store is emptied in
 place, never deleted, so a live reader keeps following.
 
@@ -90,10 +91,10 @@ that follows it. After `follow repo:praxanto-web`:
       "command": "uv run python -m lead follow app:praxanto-gateway --store grown.live"
      ...
 
-Fields: `rank`, `id`, `kind` (repo, app, zone, account, question), `move` (scan-repo, find-app, read-zone,
-read-account, memory, or null), `follow`, `why`, `evidence` (a list), `rests` (files that rest on it), `from`
-(the move whose finding put it there), `searched`, `command`. Also `path` on a repo entry, `snapshot` on a zone
-or account entry, `projects` on a Vercel account entry, `question_kind` and `status` on a question.
+Fields: `rank`, `id`, `kind` (repo, app, zone, account, host, question), `move` (scan-repo, find-app, read-zone,
+read-account, resolve-host, memory, or null), `follow`, `why`, `evidence` (a list), `rests` (files that rest on it), `from`
+(the move whose finding put it there), `searched`, `command`. Also `path` on a repo entry, `snapshot` on a zone,
+account or host entry, `projects` on a Vercel account entry, `question_kind` and `status` on a question.
 
 `follow: false` means `lead follow` will refuse it: `command` is what to run instead (the `memory` commands for
 a question) or null (no read is held; nothing is cloned). `searched: true` means the move was already made
@@ -107,9 +108,10 @@ left off; `--all` lists those and the closed ones.
 | `app` | `app:<name>` | a scanned file names `<name>.fly.dev` and no scanned repository deploys that app | `find-app` |
 | `zone` | `zone:<domain>` | the lead is in this domain, or an app or project in a folded-in account holds a name in it | `read-zone` when a saved DNS read of that zone is held; otherwise `follow: false`, "no read of this zone is held" |
 | `account` | `account:<cloud>:<org>` | a saved read is held and something in the graph points into it: a declared or called app of that name, a hostname of a folded-in zone that a project or app lists, a project built from a repository in the graph | `read-account` |
+| `host` | `host:<name>` | a scanned file outside tests and probes writes the hostname for a hosted service, or it is a name in a folded-in zone, and a saved public DNS read of it is held under `resolve/reads/`. A hostname with no saved read is not listed | `resolve-host` |
 | `question` | `question:<qid>` | an open question in the run's memory that at least one file rests on | `memory` (not followed by `lead`) |
 
-Ranking: entries not yet searched first; then `repo`, `app`, `zone`, `account`, `question`; within a kind by
+Ranking: entries not yet searched first; then `repo`, `app`, `zone`, `account`, `host`, `question`; within a kind by
 how much rests on the entry (the files that name it and the files behind those through imports, tests and
 probes set aside), then by id. A question already searched (`memory looked`) says so and comes after the unsearched.
 
@@ -126,6 +128,15 @@ Runs one move with its check, prints what it added, appends one line to the run'
       added: 1 repository (praxanto-gateway); 1 call between repositories (praxanto-web -> praxanto-gateway); 6 files
       graph: 160 -> 173 nodes, 165 -> 193 relationships
       frontier: 3 new entries (app:praxanto-assistant, app:praxanto-booking, question:q11)
+
+A hostname with a saved public DNS read (from `start repo move-together`, after `follow repo:move-together`):
+
+    m2 resolve-host api.gradium.ai
+      folded in resolve/reads/api.gradium.ai.json: public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-08 (a saved read; no new read was made)
+      it shows: api.gradium.ai: address held by Scaleway (per the registry) (2026-12-08)
+      added: 1 public DNS read (api.gradium.ai)
+      graph: 1078 -> 1080 nodes, 3161 -> 3166 relationships
+      frontier: 0 new entries
 
 A search that finds nothing is recorded as a move too:
 
@@ -155,8 +166,11 @@ What each move does:
 - `read-account`: folds in a saved read, with its date. A Fly.io read is folded in whole (it lists one
   organisation). A Vercel read is folded in project by project: only the projects something in the graph
   leads to. The entry comes back when something leads to another project of the same team.
+- `resolve-host`: folds in the saved public DNS read of that one hostname from `resolve/reads/`, with its
+  date: who fronts it, the cloud region it answered from, or who holds its address, each as DNS evidence
+  and never as a region the code states (see "A third source: public DNS" in `docs/REFERENCE.md`).
 
-No move makes a new account read. From `start host afterflow.stream` the route is `zone:afterflow.stream`,
+No move makes a new account read or a new DNS read (`uv run python -m resolve <host>` makes one, outside the loop). From `start host afterflow.stream` the route is `zone:afterflow.stream`,
 `account:vercel:39fc4845`, `repo:par-hack-game`.
 
 ### trail
@@ -221,10 +235,10 @@ Small on purpose. Everything a move brought in hangs off the move, and every mov
 whose finding put it on the frontier, back to the lead:
 
     (:Move {id, n, kind, target, frontier, why, evidence, on, found, nothing, journal})
-        kind: 'lead' for m0 (then lead_kind, lead_value), else scan-repo | find-app | read-zone | read-account
+        kind: 'lead' for m0 (then lead_kind, lead_value), else scan-repo | find-app | read-zone | read-account | resolve-host
         nothing: true when the move searched and found nothing
     (:Move)-[:FROM]->(:Move)                         the earlier move whose finding this one followed
-    (:Move)-[:FOUND {evidence}]->(:Repo | :Zone | :Account)
+    (:Move)-[:FOUND {evidence}]->(:Repo | :Zone | :Account | :Resolution)
     (:Move)-[:SEARCHED {on, note}]->(:CalledApp)     a search that found no repository on disk
 
     MATCH p = (:Move {id: 'm0'})<-[:FROM*0..]-(m:Move)-[:FOUND]->(r:Repo {name: $name}) RETURN p
@@ -240,7 +254,8 @@ When a repository that declares the app is scanned, the node goes and the usual
 ## Limits
 
 - Repositories are found only among those already on disk under `demo-repos/` and `fixtures/*/`. Nothing is cloned.
-- Account reads and DNS reads are only ever the saved files in `account/snapshots/`. No new read is made.
+- Account reads and DNS reads are only ever the saved files in `account/snapshots/` and `resolve/reads/`. No new read is made.
+  A read saved again later replaces the file, so a replay after that folds in the newer read; the move keeps the date it saw.
 - A repository under `fixtures/` is a constructed example and is labelled as one wherever it is named.
 - "Searched and found nothing" means no repository on disk declares it. It does not mean nothing is there.
 
@@ -254,6 +269,9 @@ As of 16:28 on 2026-12-08, all five commands and all four moves work and were ch
 - `start host afterflow.stream`: three moves reach Cloudflare in front, the Vercel project and par-hack-game.
 - `start repo levelang-mcp-app`: the Fly.io read, the levelang.app zone, levelang-backend, and a fruitless search (`app:staging`).
 - `replay` of each journal gives the same node and relationship counts as the store it came from.
+- `resolve-host` (added late on 2026-12-08): from `start repo move-together`, `host:api.gradium.ai` and
+  `host:u.expo.dev` were followed, `trail api.gradium.ai` printed the path, and the replay gave the same
+  counts (1,082 nodes, 3,171 relationships).
 - `memory --store grown.live fact`, `looked` and `ask` write to the run's journal, never to `memory/journal.jsonl`.
 
 Known limits: `follow` rebuilds the whole store from the journal (about 3 seconds with levelang-backend in it),

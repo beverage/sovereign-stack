@@ -58,6 +58,11 @@ reconnect. Without it the server shows the committed snapshot `stack.rl`, which 
 (Account)-[:RUNS]->(Deployment {name, status, machines, started, built_from, commit, last_release, secret_names, env_names})
 (Deployment)-[:RUNS_IN {machines, started, read, evidence}]->(Region)   observed, beside the declared (Asset)-[:IN]->(Region)
 (Asset)-[:OBSERVED_AS]->(Deployment)-[:BUILT_FROM {commit, evidence}]->(Repo)
+(Resolution {name, read, by, status, chain, summary})-[:FOR]->(Service)     a public DNS read of a hostname, with its date
+(Resolution)-[:FRONTED_BY {ranges, read, evidence}]->(Org)                 an anycast or CDN address: who fronts the name
+(Resolution)-[:ANSWERS_FROM {shows, ranges, read, evidence}]->(Org)       shows 'region' (a cloud's regional range) or 'holder' (a registry's record)
+(Resolution)-[:ANSWERS_IN {ranges, read, evidence}]->(Region)             the region the name answered from, by DNS, that day
+(Asset)-[:RESOLVED_AS {host, files}]->(Resolution)                         the asset's own repository writes that hostname
 ```
 
 - `File.test` and `File.probe` mark tests and benchmark or spike scripts. Leave both out of every
@@ -120,6 +125,22 @@ OPTIONAL MATCH (a)-[i:IN]->(g:Region) OPTIONAL MATCH (g)-[:AT]->(p:Place)
 OPTIONAL MATCH (s)-[:OPERATED_BY]->(op:Org)
 RETURN s.name, g.code, p.name, p.country, i.evidence, i.confidence, op.name, op.incorporated_in, op.eu_entity
 ```
+
+Where a hostname the code writes answered on the day public DNS was read (`resolve/reads/`):
+
+```cypher
+MATCH (:Repo {name: $repo})-[:HAS_ASSET]->(a:Asset)-[r:RESOLVED_AS]->(n:Resolution)
+OPTIONAL MATCH (n)-[x:FRONTED_BY|ANSWERS_FROM|ANSWERS_IN]->(t)
+RETURN a.key, n.name, n.read, n.status, type(x) AS shows, x.shows AS kind, coalesce(t.name, t.key) AS to, x.evidence
+```
+
+Say which it is, with the date of the read. `ANSWERS_IN` is where the name answered for that asker
+that day, from DNS, not a region the code states: never present it as one, and never record it as a
+`memory fact` (the checker takes repository lines only). `FRONTED_BY` says who fronts the name, not
+where the service runs. `ANSWERS_FROM {shows: 'holder'}` says whose address it is, not where the
+machine is. A read on the service alone (`(n)-[:FOR]->(s)` with no `RESOLVED_AS` from the asset) is
+about the provider's hostname, not something this repository writes. You do not make new reads; if
+a hostname has no read, say so.
 
 ## Working the open questions
 
