@@ -1,4 +1,4 @@
-# Reference stack: spec
+# Praxanto: spec
 
 **A constructed example.** Praxanto is an invented company: no such company, product or deployment
 exists (one web search on 8 December 2026 found nothing under that name). It is written only so the
@@ -27,7 +27,7 @@ statements. Providers are seed rows only; nothing is added to `seed/providers.to
 Each repository has a README whose first line says it is a constructed example, a `.env.example` with
 names only, and 3 to 7 short source files. No lockfiles, so these repositories have no package nodes.
 The workspace label is not kept here: `workspaces.toml` at the repository root claims every directory
-under `fixtures/reference-stack/` for the workspace "Reference stack" and marks it `constructed = true`.
+under `fixtures/reference-stack/` for the workspace "Praxanto" and marks it `constructed = true`.
 
 ## The chains
 

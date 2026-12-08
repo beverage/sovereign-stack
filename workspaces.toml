@@ -60,11 +60,11 @@ zones = [
 ]
 
 [reference-stack]
-name = "Reference stack"
+name = "Praxanto"
 constructed = true
 repos_under = ["fixtures/reference-stack/*"]
 
 [reference-stack-b]
-name = "Reference stack B"
+name = "Flanova"
 constructed = true
 repos_under = ["fixtures/reference-stack-b/*"]

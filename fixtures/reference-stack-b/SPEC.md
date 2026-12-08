@@ -1,4 +1,4 @@
-# Reference stack B: spec
+# Flanova: spec
 
 **A constructed example.** Flanova is an invented company: no such company, product or deployment
 exists (one web search on 8 December 2026 found no company of that name). It is a second, smaller
