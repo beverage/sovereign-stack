@@ -155,6 +155,10 @@ def check_repo_evidence(repo: str, file: str, line: int, quote: str, repos: Path
     Returns the text that was checked. The file is read as data; real environment files are refused.
     """
     root = (repos / repo).resolve()
+    if not root.is_dir() and repos == REPOS:
+        # a constructed example is scanned from fixtures/<set>/<name>; a name two sets share is not resolved
+        among = [p.resolve() for p in sorted((ROOT / "fixtures").glob(f"*/{repo}")) if p.is_dir()] if "/" not in repo and not repo.startswith(".") else []
+        root, repos = (among[0], among[0].parent) if len(among) == 1 else (root, repos)
     if not root.is_dir() or root.parent != repos.resolve():
         raise Refused(f"no scanned repository named {repo!r}")
     path = root / file
@@ -339,3 +343,12 @@ def ask(conn, label: str, about: str, text: str, by: str = "agent", today: str |
     append(entry, journal)
     write_question(conn, entry)
     return entry
+
+
+def journal_for(conn) -> Path:
+    """The journal a store's memory is written to. A store grown from a lead (python -m lead) names its own, on its first move."""
+    try:
+        row = next(iter(conn.execute("MATCH (m:Move {id: 'm0'}) RETURN m.journal AS journal")), None)
+    except Exception:  # a store with no Move label at all
+        row = None
+    return (ROOT / row["journal"]) if row and row["journal"] else JOURNAL

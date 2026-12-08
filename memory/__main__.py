@@ -21,7 +21,7 @@ import relate
 
 from scan.seed import DEFAULT_SEED, Seed
 
-from . import ROOT, Refused, ask, question, record_fact, record_look
+from . import JOURNAL, ROOT, Refused, ask, journal_for, question, record_fact, record_look
 
 
 def default_store() -> str:
@@ -78,6 +78,10 @@ def main() -> None:
         sys.exit(f"no store at {store}; build one with: uv run python -m scan demo-repos/* --store stack.live")
     read_only = args.cmd in ("questions", "show")
     conn = relate.connect(store, read_only=read_only)
+    journal = journal_for(conn)  # a store grown from a lead keeps its own journal; memory/journal.jsonl is for the scanned store
+    if journal != JOURNAL and not read_only and not journal.is_file():
+        conn.close()
+        sys.exit(f"refused: {store} was grown from a lead and its journal {journal} is missing; nothing is written without it")
     try:
         if args.cmd == "questions":
             cmd_questions(conn, args)
@@ -91,19 +95,19 @@ def main() -> None:
                 evidence = {"kind": "repo", "repo": args.repo, "file": args.file, "line": args.line, "quote": args.quote}
             else:
                 raise Refused("evidence is either --repo --file --line --quote, or --url --quote")
-            e = record_fact(conn, Seed.load(DEFAULT_SEED), args.id, value, evidence)
+            e = record_fact(conn, Seed.load(DEFAULT_SEED), args.id, value, evidence, journal=journal)
             how = "checked against the file; the graph is updated" if e["checked"] else \
                 "kept as quoted from the page, not re-checked; the graph's own facts are unchanged"
             print(f"recorded {e['id']} for {args.id}: {e['value']} ({how})")
         elif args.cmd == "looked":
-            e = record_look(conn, args.id, args.where, args.note)
+            e = record_look(conn, args.id, args.where, args.note, journal=journal)
             print(f"recorded {e['id']} for {args.id}: searched {', '.join(args.where)}; no checked fact came of it")
         elif args.cmd == "ask":
             label, about = next(((lab, v) for lab, v in (("Service", args.service), ("Org", args.org),
                                                          ("Repo", args.about_repo)) if v), (None, None))
             if not label:
                 raise Refused("say what the question is about: --service, --org or --about-repo")
-            e = ask(conn, label, about, args.text)
+            e = ask(conn, label, about, args.text, journal=journal)
             print(f"opened {e['id']}: {e['text']}")
     except Refused as why:
         conn.close()

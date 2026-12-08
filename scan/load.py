@@ -14,7 +14,7 @@ ORG_FIELDS = ("entity", "located_in", "location_kind", "contract_law", "eu_entit
               "default_entity", "default_entity_located_in")
 OFFICE_KEYS = ("office", "office_kind", "office_source", "eu_office", "default_office")
 CONSTRAINTS = {"Repo": "name", "Feature": "key", "File": "key", "Package": "key", "Service": "name", "Org": "name",
-               "Asset": "key", "Region": "key", "Place": "name"}
+               "Asset": "key", "Region": "key", "Place": "name", "CalledApp": "key"}
 
 
 def open_fresh(store: Path):
@@ -141,3 +141,12 @@ def load_calls(conn, calls: list[dict]) -> None:
                 "MERGE (f)-[c:CALLS {app: r.app}]->(t) "
                 "SET c.via = r.via, c.evidence = r.evidence, c.basis = r.basis, c.confidence = r.confidence, c.alt_local = r.alt_local",
           calls)
+
+
+def load_called_apps(conn, rows: list[dict]) -> None:
+    """An app a file names by its address and that no scanned repository deploys: kept, with the file and line that names it."""
+    _rows(conn, "UNWIND $rows AS r MATCH (f:File {key: r.repo + ':' + r.file}) "
+                "MERGE (a:CalledApp {key: r.key}) SET a.name = r.app, a.host = r.host, a.platform = r.platform "
+                "MERGE (f)-[c:CALLS_APP {app: r.app}]->(a) "
+                "SET c.via = r.via, c.evidence = r.evidence, c.basis = r.basis, c.confidence = r.confidence, c.alt_local = r.alt_local",
+          rows)

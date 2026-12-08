@@ -22,3 +22,7 @@ demo-repos/
 # The live store an agent session works on; rebuilt from the scan and memory/journal.jsonl
 stack.live/
 stack.live.auth-token
+
+# Stores an agent grows from one lead (python -m lead); rebuilt from the run's journal under runs/
+grown.live/
+runs/*.live/
