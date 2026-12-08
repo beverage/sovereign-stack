@@ -1,0 +1,436 @@
+$ lead start repo praxanto-web
+started runs/praxanto.jsonl: the lead is the repository praxanto-web
+store runs/praxanto.live: provider knowledge only (33 organisations, 52 services), 0 repositories
+the frontier has 1 entry: uv run python -m lead frontier --store runs/praxanto.live
+
+$ lead frontier
+  1  repo:praxanto-web  [repository]
+     the lead names it; on disk at fixtures/reference-stack/praxanto-web (a constructed example)
+     move: scan-repo   uv run python -m lead follow repo:praxanto-web --store runs/praxanto.live
+
+1 entry on the frontier of runs/praxanto.live, 1 that lead can follow now
+
+$ lead follow repo:praxanto-web
+m1 scan-repo praxanto-web
+  scanned praxanto-web (a constructed example) at fixtures/reference-stack/praxanto-web (read as data; nothing in it was run)
+  added: 1 repository (praxanto-web); 3 services now reached (Clerk, Fly.io, Vercel); 3 organisations now reached (Clerk, Fly.io, Vercel); 7 files; open questions 7 -> 10
+  graph: 138 -> 160 nodes, 123 -> 165 relationships
+  frontier: 4 new entries (app:praxanto-gateway, question:q10, question:q8, question:q9)
+
+$ lead frontier
+  1  app:praxanto-gateway  [called app]
+     praxanto-web names praxanto-gateway.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-web packages/api-client/src/index.ts:2 (host praxanto-gateway.fly.dev)
+     move: find-app   uv run python -m lead follow app:praxanto-gateway --store runs/praxanto.live
+  2  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q10
+  3  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q8
+  4  question:q9  [open question, region]
+     Where does Fly.io run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q9
+
+4 entries on the frontier of runs/praxanto.live, 1 that lead can follow now
+
+$ lead follow app:praxanto-gateway
+m2 find-app praxanto-gateway
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-gateway/fly.toml:2 declares the Fly app praxanto-gateway
+  scanned praxanto-gateway (a constructed example) at fixtures/reference-stack/praxanto-gateway (read as data; nothing in it was run)
+  added: 1 repository (praxanto-gateway); 1 call between repositories (praxanto-web -> praxanto-gateway); 6 files
+  graph: 160 -> 173 nodes, 165 -> 193 relationships
+  frontier: 3 new entries (app:praxanto-assistant, app:praxanto-booking, question:q11)
+
+$ lead frontier
+  1  app:praxanto-assistant  [called app]
+     praxanto-gateway names praxanto-assistant.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-gateway src/upstreams/assistant.ts:1 (env PRAXANTO_ASSISTANT_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-assistant --store runs/praxanto.live
+  2  app:praxanto-booking  [called app]
+     praxanto-gateway names praxanto-booking.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-gateway src/upstreams/booking.ts:1 (env PRAXANTO_BOOKING_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-booking --store runs/praxanto.live
+  3  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q10
+  4  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q8
+  5  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q11
+
+5 entries on the frontier of runs/praxanto.live, 2 that lead can follow now
+
+$ lead follow app:praxanto-assistant
+m3 find-app praxanto-assistant
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-assistant/fly.toml:2 declares the Fly app praxanto-assistant
+  scanned praxanto-assistant (a constructed example) at fixtures/reference-stack/praxanto-assistant (read as data; nothing in it was run)
+  added: 1 repository (praxanto-assistant); 4 services now reached (Amazon Bedrock, Langfuse, Langfuse Cloud, Qovery AI gateway); 4 organisations now reached (Amazon, Anthropic, Langfuse, Qovery (BIRDSIGHT SAS)); 1 call between repositories (praxanto-gateway -> praxanto-assistant); 6 files; open questions 10 -> 12
+  graph: 173 -> 187 nodes, 193 -> 228 relationships
+  frontier: 3 new entries (question:q1, question:q13, question:q12)
+
+$ lead frontier
+  1  app:praxanto-booking  [called app]
+     praxanto-gateway names praxanto-booking.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-gateway src/upstreams/booking.ts:1 (env PRAXANTO_BOOKING_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-booking --store runs/praxanto.live
+  2  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q10
+  3  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q8
+  4  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q1
+  5  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q11
+  6  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q13
+  7  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q12
+
+7 entries on the frontier of runs/praxanto.live, 1 that lead can follow now
+
+$ lead follow app:praxanto-booking
+m4 find-app praxanto-booking
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-booking/fly.toml:2 declares the Fly app praxanto-booking
+  scanned praxanto-booking (a constructed example) at fixtures/reference-stack/praxanto-booking (read as data; nothing in it was run)
+  added: 1 repository (praxanto-booking); 3 services now reached (Aiven for Apache Kafka, Apache Kafka, Supabase); 2 organisations now reached (Aiven, Supabase, Inc.); 1 call between repositories (praxanto-gateway -> praxanto-booking); 5 files; open questions 12 -> 14
+  graph: 187 -> 200 nodes, 228 -> 257 relationships
+  frontier: 4 new entries (app:praxanto-billing, question:q14, question:q15, question:q3)
+
+$ lead frontier
+  1  app:praxanto-billing  [called app]
+     praxanto-booking names praxanto-billing.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-booking app/billing_client.py:5 (env PRAXANTO_BILLING_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-billing --store runs/praxanto.live
+  2  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q10
+  3  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q8
+  4  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q1
+  5  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q11
+  6  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q13
+  7  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q12
+  8  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q14
+  9  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q15
+ 10  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q3
+
+10 entries on the frontier of runs/praxanto.live, 1 that lead can follow now
+
+$ lead follow app:praxanto-billing
+m5 find-app praxanto-billing
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-billing/fly.toml:2 declares the Fly app praxanto-billing
+  scanned praxanto-billing (a constructed example) at fixtures/reference-stack/praxanto-billing (read as data; nothing in it was run)
+  added: 1 repository (praxanto-billing); 3 services now reached (Aiven for PostgreSQL, Payflows, PostgreSQL); 1 organisation now reached (Payflows); 1 call between repositories (praxanto-booking -> praxanto-billing); 4 files; open questions 14 -> 16
+  graph: 200 -> 211 nodes, 257 -> 282 relationships
+  frontier: 2 new entries (question:q16, question:q17)
+
+$ lead frontier
+  1  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q10
+  2  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q3
+  3  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q8
+  4  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q1
+  5  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q11
+  6  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q13
+  7  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q12
+  8  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q14
+  9  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q15
+ 10  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q16
+ 11  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q17
+
+11 entries on the frontier of runs/praxanto.live, 0 that lead can follow now
+
+$ memory show q10
+q10 [incorporation, open] Where is Clerk incorporated? The pages read for the seed table do not say.
+
+$ memory show q3
+q3 [open, open] Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright.
+
+$ memory show q8
+q8 [region, open] Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads.
+
+$ memory looked q10
+recorded l1 for q10: searched praxanto-web: README.md, .env.example, packages/auth/, praxanto-gateway: README.md, .env.example, src/auth.ts, package.json; no checked fact came of it
+
+$ memory looked q3
+recorded l2 for q3: searched praxanto-booking: README.md, .env.example, app/, praxanto-billing: README.md, .env.example, app/; no checked fact came of it
+
+$ memory looked q8
+recorded l3 for q8: searched praxanto-web: README.md, .env.example, packages/auth/src/index.tsx, apps/*/vercel.json; no checked fact came of it
+
+$ memory show q1
+q1 [open, open] Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it.
+
+$ memory looked q1
+recorded l4 for q1: searched praxanto-assistant: README.md, .env.example, app/gateway_route.py, app/bedrock_route.py, app/model.py; no checked fact came of it
+
+$ memory show q8
+q8 [region, open] Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads.
+  searched 2026-12-08, no checked fact came of it: praxanto-web: README.md, .env.example, packages/auth/src/index.tsx, apps/*/vercel.json
+      note: The only region in the repository is cdg1 in apps/patient/vercel.json:3 and apps/clinic/vercel.json:3, and that line places the Vercel deployment, not Clerk. No line names a Clerk region.
+
+$ lead frontier
+  1  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q11
+  2  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q13
+  3  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q12
+  4  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q14
+  5  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q15
+  6  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q16
+  7  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q17
+  8  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q10
+  9  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (6 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q3
+ 10  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q8
+ 11  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q1
+
+11 entries on the frontier of runs/praxanto.live, 0 that lead can follow now
+
+$ memory looked q11
+recorded l5 for q11: searched praxanto-gateway: README.md, .env.example, fly.toml, src/auth.ts; no checked fact came of it
+
+$ memory looked q13
+recorded l6 for q13: searched praxanto-assistant: README.md, .env.example, fly.toml, app/gateway_route.py; no checked fact came of it
+
+$ memory looked q12
+recorded l7 for q12: searched praxanto-assistant: README.md, .env.example, app/tracing.py; no checked fact came of it
+
+$ memory looked q14
+recorded l8 for q14: searched praxanto-booking: README.md, .env.example, fly.toml, app/events.py; no checked fact came of it
+
+$ memory looked q15
+recorded l9 for q15: searched praxanto-booking: README.md, .env.example, fly.toml, app/store.py; no checked fact came of it
+
+$ memory looked q16
+recorded l10 for q16: searched praxanto-billing: README.md, .env.example, fly.toml, app/db.py; no checked fact came of it
+
+$ memory looked q17
+recorded l11 for q17: searched praxanto-billing: README.md, .env.example, fly.toml, app/payflows.py; no checked fact came of it
+
+$ lead frontier
+  1  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q10
+  2  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (6 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q3
+  3  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q8
+  4  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q1
+  5  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q11
+  6  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q13
+  7  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q12
+  8  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q14
+  9  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q15
+ 10  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q16
+ 11  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/praxanto.live show q17
+
+11 entries on the frontier of runs/praxanto.live, 0 that lead can follow now
+
+===== after the run: the answer, the comparison, the trail =====
+
+$ queries.py --store runs/praxanto.live --only what-if --org Amazon
+
+=== 2. What if Amazon went dark: features that reach it, and the chain that explains why ===
+    (ownership as of 2026-12-08; fallbacks are not subtracted yet; a documented local alternative is flagged)
+
+  praxanto-assistant / (root): Amazon Bedrock -> Amazon
+      1 files (high, medium confidence)
+      e.g. app/bedrock_route.py:12  (env AWS_BEARER_TOKEN_BEDROCK)  because  .env.example:5: Amazon Bedrock, the direct route: an API key for the Paris endpoint.
+  praxanto-assistant / (root): Qovery AI gateway -> Amazon Bedrock -> Amazon
+      1 files (medium confidence)
+      e.g. app/gateway_route.py:5  (env MODEL_GATEWAY_URL)  because  .env.example:1: The model, reached through the Qovery AI gateway.
+  praxanto-billing / (root): Payflows -> Amazon Cognito -> Amazon
+      1 files (medium confidence)
+      e.g. app/payflows.py:5  (env PAYFLOWS_API_URL)  because  .env.example:1: Payflows: API address, client id and secret for invoices and payment links.
+  praxanto-booking / (root): Supabase -> AWS -> Amazon
+      1 files (high, medium confidence)
+      e.g. app/store.py:3  (import supabase)  because  SDK import
+  Distinct files (a file on two chains is counted once): praxanto-assistant 2, praxanto-billing 1, praxanto-booking 1
+
+  Not evidenced, on this answer's path (open questions; `python -m memory show <id>`):
+      q1: Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it.  [searched 1x, nothing found]
+      q13: Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads.  [searched 1x, nothing found]
+      q15: Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads.  [searched 1x, nothing found]
+      q17: Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads.  [searched 1x, nothing found]
+
+  No account read, on this answer's path (for these the code is the only evidence; nobody has looked, which is not
+  the same as nothing being there; `--only coverage`): Amazon Bedrock [no connector, decided against]; Qovery AI gateway [no connector]; Payflows [no connector]; Supabase [connector planned]
+
+  Behind those files, following imports (a file that imports one of them, and so on):
+      praxanto-assistant: 3 more files, by imports away: 1 at 1, 1 at 2, 1 at 3
+      praxanto-billing: 2 more files, by imports away: 1 at 1, 1 at 2
+      praxanto-booking: 2 more files, by imports away: 1 at 1, 1 at 2
+
+  Across repositories (a file names the address of an app that another repository deploys;
+  the call reaches whatever that repository's code reaches, which request needs what is not modelled):
+  (a call can lead on: where the app's own repository does not reach it, a file in that repository calls a further app)
+      praxanto-booking -> praxanto-billing (praxanto-billing): 1 files (medium confidence); 2 more files import them, up to 2 imports away
+          e.g. app/billing_client.py:5  (env PRAXANTO_BILLING_URL)  because  .env.example:8: The billing service, deployed as praxanto-billing.fly.dev.; praxanto-billing/fly.toml declares the Fly app praxanto-billing
+      praxanto-gateway -> praxanto-assistant (praxanto-assistant): 1 files (medium confidence); 2 more files import them, up to 2 imports away
+          e.g. src/upstreams/assistant.ts:1  (env PRAXANTO_ASSISTANT_URL)  because  .env.example:4: The assistant service, deployed as praxanto-assistant.fly.dev.; praxanto-assistant/fly.toml declares the Fly app praxanto-assistant
+      praxanto-gateway -> praxanto-booking (praxanto-booking): 1 files (medium confidence); 2 more files import them, up to 2 imports away
+          e.g. src/upstreams/booking.ts:1  (env PRAXANTO_BOOKING_URL)  because  .env.example:1: The booking service, deployed as praxanto-booking.fly.dev.; praxanto-booking/fly.toml declares the Fly app praxanto-booking
+      praxanto-web -> praxanto-gateway (praxanto-gateway): 1 files (high confidence); 5 more files import them, up to 2 imports away
+          praxanto-gateway does not reach it itself; it calls on: praxanto-gateway -> praxanto-assistant, which does
+          e.g. packages/api-client/src/index.ts:2  (host praxanto-gateway.fly.dev)  because  praxanto-gateway/fly.toml declares the Fly app praxanto-gateway
+
+  The longest chain, end to end:
+      praxanto-web/apps/patient/src/main.tsx  imports
+      praxanto-web/apps/patient/src/book.tsx  imports
+      praxanto-web/packages/api-client/src/index.ts  calls the app praxanto-gateway  (packages/api-client/src/index.ts:2)
+      praxanto-gateway/src/upstreams/booking.ts  calls the app praxanto-booking  (src/upstreams/booking.ts:1)
+      praxanto-booking/app/billing_client.py  calls the app praxanto-billing  (app/billing_client.py:5)
+      praxanto-billing/app/payflows.py  reaches Payflows  (app/payflows.py:7, env PAYFLOWS_CLIENT_SECRET)
+      Payflows -> Amazon Cognito -> Amazon
+      (from one call to the next the link is the repository the app is deployed from, not a path through its code)
+
+$ compare.py runs/praxanto.live --workspace reference-stack --journal runs/praxanto.jsonl
+
+=== What of the key does runs/praxanto.live hold? ===
+    key: /Users/alexbeverage/Code/Hackathons/neo4j-hackathon/stack.rl    scope: workspace reference-stack: Reference stack (a constructed example)
+    matched by the graph's own keys; tests and spike scripts are included, because this compares what
+    the stores hold, not what an answer counts
+
+  repositories                                                     5 of 6  
+      missing: praxanto-reminders
+  repository reaches hosted service                               15 of 18 
+      missing: praxanto-reminders -> Aiven for Apache Kafka
+      missing: praxanto-reminders -> Fly.io
+      missing: praxanto-reminders -> Resend
+  hosted services, with those behind them                         13 of 14 
+      missing: Resend
+  hops between services                                            4 of 4  
+  organisations behind them                                       11 of 12 
+      missing: Resend
+  calls between repositories                                       4 of 4  
+  files that make those calls                                      4 of 4  
+  assets                                                          16 of 19 
+      missing: praxanto-reminders:Aiven for Apache Kafka::-
+      missing: praxanto-reminders:Fly.io:praxanto-reminders:cdg
+      missing: praxanto-reminders:Resend::-
+  assets placed in a region                                        7 of 8  
+      missing: praxanto-reminders:Fly.io:praxanto-reminders:cdg in fly:cdg
+  account reads                                                    0 of 0  
+  deployments an account shows                                     0 of 0  
+  DNS zones                                                        0 of 0  
+  hostnames                                                        0 of 0  
+  what an account read puts in front of, or under, a repository    0 of 0  
+
+  every row together                                              79 of 89 
+
+  The agent's store also holds 17 questions (16 open), 0 checked facts and 11 recorded searches that found nothing.
+  Its journal, runs/praxanto.jsonl: the lead is repo praxanto-web; 5 moves (4 find-app, 1 scan-repo); memory lines: 11 look, 17 open.
+  From one lead and 5 moves, this store holds 79 of the 89 things the key holds in this scope.
+
+$ lead trail Amazon
+Amazon is reached from 3 repositories:
+  praxanto-assistant: app/bedrock_route.py:12 (env AWS_BEARER_TOKEN_BEDROCK)  (and 3 more)
+  praxanto-billing: app/payflows.py:7 (env PAYFLOWS_CLIENT_SECRET) uses Payflows, which leads on to Amazon Cognito  (and 2 more)
+  praxanto-booking: app/store.py:5 (env SUPABASE_URL) uses Supabase, which leads on to AWS  (and 2 more)
+found by these moves, from the first lead:
+  m0  lead          the repository praxanto-web
+  m1  scan-repo     praxanto-web (a constructed example)  <- m0
+      the lead names it; on disk at fixtures/reference-stack/praxanto-web (a constructed example)
+  m2  find-app      praxanto-gateway (a constructed example)  <- m1
+      praxanto-web names praxanto-gateway.fly.dev and no scanned repository deploys that app (1 file)
+      evidence: praxanto-web packages/api-client/src/index.ts:2 (host praxanto-gateway.fly.dev)
+      evidence: fixtures/reference-stack/praxanto-gateway/fly.toml:2 declares the Fly app praxanto-gateway
+  m3  find-app      praxanto-assistant (a constructed example)  <- m2
+      praxanto-gateway names praxanto-assistant.fly.dev and no scanned repository deploys that app (1 file)
+      evidence: praxanto-gateway src/upstreams/assistant.ts:1 (env PRAXANTO_ASSISTANT_URL)
+      evidence: fixtures/reference-stack/praxanto-assistant/fly.toml:2 declares the Fly app praxanto-assistant
+  m4  find-app      praxanto-booking (a constructed example)  <- m2
+      praxanto-gateway names praxanto-booking.fly.dev and no scanned repository deploys that app (1 file)
+      evidence: praxanto-gateway src/upstreams/booking.ts:1 (env PRAXANTO_BOOKING_URL)
+      evidence: fixtures/reference-stack/praxanto-booking/fly.toml:2 declares the Fly app praxanto-booking
+  m5  find-app      praxanto-billing (a constructed example)  <- m4
+      praxanto-booking names praxanto-billing.fly.dev and no scanned repository deploys that app (1 file)
+      evidence: praxanto-booking app/billing_client.py:5 (env PRAXANTO_BILLING_URL)
+      evidence: fixtures/reference-stack/praxanto-billing/fly.toml:2 declares the Fly app praxanto-billing

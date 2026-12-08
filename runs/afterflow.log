@@ -1,0 +1,224 @@
+$ lead start host afterflow.stream
+started runs/afterflow.jsonl: the lead is the hostname afterflow.stream
+store runs/afterflow.live: provider knowledge only (33 organisations, 52 services), 0 repositories
+the frontier has 1 entry: uv run python -m lead frontier --store runs/afterflow.live
+
+$ lead frontier
+  1  zone:afterflow.stream  [DNS zone]
+     the lead names it; a saved DNS read of the zone afterflow.stream is held (Cloudflare, Cloudflare API v4, read 2026-12-08)
+       evidence: account/snapshots/cloudflare-1fce8a17.json
+     move: read-zone   uv run python -m lead follow zone:afterflow.stream --store runs/afterflow.live
+
+1 entry on the frontier of runs/afterflow.live, 1 that lead can follow now
+
+$ lead follow zone:afterflow.stream
+m1 read-zone afterflow.stream
+  folded in the zone afterflow.stream from account/snapshots/cloudflare-1fce8a17.json: Cloudflare 1fce8a17, Cloudflare API v4, read 2026-12-08 (a saved read; no new read was made)
+  added: 1 account (Cloudflare 1fce8a17); 1 zone (afterflow.stream); 2 hostnames
+  graph: 138 -> 143 nodes, 123 -> 132 relationships
+  frontier: 1 new entry (account:vercel:39fc4845)
+
+$ lead frontier
+  1  account:vercel:39fc4845  [account read]
+     the saved read of the Vercel team 39fc4845 (vercel CLI 64.2.0 (vercel api, GET only), read 2026-12-08) holds the project par-hack-game, which lists the name afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel) (and 1 more reason)
+       evidence: account/snapshots/vercel-39fc4845.json
+       evidence: the same read holds the project par-hack-game, which lists the name www.afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel)
+     move: read-account   uv run python -m lead follow account:vercel:39fc4845 --store runs/afterflow.live
+
+1 entry on the frontier of runs/afterflow.live, 1 that lead can follow now
+
+$ lead follow account:vercel:39fc4845
+m2 read-account vercel:39fc4845
+  folded in the project par-hack-game from account/snapshots/vercel-39fc4845.json: Vercel 39fc4845, vercel CLI 64.2.0 (vercel api, GET only), read 2026-12-08 (a saved read; no new read was made)
+  added: 1 account (Vercel 39fc4845); 1 app or project in the account (par-hack-game)
+  graph: 143 -> 146 nodes, 132 -> 137 relationships
+  frontier: 1 new entry (repo:par-hack-game)
+
+$ lead frontier
+  1  repo:par-hack-game  [repository]
+     the Vercel project par-hack-game is built from beverage/par-hack-game, per the project's git link (read of 39fc4845, 2026-12-08); a repository of that name is on disk at demo-repos/par-hack-game
+       evidence: account read vercel:39fc4845, 2026-12-08
+     move: scan-repo   uv run python -m lead follow repo:par-hack-game --store runs/afterflow.live
+
+1 entry on the frontier of runs/afterflow.live, 1 that lead can follow now
+
+$ lead follow repo:par-hack-game
+m3 scan-repo par-hack-game
+  scanned par-hack-game at demo-repos/par-hack-game (read as data; nothing in it was run)
+  added: 1 repository (par-hack-game); 4 services now reached (Cloudflare, Gemini API, Gradium, Vercel); 6 organisations now reached (Amazon, Cloudflare, Google, Gradium, Scaleway, Vercel); 51 files; 42 packages; open questions 7 -> 9
+  graph: 146 -> 246 nodes, 137 -> 377 relationships
+  frontier: 4 new entries (question:q5, question:q9, question:q2, question:q8)
+
+$ lead frontier
+  1  question:q5  [open question, open]
+     Which company holds Scaleway's shares, and since when? Its about page says 'A subsidiary of the iliad Group' and names neither an entity nor a date. (12 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q5
+  2  question:q9  [open question, region]
+     Where does Gradium run for par-hack-game? No region is written in the code or config the scan reads. (12 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q9
+  3  question:q2  [open question, open]
+     Which Google company does an EU customer contract with for the Gemini API and Vertex AI? (8 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q2
+  4  question:q8  [open question, region]
+     Where does Gemini API run for par-hack-game? No region is written in the code or config the scan reads. (8 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q8
+
+4 entries on the frontier of runs/afterflow.live, 0 that lead can follow now
+
+$ memory show q5
+q5 [open, open] Which company holds Scaleway's shares, and since when? Its about page says 'A subsidiary of the iliad Group' and names neither an entity nor a date.
+
+$ memory show q9
+q9 [region, open] Where does Gradium run for par-hack-game? No region is written in the code or config the scan reads.
+
+$ memory show q2
+q2 [open, open] Which Google company does an EU customer contract with for the Gemini API and Vertex AI?
+
+$ memory show q8
+q8 [region, open] Where does Gemini API run for par-hack-game? No region is written in the code or config the scan reads.
+
+$ memory looked q5
+recorded l1 for q5: searched par-hack-game: README.md, DESIGN.md, DECISIONS.md, GAME.md, AGENTS.md, .env.example, server/; no checked fact came of it
+
+$ memory looked q9
+recorded l2 for q9: searched par-hack-game: README.md, DESIGN.md, DECISIONS.md, GAME.md, .env.example, server/tts.js, server/stt.js, scripts/; no checked fact came of it
+
+$ memory looked q2
+recorded l3 for q2: searched par-hack-game: README.md, DESIGN.md, DECISIONS.md, GAME.md, .env.example, server/gemini.js; no checked fact came of it
+
+$ memory looked q8
+recorded l4 for q8: searched par-hack-game: README.md, DESIGN.md, DECISIONS.md, GAME.md, .env.example, server/gemini.js, scripts/check-ai.js; no checked fact came of it
+
+$ lead frontier
+  1  question:q5  [open question, open]
+     Which company holds Scaleway's shares, and since when? Its about page says 'A subsidiary of the iliad Group' and names neither an entity nor a date. (12 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q5
+  2  question:q9  [open question, region]
+     Where does Gradium run for par-hack-game? No region is written in the code or config the scan reads. (12 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q9
+  3  question:q2  [open question, open]
+     Which Google company does an EU customer contract with for the Gemini API and Vertex AI? (8 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q2
+  4  question:q8  [open question, region]
+     Where does Gemini API run for par-hack-game? No region is written in the code or config the scan reads. (8 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q8
+
+4 entries on the frontier of runs/afterflow.live, 0 that lead can follow now
+
+$ lead frontier --all
+  1  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q1
+  2  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q3
+  3  question:q4  [open question, open]
+     Which Slack company contracts with customers, and under which law? (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q4
+  4  question:q6  [open question, open]
+     Who holds Mollie B.V.'s shares? It is taken as the group parent because none is stated: GLEIF records the parent as not public. (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q6
+  5  question:q7  [open question, open]
+     Where does Mollie's payments API run? Its sub-processor list names Google Cloud Platform for disputes, invoicing and receipt capture only. (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q7
+  6  question:q5  [open question, open]
+     Which company holds Scaleway's shares, and since when? Its about page says 'A subsidiary of the iliad Group' and names neither an entity nor a date. (12 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q5
+  7  question:q9  [open question, region]
+     Where does Gradium run for par-hack-game? No region is written in the code or config the scan reads. (12 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q9
+  8  question:q2  [open question, open]
+     Which Google company does an EU customer contract with for the Gemini API and Vertex AI? (8 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q2
+  9  question:q8  [open question, region]
+     Where does Gemini API run for par-hack-game? No region is written in the code or config the scan reads. (8 files rest on it; searched 1 time already)
+     move: memory   uv run python -m memory --store runs/afterflow.live show q8
+
+9 entries on the frontier of runs/afterflow.live, 0 that lead can follow now
+
+===== after the run: the comparison, the trails, the answer =====
+
+$ compare.py runs/afterflow.live --workspace hackathons --repo par-hack-game --journal runs/afterflow.jsonl
+
+=== What of the key does runs/afterflow.live hold? ===
+    key: /Users/alexbeverage/Code/Hackathons/neo4j-hackathon/stack.rl    scope: workspace hackathons: Hackathons, narrowed to par-hack-game
+    matched by the graph's own keys; tests and spike scripts are included, because this compares what
+    the stores hold, not what an answer counts
+
+  repositories                                                     1 of 1  
+  repository reaches hosted service                                4 of 4  
+  hosted services, with those behind them                          6 of 6  
+  hops between services                                            2 of 2  
+  organisations behind them                                        6 of 6  
+  calls between repositories                                       0 of 0  
+  files that make those calls                                      0 of 0  
+  assets                                                           2 of 2  
+  assets placed in a region                                        0 of 0  
+  account reads                                                    2 of 2  
+  deployments an account shows                                     1 of 1  
+  DNS zones                                                        1 of 1  
+  hostnames                                                        2 of 2  
+  what an account read puts in front of, or under, a repository    3 of 3  
+
+  every row together                                              30 of 30 
+
+  The agent's store also holds 9 questions (9 open), 0 checked facts and 4 recorded searches that found nothing.
+  Its journal, runs/afterflow.jsonl: the lead is host afterflow.stream; 3 moves (1 read-account, 1 read-zone, 1 scan-repo); memory lines: 4 look, 9 open.
+  From one lead and 3 moves, this store holds 30 of the 30 things the key holds in this scope.
+
+$ lead trail par-hack-game
+par-hack-game (repository), from the first lead:
+  m0  lead          the hostname afterflow.stream
+  m1  read-zone     afterflow.stream  <- m0
+      the lead names it; a saved DNS read of the zone afterflow.stream is held (Cloudflare, Cloudflare API v4, read 2026-12-08)
+      evidence: account/snapshots/cloudflare-1fce8a17.json
+  m2  read-account  vercel:39fc4845  <- m1
+      the saved read of the Vercel team 39fc4845 (vercel CLI 64.2.0 (vercel api, GET only), read 2026-12-08) holds the project par-hack-game, which lists the name afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel) (and 1 more reason)
+      evidence: account/snapshots/vercel-39fc4845.json
+      evidence: the same read holds the project par-hack-game, which lists the name www.afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel)
+  m3  scan-repo     par-hack-game  <- m2
+      the Vercel project par-hack-game is built from beverage/par-hack-game, per the project's git link (read of 39fc4845, 2026-12-08); a repository of that name is on disk at demo-repos/par-hack-game
+      evidence: account read vercel:39fc4845, 2026-12-08
+
+$ lead trail Cloudflare
+Cloudflare is reached from 1 repository:
+  par-hack-game: fronted by: DNS record in the zone afterflow.stream: Cloudflare API v4, read 2026-12-08  (and 1 more)
+found by these moves, from the first lead:
+  m0  lead          the hostname afterflow.stream
+  m1  read-zone     afterflow.stream  <- m0
+      the lead names it; a saved DNS read of the zone afterflow.stream is held (Cloudflare, Cloudflare API v4, read 2026-12-08)
+      evidence: account/snapshots/cloudflare-1fce8a17.json
+  m2  read-account  vercel:39fc4845  <- m1
+      the saved read of the Vercel team 39fc4845 (vercel CLI 64.2.0 (vercel api, GET only), read 2026-12-08) holds the project par-hack-game, which lists the name afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel) (and 1 more reason)
+      evidence: account/snapshots/vercel-39fc4845.json
+      evidence: the same read holds the project par-hack-game, which lists the name www.afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel)
+  m3  scan-repo     par-hack-game  <- m2
+      the Vercel project par-hack-game is built from beverage/par-hack-game, per the project's git link (read of 39fc4845, 2026-12-08); a repository of that name is on disk at demo-repos/par-hack-game
+      evidence: account read vercel:39fc4845, 2026-12-08
+
+$ lead trail Scaleway
+Scaleway is reached from 1 repository:
+  par-hack-game: scripts/check-ai.js:45 (env GRADIUM_API_KEY) uses Gradium, which leads on to Scaleway  (and 8 more)
+found by these moves, from the first lead:
+  m0  lead          the hostname afterflow.stream
+  m1  read-zone     afterflow.stream  <- m0
+      the lead names it; a saved DNS read of the zone afterflow.stream is held (Cloudflare, Cloudflare API v4, read 2026-12-08)
+      evidence: account/snapshots/cloudflare-1fce8a17.json
+  m2  read-account  vercel:39fc4845  <- m1
+      the saved read of the Vercel team 39fc4845 (vercel CLI 64.2.0 (vercel api, GET only), read 2026-12-08) holds the project par-hack-game, which lists the name afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel) (and 1 more reason)
+      evidence: account/snapshots/vercel-39fc4845.json
+      evidence: the same read holds the project par-hack-game, which lists the name www.afterflow.stream; its DNS record points at 88544ee5a6b49de7.vercel-dns-017.com (Vercel)
+  m3  scan-repo     par-hack-game  <- m2
+      the Vercel project par-hack-game is built from beverage/par-hack-game, per the project's git link (read of 39fc4845, 2026-12-08); a repository of that name is on disk at demo-repos/par-hack-game
+      evidence: account read vercel:39fc4845, 2026-12-08
+
+$ queries.py what-if Cloudflare
+
+=== 2. What if Cloudflare went dark: features that reach it, and the chain that explains why ===
+    (ownership as of 2026-12-08; fallbacks are not subtracted yet; a documented local alternative is flagged)
+
+  no file in the scanned code calls it
+
+  In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys):
+      par-hack-game: afterflow.stream -> app par-hack-game; it answers the name only; evidence DNS record in the zone afterflow.stream: Cloudflare API v4, read 2026-12-08
+      par-hack-game: www.afterflow.stream -> app par-hack-game; it answers the name only; evidence DNS record in the zone afterflow.stream: Cloudflare API v4, read 2026-12-08
