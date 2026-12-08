@@ -38,6 +38,20 @@
         "8766"
       ],
       "port": 8766
+    },
+    {
+      "name": "shell-committed-store",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "serve.py",
+        "--store",
+        "stack.rl",
+        "--port",
+        "8768"
+      ],
+      "port": 8768
     }
   ]
 }

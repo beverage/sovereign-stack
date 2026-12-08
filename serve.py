@@ -145,7 +145,8 @@ class Feed:
 
 def handler(store: Path, port: int) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
-    pages = {"/blast.html": "blast.template.html", "/map.html": "map.template.html"}
+    pages = {"/": "index.template.html", "/index.html": "index.template.html",
+             "/blast.html": "blast.template.html", "/map.html": "map.template.html"}
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -163,8 +164,6 @@ def handler(store: Path, port: int) -> type[BaseHTTPRequestHandler]:
             url = urlsplit(self.path)
             if self.headers.get("Host") not in hosts:  # asked for under another name: not this machine's own browser
                 self.send(403, "text/plain; charset=utf-8", b"this server answers on 127.0.0.1 only\n")
-            elif url.path in ("/", "/index.html"):
-                self.send(302, "text/plain; charset=utf-8", b"", Location="/blast.html")
             elif url.path in pages:  # the template as it is: with no data baked in, the page asks for it
                 self.send(200, "text/html; charset=utf-8", (HERE / pages[url.path]).read_bytes())
             elif url.path in feeds:
@@ -192,6 +191,7 @@ def main() -> None:
     store = args.store or next((HERE / name for name in DEFAULTS if (HERE / name).exists()), HERE / DEFAULTS[-1])
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(store.resolve(), args.port))
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
+    print(f"  both views     http://127.0.0.1:{args.port}/")
     print(f"  what breaks    http://127.0.0.1:{args.port}/blast.html")
     print(f"  where it runs  http://127.0.0.1:{args.port}/map.html", flush=True)
     try:
