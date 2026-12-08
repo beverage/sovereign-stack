@@ -1,0 +1,43 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "live-pages",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "serve.py",
+        "--store",
+        "grown.live"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "live-pages-praxanto-run",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "serve.py",
+        "--store",
+        "runs/praxanto.live"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "pages-committed-store",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "serve.py",
+        "--store",
+        "stack.rl",
+        "--port",
+        "8766"
+      ],
+      "port": 8766
+    }
+  ]
+}

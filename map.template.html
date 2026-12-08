@@ -85,6 +85,11 @@
   #table { position: fixed; left: 20px; right: 350px; bottom: 16px; max-height: 62vh; overflow: auto; background: var(--panel);
                             border: 1px solid var(--line); border-radius: 10px; padding: 4px 16px 12px; backdrop-filter: blur(6px); }
   .foot { color: var(--text-2); font-size: 11px; margin-top: 12px; }
+  #live { margin: -10px 0 16px; } #live b { color: var(--text); font-weight: 600; }
+  #moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; } #moves[hidden] { display: none; }
+  #moves h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 0 0 4px; font-weight: 600; }
+  #moves ul { margin: 0; padding: 0; list-style: none; } #moves li { margin-bottom: 6px; } #moves p { margin: 4px 0 0; }
+  #moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -100,6 +105,7 @@
   <p class="nav"><a href="blast.html">What breaks</a><b>Where it runs, who controls it</b></p>
   <h1>Where it runs, who you sign with, who controls it</h1>
   <p class="sub" id="sub"></p>
+  <p class="sub" id="live" hidden></p>
   <div class="seg" role="group" aria-label="Lens">
     <button data-lens="runs" aria-pressed="true">Runs in</button>
     <button data-lens="signs" aria-pressed="false">Sign with</button>
@@ -115,14 +121,25 @@
     <button class="ghost" id="theme" title="Light or dark">◐</button>
   </div>
   <div id="detail"></div>
+  <div id="moves" hidden></div>
   <button class="ghost" id="tablebtn" aria-expanded="false" aria-controls="table">Show everything as a table</button>
   <p class="foot" id="foot"></p>
 </aside>
 <div id="table" hidden></div>
 
 <script>
-const D = /*DATA*/null;
-const EU = new Set(D.eu);
+// The data: baked in by map.py. serve.py serves this page with none, and the page then asks for it (see the end).
+const BAKED = /*DATA*/null;
+let D, EU, WS;
+// The moves an agent has made in a grown store, from serve.py; a baked page has none. A grown store holds no
+// workspaces, so a constructed example is known there by the move that read it from under fixtures/.
+let MOVES = [], FIXED = new Map();
+function take(data, moves = []) {
+  D = data; EU = new Set(D.eu); MOVES = moves;
+  FIXED = new Map(MOVES.filter(m => (m.path || '').startsWith('fixtures/')).map(m => [m.path.split('/').pop(), m.path]));
+  // Workspaces: one store, read through a mapping the graph holds. With one chosen, only its repositories are drawn.
+  WS = D.workspaces || { workspaces: [], of: { Repo: {} }, crossings: [] };
+}
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const svg = $('#map'), PANEL = 330, RAD = Math.PI / 180, L0 = -10;
@@ -138,8 +155,6 @@ const LENS = {
     labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world' },
 };
 const state = { lens: 'runs', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
-// Workspaces: one store, read through a mapping the graph holds. With one chosen, only its repositories are drawn.
-const WS = D.workspaces || { workspaces: [], of: { Repo: {} }, crossings: [] };
 const wsOf = repo => WS.of.Repo[repo] || null;
 const wsLabel = key => (WS.workspaces.find(w => w.key === key) || { label: 'no workspace' }).label;  // a constructed example says so in its label
 const inWs = repo => !state.ws || wsOf(repo) === state.ws;
@@ -472,6 +487,10 @@ function panel() {
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   $('#sub').textContent = `${nodes.length} dependencies in ${state.repo || (chosen ? chosen.repos.length : D.repos.length) + ' repositories'}, read from the graph on ${D.generated}`;
+  // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
+  if (!D.repos.length) $('#sub').textContent = LIVE && !heard ? 'Reading the store: the first read has not come back yet.'
+    : 'Nothing has been read yet. ' + (LIVE && !have ? 'The store could not be read: see the next line.'
+    : Object.keys(D.orgs).length ? 'This store holds what is known about providers, and no repository: nobody has looked at any code yet.' : 'This store holds no provider knowledge and no repository.');
   // all workspaces read together: say so when a constructed example is among them
   const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
   $('#scope').hidden = !chosen && !examples.length;
@@ -485,6 +504,9 @@ function panel() {
       (out.length ? ` Crosses into another workspace: ${out.map(c => said(c) + ', in ' + esc(wsLabel(c.to))).join('; ')}. What that app depends on is on that workspace's map, not this one.` : '') +
       (into.length ? ` Called from another workspace: ${into.map(c => said(c) + ', from ' + esc(wsLabel(c.from))).join('; ')}.` : '');
   }
+  const fixed = D.repos.map(r => r.name).filter(r => !wsOf(r) && FIXED.has(r));  // a grown store: no workspace says so, the move that read it does
+  if (!chosen && !examples.length && fixed.length) { $('#scope').hidden = false;
+    $('#scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Drawn with the rest.`; }
   const cell = (n, lens) => {
     if (lens === 'runs') return n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code';
     if (!n.direct) return 'not recorded';
@@ -502,27 +524,52 @@ function setLens(lens) {
 
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
 addEventListener('keydown', e => { const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
+// What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
+// (served by serve.py, it grows) shows the same workspace and project, or shows them once they are there.
+const want = { ws: '', repo: '' };
+const choose = () => {
+  state.ws = WS.workspaces.some(w => w.key === want.ws) ? want.ws : '';
+  state.repo = D.repos.some(r => r.name === want.repo && inWs(r.name)) ? want.repo : ''; };
 // the choice of workspace and project lives in the link, so a view can be passed on
 const fromLink = () => { const hash = new URLSearchParams(location.hash.slice(1));
-  state.ws = WS.workspaces.some(w => w.key === hash.get('ws')) ? hash.get('ws') : '';
-  state.repo = D.repos.some(r => r.name === hash.get('repo') && inWs(r.name)) ? hash.get('repo') : ''; state.pinned = state.hover = null; };
-fromLink();
+  Object.assign(want, { ws: hash.get('ws') || '', repo: hash.get('repo') || '' }); choose(); state.pinned = state.hover = null; };
+// A document with no address of its own (a preview) cannot have one written: the page draws all the same.
+const remember = link => { try { history.replaceState(null, '', link); } catch (e) {} };
 function choices() {
   const repos = D.repos.filter(r => inWs(r.name));
   if (state.repo && !repos.some(r => r.name === state.repo)) state.repo = '';
-  $('#repo').innerHTML = `<option value="">All projects${state.ws ? ' (' + repos.length + ')' : ''}</option>` + repos.map(r => `<option value="${esc(r.name)}"${r.name === state.repo ? ' selected' : ''}>${esc(r.name)}${!state.ws && (WS.workspaces.find(w => w.key === wsOf(r.name)) || {}).constructed ? ' · constructed example' : ''}</option>`).join('');
+  $('#repo').innerHTML = `<option value="">All projects${state.ws ? ' (' + repos.length + ')' : ''}</option>` + repos.map(r => `<option value="${esc(r.name)}"${r.name === state.repo ? ' selected' : ''}>${esc(r.name)}${!state.ws && ((WS.workspaces.find(w => w.key === wsOf(r.name)) || {}).constructed || FIXED.has(r.name)) ? ' · constructed example' : ''}</option>`).join('');
   $('#ws').value = state.ws;
   const link = new URLSearchParams({ ...(state.ws ? { ws: state.ws } : {}), ...(state.repo ? { repo: state.repo } : {}) }).toString();
-  history.replaceState(null, '', link ? '#' + link : location.pathname + location.search);
+  remember(link ? '#' + link : location.pathname + location.search);
 }
-$('#ws').innerHTML = '<option value="">All workspaces</option>' + WS.workspaces.map(w => `<option value="${esc(w.key)}">${esc(w.label)} · ${w.repos.length} ${w.repos.length === 1 ? 'repository' : 'repositories'}</option>`).join('');
-$('#wsrow').hidden = !WS.workspaces.length;  // a store built before workspaces existed: nothing to choose
-choices();
-$('#ws').addEventListener('change', e => { state.ws = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
-$('#repo').addEventListener('change', e => { state.repo = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
+// everything on the page that comes from the data and from no choice: done once for a baked page, and again for each read
+function settle() {
+  $('#ws').innerHTML = '<option value="">All workspaces</option>' + WS.workspaces.map(w => `<option value="${esc(w.key)}">${esc(w.label)} · ${w.repos.length} ${w.repos.length === 1 ? 'repository' : 'repositories'}</option>`).join('');
+  $('#wsrow').hidden = !WS.workspaces.length;  // a store built before workspaces existed: nothing to choose
+  $('#foot').textContent = (D.world.missing ? 'Country outlines are missing (' + D.world.missing + '). ' : '') +
+    'Tests, benchmarks and spikes are left out. Dashed pins have a region from a default value, or from a line the agent found in the project\'s documents; dotted lines start from a dependency whose location is not known. Blue and orange say inside or outside the EU under the lens above, nothing more.';
+  drawLand(); trail();
+}
+// The moves made so far in the store on screen, read from the graph: which lead, which move, what it found.
+function trail() {
+  const el = $('#moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
+  const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
+  const item = m => {
+    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : esc(m.lead_kind || '')} ${esc(m.target)}`
+      : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
+    const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
+    return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
+      (m.why ? `<div class="ev">${esc(m.why)}</div>` : '') + (found ? `<div>${found}</div>` : '') + '</li>';
+  };
+  el.innerHTML = `<h3>Moves so far in this store</h3><ul>${MOVES.map(item).join('')}</ul>` +
+    '<p class="hint">Read from the graph: each move, the move it followed, and what it found. A search that found nothing says where somebody looked, not that nothing is there.</p>';
+}
+$('#ws').addEventListener('change', e => { state.ws = want.ws = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
+$('#repo').addEventListener('change', e => { state.repo = want.repo = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
 // a link to another view, opened while this page is showing
 addEventListener('hashchange', () => { fromLink(); choices(); build(); panel(); if (state.view) render(true); });
-$('#zoom').addEventListener('click', () => flyTo(state.zoom === 'europe' ? 'world' : 'europe'));
+$('#zoom').addEventListener('click', () => { if (state.view) flyTo(state.zoom === 'europe' ? 'world' : 'europe'); });
 $('#tablebtn').addEventListener('click', e => { const t = $('#table'); t.hidden = !t.hidden; e.target.setAttribute('aria-expanded', !t.hidden); e.target.textContent = t.hidden ? 'Show everything as a table' : 'Hide the table'; });
 $('#theme').addEventListener('click', () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; });
 const pick = e => { const g = e.target.closest('[data-node],[data-target]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { target: g.dataset.target }) : null; };
@@ -532,7 +579,7 @@ svg.addEventListener('click', e => { if (moved) return; state.pinned = pick(e); 
 
 // drag to pan, wheel to zoom
 let drag = null, moved = false;
-svg.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty }; moved = false; });
+svg.addEventListener('pointerdown', e => { if (!state.view) return; drag = { x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty }; moved = false; });
 addEventListener('pointermove', e => {
   if (!drag) return;
   // A button released outside the window never reports pointerup; without this the map follows the pointer for good.
@@ -543,16 +590,47 @@ addEventListener('pointermove', e => {
 const drop = () => { drag = null; svg.classList.remove('dragging'); };
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 svg.addEventListener('wheel', e => {
-  e.preventDefault();
+  e.preventDefault(); if (!state.view) return;
   const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k;
   state.view = { k, tx: e.clientX - (e.clientX - v.tx) * s, ty: e.clientY - (e.clientY - v.ty) * s }; render(false);
 }, { passive: false });
-addEventListener('resize', () => { W = innerWidth; H = innerHeight; state.view = VIEWS[state.zoom](); render(false); });
+addEventListener('resize', () => { W = innerWidth; H = innerHeight; if (!state.view) return; state.view = VIEWS[state.zoom](); render(false); });
 
+// ---- a baked page draws once. Served by serve.py, the page asks for its data, and asks again every few seconds:
+// it redraws only when what the store holds has changed, and keeps what it has while the store cannot be read.
+// The lens, the workspace, the project and where the map is looking are left as they are.
+const LIVE = !BAKED, EVERY = 3000;
+let have = null, heard = false;
+const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false });
+  return d.toDateString() === new Date().toDateString() ? 'at ' + t : 'on ' + d.toLocaleDateString() + ' at ' + t; };
+function say(r) {
+  const el = $('#live'); el.hidden = false;
+  if (!r) { el.textContent = 'The local server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
+  el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
+    (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
+}
+function redraw() {
+  choose(); choices(); build();
+  const there = sel => !sel || (sel.node ? nodes.some(n => n.id === sel.node) : true);  // what was kept open may be gone from a store read again
+  if (!there(state.pinned)) state.pinned = null;
+  if (!there(state.hover)) state.hover = null;
+  panel(); if (state.view) render(false);
+}
+async function ask() {
+  let r = null;
+  try { r = await (await fetch('map.json?have=' + (have || ''), { cache: 'no-store' })).json(); } catch (e) {}
+  try {
+    const was = heard; heard = heard || !!r;
+    if (r && r.data && r.version !== have) { have = r.version; take(r.data, r.moves || []); settle(); redraw(); }
+    else if (heard !== was) panel();  // the first answer, and it carries no data: say what is known now
+    say(r);
+  } catch (e) { console.error(e); $('#live').hidden = false; $('#live').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
+  setTimeout(ask, EVERY);
+}
 W = innerWidth; H = innerHeight;
-$('#foot').textContent = (D.world.missing ? 'Country outlines are missing (' + D.world.missing + '). ' : '') +
-  'Tests, benchmarks and spikes are left out. Dashed pins have a region from a default value, or from a line the agent found in the project\'s documents; dotted lines start from a dependency whose location is not known. Blue and orange say inside or outside the EU under the lens above, nothing more.';
-drawLand(); build(); panel(); flyTo('europe', () => render(true));
+take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, orgs: {}, services: {}, assets: [], uses: {}, deploys: {}, world: { eu: [], other: [] } });
+settle(); fromLink(); choices(); build(); panel(); flyTo('europe', () => render(true));
+if (LIVE) { $('#live').hidden = false; $('#live').textContent = 'Asking the local server for the store.'; ask(); }
 </script>
 </body>
 </html>

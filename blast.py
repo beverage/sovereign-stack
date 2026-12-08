@@ -96,6 +96,13 @@ ORDER BY toInteger(substring(q.id, 1))
 
 def build(store: Path, as_of: str) -> dict:
     conn = relate.connect(str(store), read_only=True)
+    try:
+        return _build(conn, as_of)
+    finally:  # serve.py reads a store again and again: a read that fails must not leave it open
+        conn.close()
+
+
+def _build(conn, as_of: str) -> dict:
     rows = lambda cypher, **p: [dict(r) for r in conn.execute(cypher, p)]
     seen = workspaces.overview(conn)  # which workspace holds what, and the calls that cross between them
     answers = {}
@@ -131,7 +138,6 @@ def build(store: Path, as_of: str) -> dict:
         "repos": [r["name"] for r in rows("MATCH (r:Repo) RETURN r.name AS name ORDER BY name")],
         "workspaces": seen,
     }
-    conn.close()
     return data
 
 
