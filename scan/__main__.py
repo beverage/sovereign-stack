@@ -64,8 +64,11 @@ def main() -> None:
         pairs: dict[tuple[str, str, str], set[str]] = {}
         for c in calls:
             pairs.setdefault((c["repo"], c["target"], c["app"]), set()).add(c["file"])
+        from .repo import PROBE_PATH
         for (repo, target, app), files in sorted(pairs.items()):
-            print(f"  {repo} -> {target} (app {app}): {len(files)} files")
+            aside = sum(1 for f in files if PROBE_PATH.search(f))
+            note = f", {aside} of them benchmark or spike scripts (set aside in the queries)" if aside else ""
+            print(f"  {repo} -> {target} (app {app}): {len(files)} files{note}")
     conn.close()
     print(f"\nwrote {args.store} ({args.store.stat().st_size // 1024} KB) in {time.time() - started:.1f}s")
 

@@ -547,3 +547,140 @@ operator = "Grafana Labs"
 tokens = ["grafana"]
 hosts = ["*.grafana.net"]
 mentions = ['\bGrafana Cloud\b']
+
+# ---- added for the three other hackathon projects (2026-12-08)
+
+[[org]]
+name = "ElevenLabs"
+entity = "Eleven Labs Inc."
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "address in the terms and the privacy policy (New York)"
+contract_law = "New York"
+note = "Both sets of terms (EEA and non-EEA, last updated 2026-10-09) are with Eleven Labs Inc. No page read states where it is incorporated or names a group parent. The privacy policy names ElevenLabs Poland sp. z o.o. (Warsaw) as data controller for the EEA, UK and Switzerland; it is not a contracting party. The governing-law clause was not read verbatim."
+source = "https://elevenlabs.io/terms-of-use ; https://elevenlabs.io/terms-of-use-eu ; https://elevenlabs.io/privacy-policy"
+as_of = "2026-12-08"
+
+[[org]]
+name = "LiveKit"
+entity = "LiveKit Incorporated"
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "offices named in the terms (San Francisco)"
+contract_law = "California"
+note = "The terms (last updated 2026-11-19), privacy policy and data processing addendum name LiveKit Incorporated. No page read states where it is incorporated, and no parent or EU contracting entity is named. The governing-law clause was not read verbatim."
+source = "https://livekit.com/legal/terms-of-service ; https://livekit.com/legal/privacy-policy"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Composio"
+entity = "Sampark Inc"
+incorporated_in = "unknown"
+contract_law = "Delaware"
+note = "The terms (effective 2026-10-17) are with 'Sampark Inc, doing business as Composio'. No page read gives its place of incorporation or any address, and no parent or EU contracting entity is named."
+source = "https://composio.dev/terms ; https://composio.dev/privacy"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Clerk"
+entity = "Clerk, Inc."
+incorporated_in = "unknown"
+located_in = "US"
+location_kind = "address in the privacy policy and the data processing addendum (San Francisco)"
+contract_law = "Delaware"
+note = "The terms (last updated 2026-10-01) are with Clerk, Inc. No page read states where it is incorporated, and no parent or EU contracting entity is named. VeraSafe Ireland Ltd. is its EU representative for data protection, not a contracting party."
+source = "https://clerk.com/legal/terms ; https://clerk.com/legal/privacy ; https://clerk.com/legal/dpa"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Payflows"
+entity = "Payflows SAS"
+incorporated_in = "FR"
+note = "French société par actions simplifiée, Paris trade register number 912 610 649, registered office in Paris 7e. The legal notice names Amazon Data Services Ireland Ltd as host of the website. No terms page could be read, so the governing law of the service is not recorded."
+source = "https://www.payflows.io/legal-notice ; https://www.payflows.io/privacy-policy"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Salesforce"
+entity = "Salesforce, Inc."
+incorporated_in = "US"
+note = "Delaware, per the SEC record (stateOfIncorporation DE). Slack's user terms end 'Slack Technologies, LLC, a Salesforce company'. Taken as Slack's group parent on that line; the page does not say 'subsidiary'. The Slack company that contracts with customers is not named on the page read; Slack Technologies Limited (Dublin) is the contact for customers outside the US and Canada."
+source = "https://data.sec.gov/submissions/CIK0001108524.json ; https://slack.com/terms-of-service/user"
+as_of = "2026-12-08"
+
+[[service]]
+name = "ElevenLabs"
+kind = "hosted"
+operator = "ElevenLabs"
+tokens = ["elevenlabs"]
+hosts = ["api.elevenlabs.io", "*.elevenlabs.io"]
+mentions = ['\bElevenLabs\b']
+npm = ["@elevenlabs/elevenlabs-js", "elevenlabs"]
+pypi = ["elevenlabs"]
+py_modules = ["elevenlabs"]
+
+[[service]]
+name = "LiveKit Cloud"
+kind = "hosted"
+operator = "LiveKit"
+tokens = ["livekit"]
+hosts = ["*.livekit.cloud"]
+mentions = ['\bLiveKit Cloud\b']
+
+[[service]]
+name = "LiveKit"
+kind = "self-hostable"
+open_source = true
+tokens = ["livekit"]
+mentions = ['\bLiveKit\b(?! Cloud)', 'livekit-server']
+npm = ["livekit-client", "livekit-server-sdk", "@livekit/rtc-node"]
+
+[[service]]
+name = "Composio"
+kind = "hosted"
+operator = "Composio"
+tokens = ["composio"]
+hosts = ["*.composio.dev"]
+mentions = ['\bComposio\b']
+npm = ["@composio/core"]
+
+[[service]]
+name = "Clerk"
+kind = "hosted"
+operator = "Clerk"
+tokens = ["clerk"]
+hosts = ["*.clerk.accounts.dev", "*.clerk.com"]
+mentions = ['\bClerk\b']
+npm = ["@clerk/expo", "@clerk/clerk-expo", "@clerk/backend", "@clerk/nextjs", "@clerk/clerk-react"]
+
+[[service]]
+name = "Payflows"
+kind = "hosted"
+operator = "Payflows"
+tokens = ["payflows"]
+hosts = ["*.payflows.io"]
+mentions = ['\bPayflows\b']
+
+[[service]]
+name = "Amazon Cognito"
+kind = "hosted"
+operator = "Amazon"
+tokens = ["cognito"]
+hosts = ["*.amazoncognito.com", "cognito-idp.*.amazonaws.com"]
+mentions = ['\bCognito\b']
+
+[[service]]
+name = "Slack"
+kind = "hosted"
+operator = "Salesforce"
+tokens = ["slack"]
+hosts = ["hooks.slack.com", "*.slack.com"]
+mentions = ['\bSlack\b']
+
+[[hop]]
+from = "Payflows"
+rel = "HOSTED_ON"
+to = "Amazon Cognito"
+source = "payflows-hackathon scripts/payflows-revoke.mjs:11"
+as_of = "2026-10-15"
+note = "The address that revokes a Payflows sign-in is payflows-app.auth.eu-west-1.amazoncognito.com, so Payflows sign-in runs on Amazon Cognito in eu-west-1. Where the rest of the service runs is not evidenced in the repo."

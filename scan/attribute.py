@@ -16,6 +16,7 @@ target; a provider's hostname still is.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from .repo import LOOPBACK_IN_TEXT, RepoFacts
@@ -67,13 +68,15 @@ def attribute_env(facts: RepoFacts, seed: Seed) -> tuple[list[Attribution], list
                 alt_local = alt_local or f"{decl.file}:{decl.line}: default value points at this machine"
             for line, text in decl.comments:
                 for svc in mentioned(text):
-                    candidates.setdefault(svc.name, ("medium", f"{decl.file}:{line}: {text}"))
+                    if not _said_of_another(text, name, svc.name, seed):
+                        candidates.setdefault(svc.name, ("medium", f"{decl.file}:{line}: {text}"))
                 if LOOPBACK_IN_TEXT.search(text):
                     alt_local = alt_local or f"{decl.file}:{line}: {text}"
         for file, line, text in facts.doc_lines:
             if name in text and _names_variable(text, name):
                 for svc in mentioned(text):
-                    candidates.setdefault(svc.name, ("medium", f"{file}:{line}: {text}"))
+                    if not _said_of_another(text, name, svc.name, seed):
+                        candidates.setdefault(svc.name, ("medium", f"{file}:{line}: {text}"))
 
         own, same_vendor = seed.by_name_tokens(name)
         if own:
@@ -104,6 +107,15 @@ def attribute_env(facts: RepoFacts, seed: Seed) -> tuple[list[Attribution], list
             where = f"{decls[0].file}:{decls[0].line}" if decls else "no example file or doc names it"
             out.append(Attribution(name, UNKNOWN, "none", f"connection setting with no evidence of who is behind it ({where})"))
     return out, notes
+
+
+SETTING_NAME = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
+
+
+def _said_of_another(text: str, name: str, service: str, seed: Seed) -> bool:
+    """A line that names a provider next to another setting carrying that provider's word is about
+    that setting ("put X_KEY and, for the Gradium legs, GRADIUM_KEY"), not about this one."""
+    return any(other != name and service in seed.by_name_tokens(other)[0] for other in SETTING_NAME.findall(text))
 
 
 def _names_variable(text: str, name: str) -> bool:

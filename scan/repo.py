@@ -29,6 +29,10 @@ ENV_EXAMPLE = re.compile(r"^\.?env(\.[\w-]+)*\.(example|sample|template|dist)$")
 COMPOSE = re.compile(r"^(docker-)?compose[\w.-]*\.ya?ml$")
 FLY_CONFIG = re.compile(r"^fly(\.[\w-]+)*\.toml$")
 FLY_APP = re.compile(r"""^\s*app\s*=\s*["']([\w-]+)["']""", re.MULTILINE)
+# Benchmarks, probes and spikes: scripts run by hand to measure or try something, kept apart from the
+# product the way tests are. Recognised by path only, like tests; the links stay in the graph.
+PROBE_PATH = re.compile(r"(^|/)(bench|benchmarks?|spikes?|probes?|[^/]+[-_]spike)/"
+                        r"|(^|/)(probe|spike|bench)[-_.][^/]+$|[-_](probe|spike|bench)\.[a-z]+$")
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|e2e)/|\.(test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.py$")
 
 ASSIGN = re.compile(r"^\s*(#\s*)?(?:export\s+)?([A-Z][A-Z0-9_]{2,})=(.*)$")
@@ -80,7 +84,7 @@ class RepoFacts:
     commit: str | None = None
     url: str | None = None
     features: set[str] = field(default_factory=set)
-    files: dict[str, dict] = field(default_factory=dict)  # rel -> {feature, test}
+    files: dict[str, dict] = field(default_factory=dict)  # rel -> {feature, test, probe}
     packages: Packages = field(default_factory=Packages)
     hits: list[Hit] = field(default_factory=list)
     env_decls: list[EnvDecl] = field(default_factory=list)
@@ -308,7 +312,8 @@ def scan_repo(root: Path, seed: Seed) -> RepoFacts:
         is_data = suffix == ".json" and base not in {"package.json", "package-lock.json", "app.json"} and not base.startswith("tsconfig")
         if suffix in CODE_EXT or is_data:
             if (text := _read(path)) is not None:
-                facts.files[rel] = {"feature": _feature_of(rel, manifest_dirs), "test": bool(TEST_PATH.search(rel))}
+                facts.files[rel] = {"feature": _feature_of(rel, manifest_dirs), "test": bool(TEST_PATH.search(rel)),
+                                    "probe": bool(PROBE_PATH.search(rel))}
                 _read_code(text, rel, suffix, facts, seed, names)
                 if suffix in CODE_EXT:
                     sources[rel] = text

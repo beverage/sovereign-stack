@@ -22,10 +22,11 @@ EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "H
       "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]
 
 HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON]"
-# Code in a feature that reaches a hosted service. Test files are left out.
+# Code in a feature that reaches a hosted service. Test files are left out, and so are benchmark,
+# probe and spike scripts (File.probe): both are recognised by path, and their links stay in the graph.
 REACH = """
 MATCH (repo:Repo)-[:HAS]->(feat:Feature)<-[:PART_OF]-(f:File)-[u:USES]->(s:Service {kind: 'hosted'})
-WHERE NOT f.test
+WHERE NOT f.test AND NOT f.probe
 """
 
 EXPOSURE = REACH + f"""
@@ -62,7 +63,7 @@ ORDER BY repo
 
 # The files that reach $org directly, however many hops the provider chain has.
 DIRECT = f"""
-MATCH (f:File)-[:USES]->(s:Service {{kind: 'hosted'}}) WHERE NOT f.test
+MATCH (f:File)-[:USES]->(s:Service {{kind: 'hosted'}}) WHERE NOT f.test AND NOT f.probe
 MATCH (s)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o:Org)
 WHERE o.name = $org OR EXISTS {{ (o)-[:ACQUIRED_BY]->{{1,3}}(:Org {{name: $org}}) }}
 WITH collect(DISTINCT f) AS direct
@@ -71,7 +72,7 @@ WITH collect(DISTINCT f) AS direct
 # Files that reach one of those through imports, by how many imports away the nearest one is.
 BEHIND = DIRECT + """
 MATCH p = ANY SHORTEST (g:File)-[:IMPORTS]->+(f:File)
-WHERE f IN direct AND NOT g.test AND NOT g IN direct
+WHERE f IN direct AND NOT g.test AND NOT g.probe AND NOT g IN direct
 WITH g, min(length(p)) AS hops
 RETURN g.repo AS repo, hops, count(*) AS files ORDER BY repo, hops
 """
@@ -79,8 +80,8 @@ RETURN g.repo AS repo, hops, count(*) AS files ORDER BY repo, hops
 # Other repositories whose code calls an app deployed by a repository that reaches $org.
 ACROSS = DIRECT + """
 UNWIND direct AS f WITH DISTINCT f.repo AS callee
-MATCH (c:File)-[call:CALLS]->(:Repo {name: callee}) WHERE NOT c.test
-OPTIONAL MATCH p = ANY SHORTEST (g:File)-[:IMPORTS]->+(c) WHERE NOT g.test
+MATCH (c:File)-[call:CALLS]->(:Repo {name: callee}) WHERE NOT c.test AND NOT c.probe
+OPTIONAL MATCH p = ANY SHORTEST (g:File)-[:IMPORTS]->+(c) WHERE NOT g.test AND NOT g.probe
 RETURN c.repo AS caller, callee, count(DISTINCT c) AS files, count(DISTINCT g) AS behind,
        max(length(p)) AS deepest, collect(DISTINCT call.app) AS apps, collect(DISTINCT call.confidence) AS confidence,
        min(call.evidence + '  (' + call.via + ')  because  ' + call.basis) AS example
@@ -90,14 +91,29 @@ ORDER BY caller
 # One chain end to end, the longest: a file, the imports that lead to the calling file, the app it
 # calls, a file in that app's repository that reaches the provider, and the provider chain.
 LONGEST = f"""
-MATCH (c:File)-[call:CALLS]->(r:Repo) WHERE NOT c.test
-MATCH (f:File {{repo: r.name}})-[u:USES]->(s:Service {{kind: 'hosted'}}) WHERE NOT f.test
+MATCH (c:File)-[call:CALLS]->(r:Repo) WHERE NOT c.test AND NOT c.probe
+MATCH (f:File {{repo: r.name}})-[u:USES]->(s:Service {{kind: 'hosted'}}) WHERE NOT f.test AND NOT f.probe
 MATCH q = (s)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o:Org)
 WHERE o.name = $org OR EXISTS {{ (o)-[:ACQUIRED_BY]->{{1,3}}(:Org {{name: $org}}) }}
-MATCH p = ANY SHORTEST (g:File)-[:IMPORTS]->+(c) WHERE NOT g.test
+MATCH p = ANY SHORTEST (g:File)-[:IMPORTS]->+(c) WHERE NOT g.test AND NOT g.probe
 RETURN g.repo AS caller, [n IN nodes(p) | n.path] AS imports, call.evidence AS call_evidence, call.app AS app,
        r.name AS callee, f.path AS file, u.evidence AS use_evidence, u.via AS via, [n IN nodes(q) | n.name] AS chain
 ORDER BY length(p) DESC, size(chain) DESC, COUNT {{ (:File)-[:IMPORTS]->(f) }} DESC, caller, file LIMIT 1
+"""
+
+# Benchmark, probe and spike scripts that reach $org, directly or by calling an app whose code does.
+# They are not counted anywhere above; this only says that they exist.
+ASIDE = f"""
+MATCH (f:File {{probe: true}})-[u:USES]->(s:Service {{kind: 'hosted'}})
+MATCH (s)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o:Org)
+WHERE o.name = $org OR EXISTS {{ (o)-[:ACQUIRED_BY]->{{1,3}}(:Org {{name: $org}}) }}
+RETURN f.repo AS repo, count(DISTINCT f) AS files, min(u.evidence) AS example, null AS callee ORDER BY repo
+"""
+
+ASIDE_CALLS = DIRECT + """
+UNWIND direct AS f WITH DISTINCT f.repo AS callee
+MATCH (c:File {probe: true})-[call:CALLS]->(:Repo {name: callee})
+RETURN c.repo AS repo, count(DISTINCT c) AS files, min(call.evidence) AS example, callee ORDER BY repo
 """
 
 
@@ -114,7 +130,7 @@ def eu_entity(row) -> str | None:
 
 def exposure(conn) -> None:
     print(f"\n=== 1. Exposure under the lens: {LENS} ===")
-    print("    (a lens the reader chooses, not a verdict; through hidden hops; test files left out)\n")
+    print("    (a lens the reader chooses, not a verdict; through hidden hops; tests, benchmarks and spikes left out)\n")
     rows = list(conn.execute(EXPOSURE, {"inside": EU}))
     known = [r for r in rows if r["incorporated_in"] != "unknown"]
     for r in known:
@@ -152,6 +168,13 @@ def what_if(conn, org: str) -> None:
     for r in conn.execute(WHAT_IF_DEPLOYS, {"org": org}):
         detail = f" ({r['detail']})" if r["detail"] else ""
         print(f"  {r['repo']} is deployed on: {' -> '.join(r['chain'])}{detail}; evidence {r['evidence']}")
+    aside = list(conn.execute(ASIDE, {"org": org})) + (list(conn.execute(ASIDE_CALLS, {"org": org})) if rows else [])
+    if aside:
+        print("\n  Set aside, not counted here (benchmark, probe and spike scripts, recognised by their path):")
+        for r in aside:
+            one = r["files"] == 1
+            how = f"call{'s' if one else ''} {r['callee']}" if r["callee"] else f"reach{'es' if one else ''} it"
+            print(f"      {r['repo']}: {r['files']} script{'' if one else 's'} {how}, e.g. {r['example']}")
     if not rows:
         return
 

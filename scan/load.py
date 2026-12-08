@@ -78,7 +78,7 @@ def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:
     # Every source file is a node, so imports can be followed; data files only when they name a service.
     in_graph = sorted(facts.code | {u["file"] for u in uses})
     _rows(conn, "UNWIND $rows AS r MATCH (feat:Feature {key: $repo + ':' + r.feature}) "
-                "MERGE (f:File {key: $repo + ':' + r.file}) SET f.path = r.file, f.test = r.test, f.repo = $repo "
+                "MERGE (f:File {key: $repo + ':' + r.file}) SET f.path = r.file, f.test = r.test, f.probe = r.probe, f.repo = $repo "
                 "MERGE (f)-[:PART_OF]->(feat)",
           [{"file": f, **facts.files[f]} for f in in_graph], repo=repo)
     _rows(conn, "UNWIND $rows AS r MATCH (a:File {key: $repo + ':' + r.file}), (b:File {key: $repo + ':' + r.target}) "
