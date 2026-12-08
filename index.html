@@ -47,10 +47,13 @@
   .view [data-rove]:focus-visible { outline: 2px solid var(--eu); outline-offset: 3px; }
   /* Colour by: one choice, shown in both panels */
   .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 4px 0 0; }
-  .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); }
+  .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 2px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); white-space: nowrap; }
   .seg button:first-child { border-left: 0; }
   .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
   .seg button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  /* what can be pressed answers the pointer */
+  .seg button:not([aria-pressed="true"]):hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+  #v-breaks select:hover, #v-breaks .ghost:hover, #v-where select:hover, #v-where .ghost:hover, #theme:hover { border-color: var(--text-2); color: var(--text); }
   .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 8px; }
   .key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); margin: 0 0 14px; }
   .key span { display: inline-flex; gap: 6px; align-items: baseline; }
@@ -72,6 +75,12 @@
   .lede h1 { grid-column: 1 / -1; font-size: 20px; line-height: 1.25; margin: 0; font-weight: 650; }
   .lede .answer { grid-column: 1; margin: 2px 0 0; max-width: 66ch; color: var(--text); }
   .lede .answer b { font-weight: 600; }
+  .lede .answer a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
+  .lede .answer a:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  /* the browser's own surfaces, in the page's colours */
+  ::selection { background: color-mix(in srgb, var(--eu) 32%, transparent); }
+  html { scrollbar-color: var(--line) transparent; accent-color: var(--eu); }
+  .view table { font-variant-numeric: tabular-nums; }
   /* the numbers keep one width whatever the colour choice, so the picture under them does not move when it changes */
   .lede .stats { grid-column: 2; display: flex; flex-direction: column; gap: 12px; }
   .lede .grp { display: grid; grid-template-columns: repeat(3, 140px); gap: 2px 20px; align-items: start; }
@@ -189,13 +198,7 @@
   #v-where .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; }
   #v-where .nav a { color: var(--text-2); }
   #v-where .nav b { font-weight: 600; }
-  #v-where .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  #v-where .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); }
-  #v-where .seg button:first-child { border-left: 0; }
-  #v-where .seg.two { grid-template-columns: 1fr 1fr; }
-  #v-where .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
-  #v-where .seg button:focus-visible, #v-where select:focus-visible, #v-where .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
-  #v-where .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
+  #v-where select:focus-visible, #v-where .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   #v-where .sw.hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
   #v-where #w-note { min-height: 54px; }  /* the longest statement: the key under it stays put as the lens changes */
   #v-where .row { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
@@ -257,7 +260,7 @@
     #v-breaks .sheet td::before, #v-where .sheet td::before { content: attr(data-label); color: var(--text-2); font-size: 11px; padding-top: 1px; }
     #v-breaks .sheet td:first-child, #v-where .sheet td:first-child { font-weight: 600; }
     /* a finger needs more than a pointer */
-    #v-breaks .seg button, #v-where .seg button { padding: 12px 4px; }
+    .seg button { padding: 12px 4px; }
     #v-breaks select, #v-breaks .ghost, #v-where select, #v-where .ghost { min-height: 42px; font-size: 14px; }
     #v-where #w-note { min-height: 0; }
   }
@@ -293,6 +296,7 @@
   <div class="row"><select id="b-ws" aria-label="Workspace"></select></div>
   <p class="note" id="b-scope" hidden></p>
   <div class="row"><select id="b-org" aria-label="Organisation"></select></div>
+  <p class="note" id="b-unreached" hidden></p>
   <div class="row">
     <select id="b-repo" aria-label="Project"></select>
     <button class="ghost" id="b-replay" title="Play the drawing again" aria-label="Play the drawing again">↻</button>
@@ -814,7 +818,10 @@ function render(animate) {
     if (n.hosts.size && n.kind !== 'repo') count += (count ? ', ' : ' · ') + plural(n.hosts.size, 'hostname', 'hostnames');
     // a constructed example is named on its bar where the words fit before the next column; its detail says so either way
     if (n.kind === 'caller' || n.kind === 'repo' && textWidth(n.label, 12, 650) + textWidth(count + mark(n.label), 11) <= room) count += mark(n.label);
-    h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${esc(n.label)}<tspan class="n">${count}</tspan></text>`;
+    // the organisation stands in the last column, by the right edge: what does not fit beside its name goes under it
+    const under = n.kind === 'org' && count && textWidth(n.label, 12, 650) + textWidth(count, 11) > m.W - n.x - BAR - 14;
+    h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${esc(n.label)}` +
+         (under ? `<tspan class="n" x="${n.x + BAR + 6}" dy="15">${count.replace(/^ · /, '')}</tspan>` : `<tspan class="n">${count}</tspan>`) + `</text>`;
     const marks = [];
     if (n.q.length) marks.push(['?', plural(n.q.length, 'open question', 'open questions')]);
     if (n.settings) marks.push(['?', plural(n.settings.length, 'setting', 'settings') + ' with nobody evidenced behind']);
@@ -823,6 +830,7 @@ function render(animate) {
       h += `<g class="mark" data-node="${esc(n.id)}" data-mark="${esc(n.id)}" transform="translate(${n.x + BAR / 2 + i * 15},${n.y - 9})"><title>${esc(title)}</title><circle r="6.5"/><text y="3.5">${glyph}</text></g>`;
     });
   }
+  if (!m.nodes.length) h = `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2}" text-anchor="middle">Nothing in ${state.ws ? esc(wsLabel(state.ws)) : 'the scanned code'} reaches ${esc(state.org)}.</text>`;
   svg.innerHTML = h;
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     SHELL.fadeIn(svg);
@@ -955,7 +963,12 @@ function lede() {
   m.links.filter(l => l.kind === 'use' && l.a.kind === 'feature').forEach(l => first.set(l.b, new Set([...(first.get(l.b) || []), ...l.files])));
   const named = [...first].sort((a, b) => b[1].size - a[1].size || a[0].label.localeCompare(b[0].label)).map(([s]) => s.kind === 'org' ? 'directly' : esc(s.label));
   const list = named.length > 4 ? named.slice(0, 3).join(', ') + ` and ${named.length - 3} more` : named.length > 1 ? named.slice(0, -1).join(', ') + ' and ' + named[named.length - 1] : named[0];
-  $('#b-answer').innerHTML = !n
+  const elsewhere = state.ws && reach(A) === NOTHING ? reachedFrom(A) : null;
+  $('#b-answer').innerHTML = elsewhere
+    ? `No code in the workspace <b>${esc(wsLabel(state.ws))}</b> reaches ${esc(state.org)}. ` + (elsewhere.length
+      ? `Code in ${elsewhere.map(w => `<a href="${SHELL.href({ view: 'breaks', ws: w.key, repo: '' })}">${esc(w.label)}</a>`).join(' and ')} does.`
+      : 'No code in any workspace does: the store knows it as a provider only.')
+    : !n
     ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
     : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` +
       (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
@@ -1074,11 +1087,22 @@ function refresh(animate) {
 const reach = a => { const deployed = new Set(a.deploys.filter(d => inWs(d.repo)).map(d => d.repo)).size, fronts = frontsOf(a, inWs).length;
   return [fileCount(a) ? plural(fileCount(a), 'file', 'files') : deployed ? plural(deployed, 'deployment', 'deployments') : '',
     fronts ? plural(fronts, 'hostname', 'hostnames') + ' by an account' : ''].filter(Boolean).join(', ') || (a.regions.some(g => inWs(g.repo)) ? 'a region a repository names' : a.across.some(x => inWs(x.caller) && !inWs(x.callee)) ? 'through a call into another workspace' : 'nothing in this workspace'); };
+// An organisation the workspace on screen does not reach is left out of the list, and named in a sentence under it.
+// The one chosen stays, so a link that asks for it still shows it, and says why there is nothing to draw.
+const NOTHING = 'nothing in this workspace';
 function orgOptions() {
-  const names = Object.keys(D.answers).sort((a, b) => fileCount(D.answers[b]) - fileCount(D.answers[a]) || a.localeCompare(b));
+  const all = Object.keys(D.answers).sort((a, b) => fileCount(D.answers[b]) - fileCount(D.answers[a]) || a.localeCompare(b));
+  const out = state.ws ? all.filter(n => reach(D.answers[n]) === NOTHING) : [];
+  const names = all.filter(n => !out.includes(n) || n === state.org || n === want.org);
   $('#b-org').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} · ${reach(D.answers[n])}</option>`).join('');
+  const left = out.filter(n => !names.includes(n)), say = left.length > 6 ? left.slice(0, 5).join(', ') + ` and ${left.length - 5} more` : left.length > 1 ? left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : left[0];
+  $('#b-unreached').hidden = !left.length;
+  if (left.length) $('#b-unreached').innerHTML = `Not listed: ${esc(say)}. The store knows ${left.length === 1 ? 'it' : 'them'}, and no code in <b>${esc(wsLabel(state.ws))}</b> reaches ${left.length === 1 ? 'it' : 'them'}.`;
   return names;
 }
+// the other workspaces whose code reaches an organisation, for one this workspace does not reach
+const reachedFrom = a => [...new Set([...a.rows, ...a.deploys, ...a.fronts, ...a.regions].map(x => wsOf(x.repo)).filter(w => w && w !== state.ws))]
+  .map(key => WS.workspaces.find(w => w.key === key)).filter(Boolean);
 // What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
 // (served by serve.py, it grows) shows the same workspace, organisation and project, or shows them once they are there.
 const want = { ws: '', org: '', repo: '' };
@@ -1114,7 +1138,7 @@ function trail() {
 }
 addEventListener('hashchange', () => { fromLink(); refresh(true); });
 $('#b-ws').addEventListener('change', e => { state.ws = want.ws = e.target.value; state.pinned = state.hover = null; orgOptions(); refresh(true); });
-$('#b-org').addEventListener('change', e => { state.org = want.org = e.target.value; state.pinned = state.hover = null; refresh(true); });
+$('#b-org').addEventListener('change', e => { state.org = want.org = e.target.value; state.pinned = state.hover = null; orgOptions(); refresh(true); });
 $('#b-repo').addEventListener('change', e => { state.repo = want.repo = e.target.value; state.pinned = state.hover = null; refresh(true); });
 $('#b-replay').addEventListener('click', () => { if (M) render(true); });
 document.querySelectorAll('#b-panel [data-lens]').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
