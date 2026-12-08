@@ -38,6 +38,20 @@
         "8766"
       ],
       "port": 8766
+    },
+    {
+      "name": "hosted-viewer-preview",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8767",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/private/tmp/claude-501/s/389621953638/scratchpad/preview"
+      ],
+      "port": 8767
     }
   ]
 }
