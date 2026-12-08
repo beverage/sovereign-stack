@@ -5,8 +5,8 @@ the agent that grows a store from one lead is described in [`lead/README.md`](..
 [`agent/START.md`](../agent/START.md).
 
 **Figures in this file were written against an earlier store** (15 repositories, 5,703 nodes, 18,038
-relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,864
-nodes, 18,365 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
+relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,894
+nodes, 18,456 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
 commands and the design are unchanged. Run every command from the repository root.
 
 Point it at a repository. It builds a graph of the code's packages, the services the code calls, and
@@ -316,6 +316,12 @@ Three node types sit beside the code and provider graph:
 (Account)-[:RUNS]->(Deployment {status, machines, started, commit, secret_names, env_names})
 (Deployment)-[:RUNS_IN {machines, started, read, evidence}]->(Region)
 (Asset)-[:OBSERVED_AS]->(Deployment)-[:BUILT_FROM {commit, evidence}]->(Repo)
+(Resolution {name, read, by, status, chain, summary})-[:FOR]->(Service)     a public DNS read of a hostname
+(Resolution)-[:FRONTED_BY {ranges, lists, read, evidence}]->(Org)           an anycast or CDN address: who fronts it
+(Resolution)-[:ANSWERS_FROM {shows, ranges, read, evidence}]->(Org)        a cloud's regional range, or a registry's holder
+(Resolution)-[:ANSWERS_IN {ranges, lists, read, evidence}]->(Region)       where the name answered, by DNS, on that date
+(Resolution)-[:ALIAS_OF {name}]->(Service)                                  a name in its CNAME chain is that service's
+(Asset)-[:RESOLVED_AS {host, files}]->(Resolution)                          the asset's repository writes that hostname
 ```
 
 How a `USES` edge is decided (`scan/attribute.py`): a hostname written in code or an SDK import is the
@@ -396,6 +402,70 @@ the queries print that as a statement, not as something read from an account.
 The match between an app and a repository is by app name (the name in the deploy config) and by the
 image label; an app with neither stays unmatched and is listed as such.
 
+## A third source: public DNS
+
+An account read needs the account. Public DNS and the address ranges providers publish need nothing:
+no key, no login. `resolve/` asks where a hostname answers and who holds the address it answers from:
+
+```bash
+uv run python -m resolve --held
+```
+
+```bash
+uv run python -m resolve api.gradium.ai u.expo.dev
+```
+
+```bash
+uv run python -m resolve
+```
+
+The first lists the hostnames the store holds (written in a scanned repository's code outside tests
+and probes, or a name in a zone read) and which have a saved read; it reads nothing. The second reads
+the names given. The third folds the saved reads into the store and reads nothing.
+
+A read asks public DNS over HTTPS (`dns.google`, with no client subnet sent) for the name's A and AAAA
+records and follows its CNAME chain. Each address is matched against the lists providers publish: AWS
+`ip-ranges.json` (which gives the region), Google Cloud's `cloud.json` (by region) and Google's
+`goog.json`, Cloudflare's and Fastly's lists, and Azure's service tags. An address in none of them is
+looked up in the regional internet registry over RDAP, which says which organisation holds the block.
+Each read is saved as one file under `resolve/reads/`, with its date, the address of every query and
+the publication mark of every list, and every scan replays the saved reads, so the store rebuilds from
+a clone with no network. A read keeps the names in the chain and the ranges the addresses fall in,
+never an address, and never a registry's contacts: only the organisation it records as the holder.
+
+What an address shows is read strictly:
+
+- **An address in a regional range** (an AWS region, a Google Cloud region, an Azure region) shows
+  where the name answered on that date, for that asker. It is recorded as DNS evidence with its date,
+  on its own edge (`ANSWERS_IN`), never as the code's `IN`: a page that reads only `IN` never shows it,
+  and the region question stays open.
+- **An anycast or CDN address** (Cloudflare, CloudFront, Global Accelerator, Fastly, Google's own
+  network, Azure Front Door) says who fronts the name, not where the service runs. `FRONTED_BY`, no
+  region.
+- **An address a registry records for an organisation** says whose address it is. No region: the
+  registry's country is the holder's, not the machine's. Fly.io and Vercel publish no ranges, so
+  their addresses are named this way, or by the CNAME.
+- **A CNAME into a provider's domain** names the provider (`ALIAS_OF`), as the seed table's host
+  patterns read it; a CDN's domain names the front.
+
+A repository is tied to a read only through an asset whose own code writes that hostname for that
+service (`RESOLVED_AS`). A service-level read, such as `api.anthropic.com` for a repository that
+imports the SDK and never writes the name, stays on the service.
+
+The 30 hostnames read on 8 December 2026:
+
+| What the read shows | Hostnames |
+|---|---|
+| answers in a cloud region | `otlp-gateway-prod-eu-west-2.grafana.net` in AWS `eu-central-1` (the name says `eu-west-2`; the address is Frankfurt's); `api.payflows.io` and `payflows-app.auth.eu-west-1.amazoncognito.com` in AWS `eu-west-1` |
+| fronted by Cloudflare | `u.expo.dev`, `xlnswexlackcxwmjmcth.supabase.co`, `levelang.app`, `api.openai.com`, `api.mistral.ai`, `api.resend.com`, `api.featherless.ai`, `connect.composio.dev` |
+| fronted by Google or Amazon | `aiplatform`, `oauth2` and `generativelanguage.googleapis.com`, `api.elevenlabs.io` (Google); `huggingface.co`, `app.payflows.io` (CloudFront) |
+| the address's holder, per the registry | `api.gradium.ai` (Scaleway SAS), `api.anthropic.com` (Anthropic, PBC), `overpass-api.de` (Hetzner Online GmbH), `callable-m07nokyo.livekit.cloud` (LiveKit), the Fly.io names (`levelang-backend-staging.fly.dev`, and five `levelang.app` names whose CNAME is a `fly.dev` app), the Vercel names of `afterflow.stream` |
+| no such name | `levelang-backend.fly.dev`, the production address `levelang-app` names |
+
+`api.gradium.ai` is the one move-together writes. Gradium's own pages list AWS and Scaleway as hosts and
+do not say which serves which name; the read shows this name answering from Scaleway's block on that
+day, and no region.
+
 ## Rebuild it
 
 The store is built by reading repositories as data:
@@ -437,6 +507,10 @@ uv run python -m scan demo-repos/* --store stack.live
   `edth-hackathon` still carries its `vercel.json`; its decision log says the site was paused on
   23 November. The flag is right about what the repository is set up to do and silent on whether it
   is running today.
+- **A DNS answer is one asker's answer on one day.** The same name can answer from another region for
+  another asker, or later. Anycast and CDN fronts show no region at all, which hides most API hosts
+  (eight of the 30 read sit behind Cloudflare). A registry's holder says whose address it is, not
+  where the machine stands.
 - **Regions are accepted only as codes of four clouds** (AWS, Google Cloud, Fly, Vercel). A provider's
   own region name (`do-fra`, "EU cloud") cannot be recorded yet.
 - **Known wrong edges:** `launchpilot`'s Kafka is mapped to self-hostable Apache Kafka although its
@@ -460,6 +534,7 @@ uv run python -m scan demo-repos/* --store stack.live
 | `memory/` | Questions, checked facts and recorded searches; `journal.jsonl` is the replayable record |
 | `queries.py` | Exposure, what-if, memory and account queries |
 | `account/` | Reads a provider account read-only; `snapshots/` holds each read, replayed by every scan |
+| `resolve/` | Reads where a hostname answers from public DNS and published address ranges; `reads/` holds each read, replayed by every scan |
 | `blast.py`, `blast.template.html`, `blast.html` | The what-breaks page |
 | `map.py`, `map.template.html`, `map.html` | The map page |
 | `.claude/skills/sovereignty-analyst/SKILL.md` | The agent's prompt |

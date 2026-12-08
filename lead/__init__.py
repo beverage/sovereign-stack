@@ -2,7 +2,8 @@
 
 The journal is the source and the store is what it produces: `follow` checks a move, appends one line to
 the run's journal and rebuilds the store from the whole journal. Repositories are parsed as data; nothing
-in them is run. Account and DNS reads are only ever the saved files under account/snapshots/.
+in them is run. Account and DNS reads are only ever the saved files under account/snapshots/, and public DNS
+reads the saved files under resolve/reads/.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import relate
 
 import connectors
 import memory
+import resolve
 from account import SNAPSHOTS
 from account import sync as sync_account
 from scan.build import load_links, load_repos, quiet
@@ -28,8 +30,9 @@ DEFAULT_STORE = "grown.live"
 ON_DISK = ("demo-repos/*", "fixtures/*/*")
 PROTECTED = (ROOT / "stack.rl", ROOT / "stack.live", memory.JOURNAL)
 HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON]"
-ORDER = {"repo": 0, "app": 1, "zone": 2, "account": 3, "question": 4}
-KIND_WORDS = {"repo": "repository", "app": "called app", "zone": "DNS zone", "account": "account read", "question": "open question"}
+ORDER = {"repo": 0, "app": 1, "zone": 2, "account": 3, "host": 4, "question": 5}
+KIND_WORDS = {"repo": "repository", "app": "called app", "zone": "DNS zone", "account": "account read", "host": "hostname",
+              "resolution": "public DNS read", "question": "open question"}
 ACCOUNT_WORDS = {"fly": "Fly.io organisation", "vercel": "Vercel team", "cloudflare": "Cloudflare account"}
 
 
@@ -137,6 +140,7 @@ def build(store: Path, entries: list[dict], journal: Path, record: Path | None =
             for snap in _followed_reads(moves):
                 (Path(tmp) / snap.pop("file")).write_text(json.dumps(snap))
             sync_account(conn, seed, folder=Path(tmp), stated=Path(tmp) / "no-statements.json")
+        resolve.sync(conn, seed, only={m["target"] for m in moves if m.get("move") == "resolve-host"})
         connectors.sync(conn)
         memory.sync(conn, seed, journal=Path(journal))
         _write_moves(conn, moves, shown(record or journal))
@@ -173,7 +177,7 @@ def _write_moves(conn, moves: list[dict], journal: str) -> None:
     conn.execute("UNWIND $rows AS r MERGE (m:Move {id: r.id}) SET m += r", {"rows": rows})
     conn.execute("UNWIND $rows AS r MATCH (a:Move {id: r.id}), (b:Move {id: r.from}) MERGE (a)-[:FROM]->(b)",
                  {"rows": [{"id": m["id"], "from": m["from"]} for m in moves if m.get("from")]})
-    found = {"Repo": ("name", []), "Zone": ("name", []), "Account": ("key", [])}
+    found = {"Repo": ("name", []), "Zone": ("name", []), "Account": ("key", []), "Resolution": ("name", [])}
     for m in moves:
         why = "; ".join(m.get("evidence") or []) or m.get("why")
         if m.get("path"):
@@ -182,6 +186,8 @@ def _write_moves(conn, moves: list[dict], journal: str) -> None:
             found["Zone"][1].append({"id": m["id"], "key": m["target"], "evidence": why})
         if m.get("move") in ("read-zone", "read-account"):
             found["Account"][1].append({"id": m["id"], "key": m["account"], "evidence": why})
+        if m.get("move") == "resolve-host":
+            found["Resolution"][1].append({"id": m["id"], "key": m["target"], "evidence": why})
     for label, (prop, edges) in found.items():  # labels cannot be parameters; this is a fixed table
         if edges:
             conn.execute(f"UNWIND $rows AS r MATCH (m:Move {{id: r.id}}), (x:{label} {{{prop}: r.key}}) "
@@ -210,6 +216,7 @@ def counts(store: Path) -> dict:
             "organisations": names(reached + f"MATCH (s)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o:Org) RETURN DISTINCT o.name AS name"),
             "accounts": names("MATCH (c:Account) RETURN c.service + ' ' + c.org AS name"),
             "zones": names("MATCH (z:Zone) RETURN z.name AS name"),
+            "resolutions": names("MATCH (n:Resolution) RETURN n.name AS name"),
             "deployments": names("MATCH (d:Deployment) RETURN d.name AS name"),
             "calls": sorted({f"{r['a']} -> {r['b']}" for r in q("MATCH (f:File)-[:CALLS]->(r:Repo) RETURN DISTINCT f.repo AS a, r.name AS b")}),
             "questions": q("MATCH (q:Question {status: 'open'}) RETURN count(q) AS n")[0]["n"],
@@ -342,7 +349,26 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
                 [f"account/snapshots/{read['file']}"] + [r.replace(what, "the same read") for r, _ in reasons[1:]], origin, len(reasons),
                 snapshot=read["file"], **({"projects": sorted(led)} if read["cloud"] == "vercel" else {}))
 
-    # 5. open questions, by how much rests on each
+    # 5. hostnames the graph holds that a saved public DNS read covers: written in a scanned file, or a name in a zone read
+    folded_dns = {r["name"] for r in q("MATCH (n:Resolution) RETURN n.name AS name")}
+    dns_reads = {s["host"]: s for s in resolve.saved()}
+    written: dict[str, list[dict]] = {}
+    for f in q("MATCH (f:File)-[u:USES]->(s:Service {kind: 'hosted'}) WHERE u.via STARTS WITH 'host ' AND NOT f.test AND NOT f.probe "
+               "RETURN substring(u.via, 5) AS host, f.key AS key, f.repo AS repo, u.evidence AS evidence ORDER BY host, repo, evidence"):
+        written.setdefault(f["host"], []).append(f)
+    named = {h["host"]: h["zone"] for h in q("MATCH (z:Zone)-[:HAS_HOST]->(h:Host) WHERE NOT h.name STARTS WITH '_' RETURN h.name AS host, z.name AS zone")}
+    for host in sorted((set(written) | set(named)) & set(dns_reads) - folded_dns):
+        snap, files = dns_reads[host], written.get(host, [])
+        callers = sorted({f["repo"] for f in files})
+        because = (f"{', '.join(callers)} write{'s' if len(callers) == 1 else ''} {host} ({len(files)} file{'s' if len(files) != 1 else ''})" if files
+                   else f"{host} is a name in the zone {named[host]}")
+        origin = min((found_by[("Repo", r)] for r in callers if ("Repo", r) in found_by), key=lambda i: int(i[1:]), default=None) \
+            or found_by.get(("Zone", named.get(host)))
+        add("host", host, "resolve-host", f"{because}; a saved public DNS read of it is held ({snap['by']}, read {snap['read']})",
+            [f"{f['repo']} {f['evidence']}" for f in files] + [f"resolve/reads/{snap['file']}"], origin,
+            len(behind({f["key"] for f in files})), snapshot=snap["file"])
+
+    # 6. open questions, by how much rests on each
     for qn in _questions(conn, behind, include_closed):
         if not qn["rests"] and not include_closed:
             continue  # a question about a provider nothing found so far reaches: listed with --all
@@ -457,6 +483,11 @@ def follow(frontier_id: str, store: Path, today: str | None = None) -> dict:
             move["projects"] = entry["projects"]
             what = f"the project{'s' if len(entry['projects']) != 1 else ''} {', '.join(entry['projects'])} from"
         said.append(f"folded in {what} account/snapshots/{read['file']}: {read['service']} {read['org']}, {read['by']}, read {read['read']} (a saved read; no new read was made)")
+    elif entry["move"] == "resolve-host":
+        snap = next(s for s in resolve.saved() if s["file"] == entry["snapshot"])
+        move.update(snapshot=snap["file"], read=snap["read"])
+        said.append(f"folded in resolve/reads/{snap['file']}: {snap['by']}, read {snap['read']} (a saved read; no new read was made)")
+        said.append(f"it shows: {resolve.summary(snap, Seed.load(DEFAULT_SEED))}")
     if move.get("path"):
         move["found"] = [Path(move["path"]).name]
     was = counts(store)
