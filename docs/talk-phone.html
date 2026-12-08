@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sovereign-stack talk cues</title>
+<meta name="claude:search" content="Cue cards for a five-minute talk about sovereign-stack, made to be held on a phone while presenting. One card per beat with the words to say, what to click, and the clock time the beat should end by. A stopwatch at the top shows whether the speaker is ahead or behind. Also called speaker notes, a teleprompter or a demo script.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a stage clock pinned on top, one beat per swipe in the middle, two thumb buttons at the bottom.
+   Speech is large and quiet with the phrases to land in full ink; stage directions are amber slips. */
+:root {
+  --bg: #eef1f4;
+  --surface: #ffffff;
+  --ink: #10151c;
+  --speech: #3c4654;
+  --muted: #5b6675;
+  --line: #d3d9e0;
+  --cue-bg: #fff0cf;
+  --cue-ink: #6b4100;
+  --cue-line: #d99a2b;
+  --ok: #0b6f61;
+  --late: #b3261e;
+  --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1117;
+    --surface: #161c25;
+    --ink: #ffffff;
+    --speech: #c3ccd8;
+    --muted: #93a0b1;
+    --line: #2a3340;
+    --cue-bg: #33260c;
+    --cue-ink: #ffd88f;
+    --cue-line: #a87a1f;
+    --ok: #57d6bd;
+    --late: #ff9486;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1117;
+  --surface: #161c25;
+  --ink: #ffffff;
+  --speech: #c3ccd8;
+  --muted: #93a0b1;
+  --line: #2a3340;
+  --cue-bg: #33260c;
+  --cue-ink: #ffd88f;
+  --cue-line: #a87a1f;
+  --ok: #57d6bd;
+  --late: #ff9486;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.frame {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The clock */
+.clock {
+  flex: none;
+  padding: 10px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.clock-row { display: flex; align-items: center; gap: 12px; }
+.elapsed {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.elapsed.warn { color: var(--cue-ink); }
+.elapsed.over { color: var(--late); }
+.state {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.state.ok { color: var(--ok); border-color: var(--ok); }
+.state.late { color: var(--surface); background: var(--late); border-color: var(--late); }
+.clock-btn {
+  font: 700 0.9375rem/1 var(--font-body);
+  color: var(--ink);
+  background: transparent;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  padding: 10px 14px;
+  min-height: 40px;
+}
+.clock-btn.primary { background: var(--ink); color: var(--bg); }
+.track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.track .window { position: absolute; top: 0; bottom: 0; background: var(--muted); opacity: 0.45; }
+.track .fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--ok); width: 0; }
+.track .fill.late { background: var(--late); }
+
+/* The deck */
+.deck {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.deck::-webkit-scrollbar { display: none; }
+.card {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow-y: auto;
+  padding: 16px 16px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.meta .when { color: var(--ink); font-weight: 600; }
+.meta .drop { color: var(--cue-ink); font-weight: 600; }
+h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.say {
+  margin: 0;
+  font-size: clamp(1.25rem, 5.5vw, 1.5rem);
+  line-height: 1.38;
+  color: var(--speech);
+}
+.say b { color: var(--ink); font-weight: 700; }
+.do {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  background: var(--cue-bg);
+  color: var(--cue-ink);
+  border-left: 4px solid var(--cue-line);
+  border-radius: 0 8px 8px 0;
+  padding: 10px 12px;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.do .tag {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.do kbd {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  border: 1.5px solid var(--cue-line);
+  border-radius: 5px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.if {
+  margin: 0;
+  border: 1.5px dashed var(--late);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.if strong { color: var(--late); }
+.list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.list li { font-size: 1.0625rem; line-height: 1.35; color: var(--speech); padding-left: 14px; border-left: 3px solid var(--line); }
+.list li b { color: var(--ink); display: block; }
+.list.check li { border-left-color: var(--cue-line); }
+
+/* The thumb buttons */
+.nav {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.nav button {
+  font: 700 1.0625rem/1.15 var(--font-body);
+  min-height: 60px;
+  border-radius: 12px;
+  border: 1.5px solid var(--ink);
+  padding: 8px 14px;
+  min-width: 0;
+}
+.nav .back { flex: 0 0 30%; background: transparent; color: var(--ink); }
+.nav .next { flex: 1 1 auto; background: var(--ink); color: var(--bg); text-align: left; overflow: hidden; }
+.nav .next small { display: block; font: 600 0.75rem/1.2 var(--font-mono); opacity: 0.75; margin-bottom: 3px; letter-spacing: 0.04em; }
+.nav .next span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav button:disabled { opacity: 0.35; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid var(--cue-line); outline-offset: 2px; }
+.deck:focus-visible { outline: 3px solid var(--cue-line); outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .track .fill { transition: width 0.25s linear; }
+}
+</style>
+</head>
+<body>
+<div class="frame">
+  <header class="clock">
+    <div class="clock-row">
+      <span class="elapsed" id="elapsed">0:00</span>
+      <button class="clock-btn primary" id="startBtn" type="button">Start clock</button>
+      <span class="state" id="state">limit 5:00</span>
+    </div>
+    <div class="track" aria-hidden="true">
+      <div class="window" id="window"></div>
+      <div class="fill" id="fill"></div>
+    </div>
+  </header>
+
+  <main class="deck" id="deck" tabindex="0" aria-label="Cue cards, one per beat"></main>
+
+  <nav class="nav" aria-label="Cards">
+    <button class="back" id="backBtn" type="button">Back</button>
+    <button class="next" id="nextBtn" type="button"><small id="nextSmall">NEXT</small><span id="nextLabel"></span></button>
+  </nav>
+</div>
+
+<script>
+// Each card: kind "beat" has a clock window in seconds. "say" is spoken, "do" is a stage direction.
+var CARDS = [
+  { kind: "prep", title: "Before you walk up", meta: "Check, then swipe", items: [
+    ["Stage files are deleted", "runs/stage.live and runs/stage.jsonl, then both servers started."],
+    ["Tabs, left to right", "S1 what breaks · S2 map · Agent beside L1 · Terminal."],
+    ["The pages read", "S1: 10 files reach it. S2: on Runs in. L1: Nothing has been read yet."],
+    ["Prompt is pasted, not sent", "Agent window, domain lead, leads only."],
+    ["History is loaded", "Ctrl-R trail finds the command."],
+    ["This phone", "Do Not Disturb on. Auto-Lock to Never: the page asks to stay awake and may be refused."],
+    ["Never say", "Blast radius. Sovereign as a verdict. Any alternative vendor. Nothing is there."]
+  ]},
+  { kind: "beat", part: "The problem", title: "The question", start: 0, end: 18, screen: "S1 already up", steps: [
+    ["say", "Every team in this room <b>depends on companies it never chose</b>. So here is a question most of us cannot answer about our own product. If one of those companies became unavailable tomorrow: <b>what breaks, how deep does it go, and who controls it?</b>"]
+  ]},
+  { kind: "beat", part: "The problem", title: "Your dependency list will not tell you", start: 18, end: 46, screen: "S1", steps: [
+    ["say", "Your dependency list will not tell you. This is one of <b>my own hackathon repositories</b>. <b>Ten files</b> reach Amazon, by <b>four routes</b>. One is an import. The other three sit <b>behind something else</b>: Supabase, Gradium, and an AI gateway."],
+    ["do", "Click the bar <kbd>Qovery AI gateway</kbd>"],
+    ["say", "Every hop has its <b>file and line</b>. And each question mark is where the evidence runs out: <b>four open questions</b> on this one path."]
+  ]},
+  { kind: "beat", part: "The problem", title: "Three questions, three answers", start: 46, end: 76, screen: "S2, the map", steps: [
+    ["do", "Switch to S2. It is on Runs in."],
+    ["say", "And “where is it” is <b>three questions</b>: where it runs, who you sign with, who controls it. Where it runs: this code names <b>one region, Paris</b>. <b>Six</b> dependencies name none, and nothing is placed by guess."],
+    ["do", "Press <kbd>3</kbd>"],
+    ["say", "Who controls it: the same seven, by where the <b>group parent is incorporated</b>. <b>Two in the EU, five outside.</b> A stated lens, not a verdict."]
+  ]},
+  { kind: "beat", part: "The problem", title: "Nobody has looked", start: 76, end: 93, screen: "S2", steps: [
+    ["say", "For most of this, the honest answer is that <b>nobody has looked</b>. A spreadsheet cannot say that. A graph can: the unknown is <b>a node, an open question</b>, on the path it affects. And that list is <b>what an agent needs</b>."]
+  ]},
+  { kind: "beat", part: "How it works", title: "One lead", start: 93, end: 105, screen: "Agent, L1 beside it", steps: [
+    ["say", "So we turn it round. The agent gets a store that <b>knows providers and nothing about me</b>, and <b>one lead: a domain name</b>."],
+    ["do", "Send the prompt"]
+  ]},
+  { kind: "beat", part: "How it works", title: "The loop", start: 105, end: 135, screen: "Agent and L1, while it works", steps: [
+    ["say", "This is the loop. The graph’s <b>open ends are the to-do list</b>: a domain nobody has read, an app that is called and that nobody deploys. <b>The agent picks one and says why.</b> Then <b>code makes the move</b>: every read and every check is code. The agent reads the graph and <b>never writes to it</b>. Each move is a line in a <b>journal</b>, and the Relate store is <b>rebuilt from it on every move</b>, in seconds."]
+  ]},
+  { kind: "beat", part: "How it works", title: "The moves", start: 135, end: 157, screen: "Agent and L1, as they print", steps: [
+    ["say", "<b>Move one</b>: the domain, from a DNS read saved today. Cloudflare answers the name, and the record points at Vercel. <b>Move two</b>: the saved Vercel read has a project with this name, built from a repository. <b>Move three</b>: that repository, read as data, never run. Gemini, Gradium, and behind Gradium, <b>Scaleway and Amazon</b>. Then it stops."],
+    ["if", "<strong>No third move by 2:40?</strong> Terminal, Ctrl-R afterflow. Say: “This is the same run, recorded at half past four today, rebuilt from its journal with no model.”"]
+  ]},
+  { kind: "beat", part: "How it works", title: "How do you know?", start: 157, end: 183, screen: "Terminal", steps: [
+    ["do", "<kbd>Ctrl-R</kbd> trail <kbd>Enter</kbd>"],
+    ["say", "Ask how it knows about Amazon. The answer is <b>not a chat log</b>: <b>every move is a node</b>, linked to the move it followed and to what it found. So it is <b>a path</b>: lead, DNS read, Vercel read, repository, file and line, Gradium, Amazon. The last hop is provider knowledge, with its <b>source and date</b>."]
+  ]},
+  { kind: "beat", part: "How it works", title: "What it remembers", start: 183, end: 206, screen: "Terminal", steps: [
+    ["do", "<kbd>Ctrl-R</kbd> memory <kbd>Enter</kbd>"],
+    ["say", "The full store keeps <b>three more kinds of node</b>. <b>Questions</b>: a hundred and six, a hundred and five open. <b>Facts</b>: an agent quoted a line from a repository’s docs, <b>code checked it against the file</b>, and only then did the question close. And <b>searches that found nothing</b>, so nobody repeats them."]
+  ]},
+  { kind: "beat", part: "How it works", title: "Scored against the full scan", start: 206, end: 216, screen: "Terminal", steps: [
+    ["do", "<kbd>Ctrl-R</kbd> compare <kbd>Enter</kbd>"],
+    ["say", "Is it any good? The full scan is <b>the answer key</b>. One lead, three moves: <b>thirty of thirty</b>."],
+    ["if", "<strong>Past 3:35 now?</strong> Skip the next card. Add: “and seventy-nine of eighty-nine on a deeper, constructed example.” <strong>After a replay</strong>, search afterflow.live, not compare."]
+  ]},
+  { kind: "beat", part: "How it works", title: "A deeper chain, replayed", start: 216, end: 235, screen: "Terminal", drop: true, steps: [
+    ["do", "<kbd>Ctrl-R</kbd> praxanto <kbd>Enter</kbd>"],
+    ["say", "On a <b>constructed example</b>, six invented services, four deep: <b>seventy-nine of eighty-nine</b>, and it <b>names what it missed</b>, one service that no file calls. That run was <b>rebuilt just now from its journal</b>, in under a second, <b>with no model</b>."]
+  ]},
+  { kind: "beat", part: "How it works", title: "Why a graph, and why Relate", start: 235, end: 255, screen: "Terminal, no command", steps: [
+    ["say", "Why a graph, and why Relate? What breaks is <b>a path across repositories</b>, and the open questions on it are <b>one more pattern in the same Cypher query</b>. Relate is <b>embedded: one committed file</b>. Clone it, and every answer reproduces with <b>no keys, no model and no server</b>."]
+  ]},
+  { kind: "beat", part: "How it works", title: "What it does not do, and the close", start: 255, end: 273, screen: "Look up", steps: [
+    ["say", "What it does not do yet: it <b>answered no question today</b>. It found the stack and listed what stays open, and it reads <b>no web page yet</b>. That is next. <b>One lead in, every step on record, and a list of where nobody has looked.</b>"]
+  ]},
+  { kind: "ref", title: "If something fails", meta: "Say which version you are showing", items: [
+    ["The agent stops at a permission prompt", "Approve it once yourself. If it stops again, replay."],
+    ["No third move by 2:40", "Ctrl-R afterflow. Say it is the recording. In the scoring beat, search afterflow.live."],
+    ["L1 does not fill in", "Stay in the Agent window. The moves print there."],
+    ["The trail prints nothing", "Ctrl-R afterflow, then the trail again."],
+    ["A page will not load", "Open the file itself and pick the workspace and repository from the lists."],
+    ["No terminal at all", "S1, S2, then say the scores: thirty of thirty, seventy-nine of eighty-nine."]
+  ]},
+  { kind: "ref", title: "If they ask", meta: "Short answers", items: [
+    ["What does the agent decide?", "Which open end to follow next, and why. Code does every read, every check and every write."],
+    ["Did it answer anything today?", "No. Fifteen searches found nothing in the two recorded runs, each on record. The one closed question stands because its quote was checked against the file."],
+    ["Is the run live?", "The choosing is live. The DNS and Vercel data are reads saved today. No new account read, nothing cloned."],
+    ["Which model is the agent?", "Claude Code today. The instructions only ask for running commands and reading files. Mistral is planned for the final version."],
+    ["Thirty of thirty against what?", "The full scan committed today, for the one repository the domain leads to."],
+    ["Does it say what is sovereign?", "No. It states its lens, names no alternative, and keeps a hundred and five open questions."]
+  ]}
+];
+
+var LIMIT = 300;
+var deck = document.getElementById("deck");
+var beats = CARDS.filter(function (c) { return c.kind === "beat"; });
+
+function fmt(s) {
+  s = Math.max(0, Math.floor(s));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+function build() {
+  var beatNo = 0;
+  CARDS.forEach(function (c) {
+    var el = document.createElement("section");
+    el.className = "card";
+    var html = "";
+    if (c.kind === "beat") {
+      beatNo += 1;
+      c.n = beatNo;
+      html += '<div class="meta"><span class="when">' + fmt(c.start) + " to " + fmt(c.end) + "</span>" +
+        "<span>" + c.part + " · " + beatNo + " of " + beats.length + "</span>" +
+        "<span>" + c.screen + "</span>" +
+        (c.drop ? '<span class="drop">first to drop</span>' : "") + "</div>";
+      html += "<h2>" + c.title + "</h2>";
+      c.steps.forEach(function (s) {
+        if (s[0] === "say") html += '<p class="say">' + s[1] + "</p>";
+        else if (s[0] === "do") html += '<p class="do"><span class="tag">DO</span><span>' + s[1] + "</span></p>";
+        else html += '<p class="if">' + s[1] + "</p>";
+      });
+    } else {
+      html += '<div class="meta"><span>' + c.meta + "</span></div><h2>" + c.title + "</h2>";
+      html += '<ul class="list' + (c.kind === "prep" ? " check" : "") + '">';
+      c.items.forEach(function (it) { html += "<li><b>" + it[0] + "</b>" + it[1] + "</li>"; });
+      html += "</ul>";
+    }
+    el.innerHTML = html;
+    deck.appendChild(el);
+  });
+}
+
+var index = 0;
+var startedAt = null;
+var wakeLock = null;
+var resetArmed = false;
+
+var elElapsed = document.getElementById("elapsed");
+var elState = document.getElementById("state");
+var elFill = document.getElementById("fill");
+var elWindow = document.getElementById("window");
+var startBtn = document.getElementById("startBtn");
+var backBtn = document.getElementById("backBtn");
+var nextBtn = document.getElementById("nextBtn");
+var nextSmall = document.getElementById("nextSmall");
+var nextLabel = document.getElementById("nextLabel");
+
+function save(key, value) {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, String(value));
+  } catch (e) { /* storage may be unavailable; the page works without it */ }
+}
+function load(key) {
+  try { return sessionStorage.getItem(key); } catch (e) { return null; }
+}
+
+// "target" is the card a tap is heading for, so two quick taps move two cards even while the first is still sliding.
+var target = 0;
+var flying = false;
+var flyTimer = null;
+function go(i, instant) {
+  i = Math.max(0, Math.min(CARDS.length - 1, i));
+  target = i;
+  flying = true;
+  clearTimeout(flyTimer);
+  flyTimer = setTimeout(function () { flying = false; target = index; }, 700);
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  deck.scrollTo({ left: i * deck.clientWidth, behavior: (instant || reduce) ? "auto" : "smooth" });
+}
+
+function setIndex(i) {
+  if (i === index && nextLabel.textContent) return;
+  index = i;
+  save("talk-cues-card", index);
+  backBtn.disabled = index === 0;
+  var next = CARDS[index + 1];
+  nextBtn.disabled = !next;
+  nextSmall.textContent = next ? (next.kind === "beat" ? "NEXT · " + fmt(next.start) : "NEXT") : "END";
+  nextLabel.textContent = next ? next.title : "Last card";
+  tick();
+}
+
+function tick() {
+  var card = CARDS[index];
+  var running = startedAt !== null;
+  var t = running ? (Date.now() - startedAt) / 1000 : 0;
+  elElapsed.textContent = fmt(t);
+  elElapsed.className = "elapsed" + (t >= LIMIT ? " over" : t >= LIMIT - 20 ? " warn" : "");
+  elFill.style.width = Math.min(100, (t / LIMIT) * 100) + "%";
+
+  if (card.kind === "beat") {
+    elWindow.style.left = (card.start / LIMIT) * 100 + "%";
+    elWindow.style.width = ((card.end - card.start) / LIMIT) * 100 + "%";
+    elWindow.style.display = "block";
+    if (!running) {
+      elState.className = "state";
+      elState.textContent = "ends " + fmt(card.end);
+      elFill.className = "fill";
+    } else if (t > card.end) {
+      elState.className = "state late";
+      elState.textContent = fmt(t - card.end) + " over";
+      elFill.className = "fill late";
+    } else if (t < card.start) {
+      elState.className = "state ok";
+      elState.textContent = fmt(card.start - t) + " ahead";
+      elFill.className = "fill";
+    } else {
+      elState.className = "state ok";
+      elState.textContent = "ends " + fmt(card.end);
+      elFill.className = "fill";
+    }
+  } else {
+    elWindow.style.display = "none";
+    elState.className = "state";
+    elState.textContent = "limit " + fmt(LIMIT);
+    elFill.className = "fill" + (t >= LIMIT ? " late" : "");
+  }
+}
+
+function keepAwake() {
+  if (!("wakeLock" in navigator)) return;
+  navigator.wakeLock.request("screen").then(function (lock) { wakeLock = lock; }).catch(function () {});
+}
+
+function startClock() {
+  startedAt = Date.now();
+  save("talk-cues-start", startedAt);
+  startBtn.textContent = "Reset";
+  startBtn.classList.remove("primary");
+  keepAwake();
+  var firstBeat = CARDS.findIndex(function (c) { return c.kind === "beat"; });
+  if (target < firstBeat) go(firstBeat);
+  tick();
+}
+
+function resetClock() {
+  startedAt = null;
+  save("talk-cues-start", null);
+  startBtn.textContent = "Start clock";
+  startBtn.classList.add("primary");
+  if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
+  tick();
+}
+
+startBtn.addEventListener("click", function () {
+  if (startedAt === null) { startClock(); return; }
+  if (!resetArmed) {
+    resetArmed = true;
+    startBtn.textContent = "Tap again to reset";
+    setTimeout(function () {
+      resetArmed = false;
+      if (startedAt !== null) startBtn.textContent = "Reset";
+    }, 2500);
+    return;
+  }
+  resetArmed = false;
+  resetClock();
+});
+
+backBtn.addEventListener("click", function () { go(target - 1); });
+nextBtn.addEventListener("click", function () { go(target + 1); });
+document.addEventListener("keydown", function (e) {
+  if (e.key === "ArrowRight") { e.preventDefault(); go(target + 1); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); go(target - 1); }
+});
+deck.addEventListener("scroll", function () {
+  var i = Math.round(deck.scrollLeft / Math.max(1, deck.clientWidth));
+  if (i !== index) setIndex(i);
+  if (!flying) target = i;
+}, { passive: true });
+window.addEventListener("resize", function () { go(index, true); });
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible" && startedAt !== null) keepAwake();
+});
+
+build();
+
+// Pick up where a reload left off: the card, and a clock started less than ten minutes ago.
+var savedStart = Number(load("talk-cues-start"));
+if (savedStart && Date.now() - savedStart < 600000) {
+  startedAt = savedStart;
+  startBtn.textContent = "Reset";
+  startBtn.classList.remove("primary");
+}
+var savedCard = Number(load("talk-cues-card"));
+setIndex(savedCard > 0 && savedCard < CARDS.length ? savedCard : 0);
+requestAnimationFrame(function () { go(index, true); });
+setInterval(tick, 250);
+</script>
+</body>
+</html>
