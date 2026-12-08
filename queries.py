@@ -159,6 +159,16 @@ DNS_SAYS = {
 }
 
 
+# Lines of a project's own prose the agent recorded (memory says): what the documents say about a dependency
+# on this answer, beside what the code shows. They change no edge; the answer quotes them as they are.
+DOCS_NEAR = """
+MATCH (d:Fact {kind: 'document'})-[:ABOUT]->(r:Repo), (d)-[:NAMES]->(s:Service)
+WHERE r.name IN $repos AND s.name IN $services
+RETURN r.name AS repo, d.id AS id, d.evidence AS evidence, d.quote AS quote, d.setting AS setting,
+       collect(DISTINCT s.name) AS names
+ORDER BY repo, toInteger(substring(d.id, 1))
+"""
+
 CLOUDS = {"aws": "AWS", "gcp": "Google Cloud", "azure": "Azure"}
 
 
@@ -373,6 +383,17 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
         once = ", ".join(f"{r['repo']} {r['files']}" + (f" ({r['files'] - r['confirmed']} only through a candidate)" if r["confirmed"] < r["files"] else "")
                          for r in ask(conn, WHAT_IF_FILES, p, ws))
         print(f"  Distinct files (a file on two chains is counted once): {once}")
+        on_path: dict[str, set] = {}
+        for r in rows:
+            on_path.setdefault(r["repo"], set()).update(r["chain"])
+        docs = [d for d in ask(conn, DOCS_NEAR, {"repos": list(on_path), "services": sorted(set().union(*on_path.values()))})
+                if set(d["names"]) & on_path[d["repo"]]]
+        if docs:
+            print("\n  What the projects' own documents say about these (lines the agent recorded, each checked against the file;")
+            print("  they change nothing the code shows):")
+            for d in docs:
+                about = ", ".join(d["names"]) + (f", for {d['setting']}" if d["setting"] else "")
+                print(f"      {d['evidence']}: \"{d['quote']}\"  [{about}; {d['id']}]")
     if deploys:
         print("\n  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code,")
         print("  so where an account has been read, what it showed is on the line below):")

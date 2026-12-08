@@ -227,7 +227,7 @@ One JSON object per line, append-only, under `runs/`. The lines `lead` writes:
     {"op": "move", "id": "m1", "move": "scan-repo", "target": "praxanto-web", "frontier": "repo:praxanto-web",
      "from": "m0", "path": "fixtures/reference-stack/praxanto-web", "why": "...", "evidence": ["..."], "on": "2026-12-08"}
 
-The memory's own lines (`open`, `fact`, `look`) are appended to the same file by `memory`.
+The memory's own lines (`open`, `fact`, `look`, `says`) are appended to the same file by `memory`.
 
 ## Provenance in the graph
 
@@ -272,7 +272,7 @@ As of 16:28 on 2026-12-08, all five commands and all four moves work and were ch
 - `resolve-host` (added late on 2026-12-08): from `start repo move-together`, `host:api.gradium.ai` and
   `host:u.expo.dev` were followed, `trail api.gradium.ai` printed the path, and the replay gave the same
   counts (1,082 nodes, 3,171 relationships).
-- `memory --store grown.live fact`, `looked` and `ask` write to the run's journal, never to `memory/journal.jsonl`.
+- `memory --store grown.live fact`, `says`, `looked` and `ask` write to the run's journal, never to `memory/journal.jsonl`.
 
 Known limits: `follow` rebuilds the whole store from the journal (about 3 seconds with levelang-backend in it),
 so a live reader sees the graph empty and fill again on every move. `account/stated.json` is not folded in.

@@ -455,6 +455,13 @@ const hopText = (l, x) => {
   const src = x.rel === 'OPERATED_BY' ? 'from the seed table; see the organisation for its source' : x.source ? `${x.source}, ${x.rel === 'ACQUIRED_BY' ? 'on' : 'read'} ${x.date || 'an unrecorded date'}` : 'no source on record for this hop';
   return `<p>${esc(l.a.label)} <b>${verb}</b> ${esc(l.b.label)}.</p>${x.note ? `<p class="hint">${esc(x.note)}</p>` : ''}<p class="ev">${esc(src)}</p>`;
 };
+// Lines of the project's own prose the agent recorded about a service, for the repositories these rows are in.
+function docsFor(rows, services) {
+  const repos = new Set(rows.map(r => r.repo));
+  const docs = (D.documents || []).filter(d => repos.has(d.repo) && (d.names || []).some(x => services.includes(x)));
+  return docs.length ? '<h3>The project\'s documents say</h3><ul>' + docs.map(d => `<li><span class="ev">${esc(d.evidence)}</span>: “${esc(d.quote)}”` +
+    `${d.setting ? ' (on ' + esc(d.setting) + ')' : ''}</li>`).join('') + '</ul><p class="hint">Recorded by the agent and checked against the file. They change nothing the code shows.</p>' : '';
+}
 function linkDetail(l) {
   if (l.kind === 'calls') { const x = l.meta[0];
     return `<h2>${esc(x.caller)} calls ${esc(x.callee)}</h2><p>${plural(x.files, 'file names', 'files name')} the address of an app that ${esc(x.callee)} deploys (${esc(x.apps.join(', '))})` +
@@ -478,7 +485,8 @@ function linkDetail(l) {
     (unsure ? `; ${unsure === l.files.size ? (unsure === 1 ? 'it reaches' : 'all of them reach') : unsure + ' of them reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms` : '') + `.</p>`;
   const names = [...l.a.hosts].filter(x => l.b.hosts.has(x)).length;  // hostnames an account read puts on this hop: said beside the files, never added to them
   const front = names ? `<p>${l.files.size ? 'Also on it, not in the code' : 'Not in the code'}: ${plural(names, 'hostname', 'hostnames')} from an account read.</p>` : '';
-  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + (names && !l.files.size ? '' : count) + front + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '');
+  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + (names && !l.files.size ? '' : count) + front + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '') +
+    docsFor(l.rows, [l.a.label, l.b.label]);
 }
 function nodeDetail(n) {
   let h = `<h2>${esc(n.label)}</h2>`;
@@ -491,6 +499,7 @@ function nodeDetail(n) {
   if (n.kind === 'elsewhere') return h + `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}. Its code reaches ${esc(state.org)}; its files are not counted here.</p>` + n.in.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
   if (n.kind === 'caller') return h + (n.elsewhere ? `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}: its files are not counted here.</p>` : '') + `<p>Does not reach ${esc(state.org)} itself. ${n.out.some(l => onward(l.meta[0]).length) ? 'It calls an app whose repository calls on to one that does.' : 'It calls a repository that does.'}</p>` + n.out.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
   if (n.files.size) h += `<p>${plural(n.files.size, 'file', 'files')} on the path to ${esc(state.org)}.</p>`;
+  if (n.kind === 'service') h += docsFor(rows, [n.label]);
   if (n.kind === 'repo') {
     if (n.dotN) h += `<p>${plural(n.dotN, 'more file sits', 'more files sit')} behind them through imports: ${n.dots.slice().sort((a, b) => a.hops - b.hops).map(d => `${d.n} at ${d.hops}`).join(', ')} imports away.</p>`;
     n.out.filter(l => l.kind === 'deploy').forEach(l => h += `<p>Deployed on ${esc(l.b.label)}: <span class="ev">${esc(l.meta.map(d => d.evidence).join('; '))}</span></p>`);

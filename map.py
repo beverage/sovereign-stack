@@ -79,6 +79,13 @@ DEPLOYS = "MATCH (r:Repo)-[d:DEPLOYS_TO]->(s:Service) RETURN r.name AS repo, s.n
 # Who decides where each service runs (seed/providers.toml, region_set): what would settle a missing region.
 REGION_SET = "MATCH (s:Service) WHERE s.region_set IS NOT NULL RETURN s.name AS name, s.region_set AS set, s.region_note AS note"
 REPOS = "MATCH (r:Repo) RETURN r.name AS name, r.commit AS commit ORDER BY name"
+# Lines of a project's own prose the agent recorded (memory says), by the services they name. Shown as what the
+# documents say; nothing is placed or linked by them.
+DOCUMENTS = """
+MATCH (d:Fact {kind: 'document'})-[:ABOUT]->(r:Repo), (d)-[:NAMES]->(s:Service)
+RETURN r.name AS repo, s.name AS service, d.id AS id, d.evidence AS evidence, d.quote AS quote, d.setting AS setting
+ORDER BY repo, service, toInteger(substring(d.id, 1))
+"""
 # What public DNS showed for a hostname a project's own code writes for a service (resolve/, saved reads).
 # Never a region the code states: the page shows it as DNS evidence with its date, and places nothing by it.
 DNS = """
@@ -145,6 +152,15 @@ def world_outline(path: Path) -> dict:
     return out
 
 
+def documents(rows: list[dict]) -> dict:
+    """The recorded document lines by 'repo|service'."""
+    out: dict[str, list] = {}
+    for r in rows:
+        out.setdefault(f"{r['repo']}|{r['service']}", []).append(
+            {"id": r["id"], "evidence": r["evidence"].split(" ", 1)[-1], "quote": r["quote"], "setting": r["setting"]})
+    return out
+
+
 def dns_reads(rows: list[dict]) -> dict:
     """The saved DNS reads by 'repo|service': each hostname, its date, and what it showed."""
     out: dict[str, list] = {}
@@ -180,6 +196,7 @@ def collect(conn, outline: Path) -> dict:
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
         "region_set": {r["name"]: {"set": r["set"], "note": r["note"]} for r in rows(REGION_SET)},
         "dns": dns_reads(rows(DNS)),
+        "documents": documents(rows(DOCUMENTS)),
         "world": world_outline(outline),
     }
 

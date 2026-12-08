@@ -47,8 +47,8 @@ def main() -> None:
     print("\n" + workspaces.summary(workspaces.sync(conn)))  # after the accounts: a workspace holds accounts and zones too
     print(connectors.summary(connectors.sync(conn)))  # which providers a connector exists for; coverage itself is derived, not stored
     mem = sync_memory(conn, seed)
-    print(f"\nmemory: {mem['questions']} questions on record, {mem['open']} open; replayed {mem['facts']} facts and "
-          f"{mem['looks']} fruitless searches from memory/journal.jsonl")
+    print(f"\nmemory: {mem['questions']} questions on record, {mem['open']} open; replayed {mem['facts']} facts, "
+          f"{mem['documents']} lines from the projects' own documents and {mem['looks']} fruitless searches from memory/journal.jsonl")
     for line in mem["skipped"]:
         print(f"  not replayed, {line}")
     conn.close()

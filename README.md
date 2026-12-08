@@ -110,16 +110,20 @@ Three kinds of evidence sit in one Relate store and stay distinguishable:
 
 Beside the code graph, as nodes in the same store:
 
-- **106 open questions** (105 open, 1 closed): which region, which operator, who holds the shares.
+- **106 questions** (104 open, 2 closed): which region, which operator, who holds the shares.
   An answer's path lists the questions that lie on it.
 - **Checked facts.** The agent found `ClickHouse Cloud | Remote, AWS eu-west-1` in a repository's own
   docs. Code checked the quote against the file, the question closed, and the "what if Amazon goes
   dark" answer for that repository changed.
+- **What the documents say.** A line of a project's own prose about a dependency, checked against the
+  file and shown beside the code's evidence. move-together's code names no database provider; its
+  documents say "the same code runs against Supabase, a Postgres on AWS, or a local one", so Supabase
+  stays a candidate, with that line beside it.
 - **Searches that found nothing**, so the same dead end is not searched twice.
 - **Coverage.** Per workspace, each hosted service is read, read in part, or not read. The unread ones
   are ranked by how much of your code rests on them: that list is where to connect next.
 
-The committed store, `stack.rl`: 5,864 nodes, 18,365 relationships, 24 repositories in four workspaces
+The committed store, `stack.rl`: 5,907 nodes, 18,479 relationships, 24 repositories in four workspaces
 (15 real, 9 in two constructed examples), 33 organisations.
 
 ## Why a graph, and why Relate

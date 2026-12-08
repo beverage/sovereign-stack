@@ -182,6 +182,7 @@ What each kind of question takes:
 | Kind | Value | Evidence | Effect |
 |---|---|---|---|
 | `region` | `cloud=` one of aws, gcp, fly, vercel; `code=` a region code of that cloud | a line in that repository that contains the code and names the service | the asset is placed in that region, marked `agent` |
+| `region` | `place=` a place the seed table holds a region in (add `cloud=` when two clouds have one there) | a line in that repository that names the place and the service | the asset is placed in the one region the seed table ties the service to there, marked `agent` |
 | `operator` | `service=` a service already in the seed table, or `own=<app>` when the setting points at the project's own app | a line in that repository that names the service | the setting's uses move from `unknown` to that service, marked `agent` |
 | `incorporation` | `country=` two-letter code, optional `state=` | `--url` and the sentence on the page | kept as a quoted fact, not re-checked; the seed table's own value stays until a person promotes it |
 | `open` | `answer=` | either | kept as a fact |
@@ -195,8 +196,14 @@ or whose line does not name the thing; the refusal says what the seed table reco
 is final for that line.** Never reword a quote to get it through. Another line that says it outright
 is fine; a line that only implies it is not evidence, and then the search is what you record.
 
-- A region is accepted only as a code of one of the four clouds in the seed table. A provider's own
-  region name (`do-fra`, `eur-1.aiven.app`, "EU cloud") cannot be recorded yet: note it in a `looked`.
+- A region is accepted as a code of a cloud in the seed table, or as a place the seed table holds
+  exactly one of the service's regions in. A provider's own region name (`do-fra`,
+  `eur-1.aiven.app`, "EU cloud") cannot be recorded yet: note it in a `looked`.
+- A line of the project's own prose that says something about a dependency and answers no question
+  (a connection string that may be one of several providers, the route a setting is for) is
+  recorded with `memory says --repo … --file … --line … --quote "…" [--setting NAME]`. It must
+  name a provider the seed table knows and the repository uses. It changes nothing the code shows;
+  the pages and the what-if quote it as what the documents say. `memory said` lists them.
 - Files under `.claude/skills/`, `node_modules/` and other vendored material describe someone
   else's product, not this project. They are not evidence and the checker refuses them.
 

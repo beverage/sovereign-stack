@@ -95,6 +95,14 @@ ORDER BY toInteger(substring(q.id, 1))
 """
 
 
+# Lines of a project's own prose the agent recorded (memory says), shown beside the files they are about.
+DOCUMENTS = """
+MATCH (d:Fact {kind: 'document'})-[:ABOUT]->(r:Repo)
+RETURN d.id AS id, r.name AS repo, d.names AS names, d.evidence AS evidence, d.quote AS quote, d.setting AS setting
+ORDER BY repo, toInteger(substring(d.id, 1))
+"""
+
+
 def build(store: Path, as_of: str) -> dict:
     conn = relate.connect(str(store), read_only=True)
     try:
@@ -136,6 +144,7 @@ def _build(conn, as_of: str) -> dict:
         "acquired": rows(ACQUIRED),
         "services": {r["name"]: r for r in rows(SERVICES)},
         "questions": rows(QUESTIONS),
+        "documents": rows(DOCUMENTS),
         "repos": [r["name"] for r in rows("MATCH (r:Repo) RETURN r.name AS name ORDER BY name")],
         "workspaces": seen,
     }

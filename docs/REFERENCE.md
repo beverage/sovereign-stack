@@ -6,7 +6,7 @@ the agent that grows a store from one lead is described in [`lead/README.md`](..
 
 **Figures in this file were written against an earlier store** (15 repositories, 5,703 nodes, 18,038
 relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,894
-nodes, 18,456 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
+nodes, 18,479 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
 commands and the design are unchanged. Run every command from the repository root.
 
 Point it at a repository. It builds a graph of the code's packages, the services the code calls, and
@@ -256,7 +256,7 @@ It reads the graph through MCP, and it reads files under `demo-repos/` as data. 
 builds or installs anything from a scanned repository, and never opens a real `.env`.
 
 Its only way to change the graph is `python -m memory`, and that command checks before it writes.
-This is the form, and the one fact on record so far (it needs the scanned repository on disk, to
+This is the form, and the first fact on record (it needs the scanned repository on disk, to
 check the quote):
 
 ```bash
@@ -291,6 +291,8 @@ Three node types sit beside the code and provider graph:
 (Question {id, kind, status, text})-[:ABOUT]->(Asset|Org|Repo|Service)   something not known
 (Fact {value, quote, evidence, checked, as_of})-[:ANSWERS]->(Question)   an answer, with the line that proves it
 (Look {places, note, on})-[:FOR]->(Question)                             a search that found nothing
+(Fact {kind: 'document', quote, evidence, setting})-[:ABOUT]->(Repo)      what the project's own prose says,
+(Fact {kind: 'document'})-[:NAMES]->(Service)                               answering no question
 ```
 
 - **The scan opens the questions itself**, from what it knows it does not know: an asset with no
@@ -300,6 +302,24 @@ Three node types sit beside the code and provider graph:
 - **A fruitless search is remembered** as a `Look`, so the next run starts somewhere else.
 - **Facts are dated, and so is ownership.** An acquisition is an edge with a date, so the memory
   knows when "Langfuse is a Berlin company" stopped being the whole answer.
+- **The project's own prose is read too.** A line of a repository's README, docs, decision records
+  or comments that says something about a dependency, and answers no question, is recorded as what the
+  documents say (`memory says`). It is checked as a fact is: the words must be on that line (a sentence
+  may run across comment lines, quoted without the markers), they must name a provider the seed table
+  knows and the repository uses, and a setting given with it must be written there. It changes no edge.
+  The what-if, the map and the blast page quote it beside the code's evidence, as the documents'
+  account. For move-together the code shows `DATABASE_URL` and an `.env.example` comment that names
+  Supabase, so Supabase is a candidate; its documents add that "the same code runs against Supabase, a
+  Postgres on AWS, or a local one" (`db/client.ts:1`) and "Supabase in Paris, or what the Qovery
+  environment provides" (`scripts/bootstrap.mjs:82`). Supabase stays a candidate, now with the
+  documents' own account of the alternatives beside it. Six such lines are on record, all from
+  move-together; `uv run python -m memory said` lists them.
+- **A region can be named by its place.** "Supabase in Paris" names no region code. It is accepted
+  (`memory fact q39 --value place=Paris …`) because the seed table ties Supabase to AWS, and AWS has
+  exactly one region in Paris, `eu-west-3`; where two of the service's clouds have a region in the same
+  place, the line must name the code, or `cloud=` is given. The pin is drawn dashed, its detail says the
+  code came from the place, and a pin every project reaches only through a candidate is labelled
+  "a candidate".
 - **It replays with no model.** Every write goes to `memory/journal.jsonl` first. A scan rebuilds the
   store from the code and replays the journal. A fact is checked when it is recorded; the replay
   applies it as recorded and does not read the file again.

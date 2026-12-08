@@ -293,6 +293,8 @@ function dnsSaid(d, n) {
   if (d.holders.length) return `answers from an address ${d.holders.join(', ')} holds, per the registry. That says whose address it is, not where the machine stands.`;
   return 'gave no answer that names a provider.';
 }
+// Every project reaches it only through a candidate: a provider only the documents name for a setting.
+const onlyCandidate = n => n.repos.every(r => { const u = D.uses[r + '|' + n.service]; return u && u.confirmed === 0; });
 // A region is written for the route where the code calls a service itself. The same service can also be
 // reached behind another one (a gateway in front of a model host), and that route's region is not written.
 // A hop read from the very line the region was read from is the same route, not another one.
@@ -435,7 +437,7 @@ function render(animate) {
       (hop ? `<circle class="ring" style="--c2:var(--${hop})" cx="${n.x}" cy="${n.y}" r="${r + 4}"/>` : '') +
       `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/><circle class="hit" cx="${n.x}" cy="${n.y}" r="${r + 7}"/>`;
     if (n.located && close) {
-      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)"> · ${esc(n.code)} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}</tspan></text>`;
+      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)"> · ${esc(n.code)} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}</tspan></text>`;
       if (n.first) pins += `<text class="label quiet" x="${n.x - r - 9}" y="${n.y + 4}" text-anchor="end">${esc(n.place)}</text>`;
     }
     pins += '</g>';
@@ -545,8 +547,10 @@ function detail() {
         (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') +
         (use.confirmed === undefined || use.confirmed === use.files ? '' : `, ${use.confirmed === 0 ? (use.files === 1 ? 'only' : 'all only') : use.files - use.confirmed + ' only'} through a candidate` +
           (use.candidate ? `<div class="ev">a candidate, ${esc(use.candidate)}</div>` : '')) : '');
-      for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file)' : ''}</div>`;
+      for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file' + ((x.basis || '').includes('; it names ') ? '; it names ' + esc(x.basis.split('; it names ')[1]) : '') + ')' : ''}</div>`;
       if (!mine.some(x => x.evidence) && use) h += `<div class="ev">e.g. ${esc(use.example)}</div>`;
+      for (const d of ((D.documents || {})[repo + '|' + n.service] || []))
+        h += `<div class="dns">The project's documents say, <span class="ev">${esc(d.evidence)}</span>: “${esc(d.quote)}”${d.setting ? ` (on ${esc(d.setting)})` : ''}</div>`;
       for (const d of dnsOf(n).filter(d => d.repo === repo)) h += `<div class="dns">Public DNS, ${esc(d.read)}: <span class="ev">${esc(d.host)}</span> ${esc(dnsSaid(d, n))}</div>`;
       h += '</li>';
     }
