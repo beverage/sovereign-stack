@@ -77,6 +77,27 @@
   .lede .answer b { font-weight: 600; }
   .lede .answer a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
   .lede .answer a:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  /* The panel's detail: one line to start from, then each section folded behind its name and count */
+  .told .start { margin: 0 0 10px; color: var(--text-2); }
+  .told details { border-top: 1px solid var(--line); }
+  .told details:last-of-type { border-bottom: 1px solid var(--line); }
+  .told summary { display: flex; align-items: center; gap: 8px; padding: 9px 0; cursor: pointer; list-style: none; font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .told summary::-webkit-details-marker { display: none; }
+  .told summary .n { margin-left: auto; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .told summary::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 3px 2px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2);
+                         transform: rotate(45deg); transition: transform .15s ease-out; }
+  .told details[open] > summary::after { transform: translateY(3px) rotate(225deg); }
+  .told summary:hover::after { border-color: var(--text); }
+  .told summary:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  .told .fold { padding: 0 0 12px; }
+  .told .fold > :first-child { margin-top: 0; }
+  .told .light { margin: 0 0 8px; }
+  #v-breaks #b-detail .light[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
+  .told .about .foot { margin: 0 0 6px; }
+  .told .about summary::after { margin-left: auto; }
+  /* with the table on screen there is no graph to point at or to light */
+  body[data-show="table"] #b-detail .start, body[data-show="table"] #b-detail .light { display: none; }
+  @media (prefers-reduced-motion: reduce) { .told summary::after { transition: none; } }
   /* the browser's own surfaces, in the page's colours */
   ::selection { background: color-mix(in srgb, var(--eu) 32%, transparent); }
   html { scrollbar-color: var(--line) transparent; accent-color: var(--eu); }
@@ -329,8 +350,10 @@
   <h2 class="sr-only">Detail</h2>
   <div id="b-detail"></div>
   <div id="b-moves" hidden></div>
+  <details class="about"><summary>About these numbers</summary><div class="fold">
   <p class="foot" id="b-note"></p>
   <p class="foot" id="b-foot"></p>
+  </div></details>
   </div>
 </aside>
 </section>
@@ -887,6 +910,8 @@ function connected(sel) {
   const walk = (n, side, far) => { if (on.nodes.has(side + n.id)) return; on.nodes.add(side + n.id); on.nodes.add(n.id); n[side].forEach(l => { on.links.add(l.id); walk(l[far], side, far); }); };
   if (sel.node) { const n = M.byId.get(sel.node); if (n) { walk(n, 'in', 'a'); walk(n, 'out', 'b'); } }
   if (sel.link) { const l = M.links.find(l => l.id === sel.link); if (l) { on.links.add(l.id); walk(l.a, 'in', 'a'); walk(l.b, 'out', 'b'); } }
+  if (sel.chain) { const x = longest(); if (x) { const fk = last(x) + '|' + x.file, names = new Set(onChain(x));
+    M.links.forEach(l => { if (l.files.has(fk) || (l.kind === 'calls' && names.has(l.a.label) && names.has(l.b.label))) { on.links.add(l.id); on.nodes.add(l.a.id); on.nodes.add(l.b.id); } }); } }
   return on;
 }
 function highlight() {
@@ -1020,45 +1045,53 @@ function lede() {
     : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` + made(files, n) +
       (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
 }
+// The longest chain on screen: imports up to the file that calls, each further call from the called app's repository,
+// then the file that reaches the provider. The panel lists it; the graph can light its path.
+const last = x => x.reaches_from || x.callee, onChain = x => [x.caller, x.callee, ...(x.onward_repos || []), last(x)];
+const longest = () => { const A = M.A;
+  return (state.ws ? (A.longest_in || {})[state.ws] || [] : A.longest).find(x => (state.ws || M.byId.has('R:' + last(x))) && (!state.repo || onChain(x).includes(state.repo))); };
+// What is open in the panel stays open as the detail is drawn again
+const opened = new Set();
+const fold = (k, name, count, body) => `<details data-k="${k}"${opened.has(k) ? ' open' : ''}><summary>${name}<span class="n">${count}</span></summary><div class="fold">${body}</div></details>`;
 function overview() {
   const m = M, A = m.A, questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
   const fronts = frontsOf(A);
-  let h = '';
-  A.regions.filter(g => inView(g.repo)).forEach(g => h += `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
-    `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`);
-  if (fronts.length) h += '<h3>In front of it</h3>' + frontNote(fronts) + frontList(fronts);
-  if (questions.size) h += '<h3>Not evidenced, on this path</h3>' + questionList([...questions.values()].slice(0, 5)) + (questions.size > 5 ? `<p class="hint">and ${questions.size - 5} more; point at a “?” to see which.</p>` : '');
+  let h = `<p class="start">${SHELL.touch.matches ? 'Tap a bar or a band to see the evidence behind it.' : 'Point at a bar or a band to see the evidence behind it. Click to keep it open.'}</p>`;
+  const regions = A.regions.filter(g => inView(g.repo));
+  if (regions.length) h += fold('regions', 'Regions the repositories name', regions.length, regions.map(g => `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
+    `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`).join(''));
+  if (fronts.length) h += fold('fronts', 'In front of it', fronts.length, frontNote(fronts) + frontList(fronts));
+  if (questions.size) h += fold('questions', 'Not evidenced, on this path', questions.size, questionList([...questions.values()]));
   // one workspace: the calls that leave it and the calls that come in, each named after the other workspace
   if (state.ws) {
     const out = A.across.filter(x => inView(x.caller) && !inWs(x.callee));
     const outAside = A.aside.filter(a => a.callee && inView(a.repo) && !inWs(a.callee));
     const into = A.across.filter(x => !inWs(x.caller) && inView(x.callee)).map(x => ({ repo: x.caller, callee: x.callee, files: x.files, example: x.example, script: false }))
       .concat(A.aside.filter(a => a.callee && !inWs(a.repo) && inView(a.callee)).map(a => ({ ...a, script: true })));
-    if (out.length || outAside.length) h += '<h3>Crosses into another workspace</h3><ul class="ev">' +
+    if (out.length || outAside.length) h += fold('out', 'Crosses into another workspace', out.length + outAside.length, '<ul class="ev">' +
       out.map(x => `<li>${esc(x.caller)} calls ${esc(x.callee)}, in ${esc(where(x.callee))}: ${plural(x.files, 'file', 'files')}, e.g. ${esc(x.example)}` +
         (onward(x).length ? `; ${esc(x.callee)} does not reach it itself, it calls on: ${[x.callee, ...onward(x)].map(named).join(' → ')}` : '') + '</li>').join('') +
       outAside.map(a => `<li>${esc(a.repo)} calls ${esc(a.callee)}, in ${esc(where(a.callee))}: ${plural(a.files, 'script', 'scripts')} set aside (benchmark, probe or spike), e.g. ${esc(a.example)}</li>`).join('') +
-      `</ul><p class="hint">The call is kept. It reaches ${esc(state.org)} through the other workspace's code, whose files are not counted here.</p>`;
-    if (into.length) h += '<h3>Called from another workspace</h3><ul class="ev">' +
+      `</ul><p class="hint">The call is kept. It reaches ${esc(state.org)} through the other workspace's code, whose files are not counted here.</p>`);
+    if (into.length) h += fold('into', 'Called from another workspace', into.length, '<ul class="ev">' +
       into.map(a => `<li>${esc(a.repo)}, in ${esc(where(a.repo))}, calls ${esc(a.callee)}: ${plural(a.files, a.script ? 'script' : 'file', a.script ? 'scripts' : 'files')}${a.script ? ' set aside (benchmark, probe or spike)' : ''}, e.g. ${esc(a.example)}</li>`).join('') +
-      '</ul><p class="hint">Their files are another workspace\'s and are not counted here.</p>';
+      '</ul><p class="hint">Their files are another workspace\'s and are not counted here.</p>');
   }
-  // the longest chain: imports up to the file that calls, each further call from the called app's repository, then the file that reaches the provider
-  const last = x => x.reaches_from || x.callee, onChain = x => [x.caller, x.callee, ...(x.onward_repos || []), last(x)];
-  const chain = (state.ws ? (A.longest_in || {})[state.ws] || [] : A.longest).find(x => (state.ws || m.byId.has('R:' + last(x))) && (!state.repo || onChain(x).includes(state.repo)));
+  const chain = longest();
   if (chain) {
     const crossing = repo => state.ws && !inWs(repo) ? ', crossing into ' + esc(where(repo)) : '';
     const further = (chain.onward_files || []).map((f, i) => `<li>${esc(f)} calls the app ${esc(chain.onward_apps[i])}${crossing(chain.onward_repos[i])}</li>`).join('');
-    h += '<h3>The longest chain, end to end</h3>' + (!state.ws && built(chain.caller) ? `<p class="hint">${origin(chain.caller)}</p>` : '') +
+    const lit = !!(state.pinned && state.pinned.chain), steps = chain.imports.length + (chain.onward_files || []).length + 1;
+    h += fold('chain', 'The longest chain, end to end', plural(steps, 'file', 'files'), `<button class="ghost light" data-chain aria-pressed="${lit}">${lit ? 'Lit on the graph' : 'Light it on the graph'}</button>` +
+      (!state.ws && built(chain.caller) ? `<p class="hint">${origin(chain.caller)}</p>` : '') +
       '<ol class="ev">' + chain.imports.slice(0, -1).map(s => `<li>${esc(chain.caller)}/${esc(s)} imports</li>`).join('') +
       `<li>${esc(chain.caller)}/${esc(chain.imports[chain.imports.length - 1])} calls the app ${esc(chain.app)}${crossing(chain.callee)}</li>` + further +
       `<li>${esc(last(chain))}/${esc(chain.file)} reaches ${esc(chain.chain[0])} (${esc(chain.via)})</li><li>${esc(chain.chain.join(' → '))}</li></ol>` +
-      (further ? '<p class="hint">From one call to the next the link is the repository the app is deployed from, not a path through its code.</p>' : '');
+      (further ? '<p class="hint">From one call to the next the link is the repository the app is deployed from, not a path through its code.</p>' : ''));
   }
   const aside = A.aside.filter(a => inView(a.repo));
-  if (aside.length) h += '<h3>Set aside, not counted</h3><p class="hint">Benchmark, probe and spike scripts, recognised by their path.</p><ul class="ev">' +
-    aside.map(a => `<li>${esc(a.repo)}: ${plural(a.files, 'script', 'scripts')} ${a.callee ? 'calling ' + esc(a.callee) + (state.ws && !inWs(a.callee) ? ', crossing into ' + esc(where(a.callee)) : '') : 'reaching it'}, e.g. ${esc(a.example)}</li>`).join('') + '</ul>';
-  h += `<p class="hint" style="margin-top:10px">${SHELL.touch.matches ? 'Tap a bar or a band to see the evidence behind it.' : 'Point at a bar or a band to see the evidence behind it. Click to keep it open.'}</p>`;
+  if (aside.length) h += fold('aside', 'Set aside, not counted', aside.length, '<p class="hint">Benchmark, probe and spike scripts, recognised by their path.</p><ul class="ev">' +
+    aside.map(a => `<li>${esc(a.repo)}: ${plural(a.files, 'script', 'scripts')} ${a.callee ? 'calling ' + esc(a.callee) + (state.ws && !inWs(a.callee) ? ', crossing into ' + esc(where(a.callee)) : '') : 'reaching it'}, e.g. ${esc(a.example)}</li>`).join('') + '</ul>');
   return h;
 }
 function detail() {
@@ -1115,17 +1148,17 @@ function refresh(animate) {
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
   $('#b-ws').value = state.ws; $('#b-scope').hidden = !chosen && !examples.length;
-  if (!chosen && examples.length) $('#b-scope').innerHTML = `Showing all workspaces together, ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')} included: ` +
-    `${plural(examples.reduce((n, w) => n + w.repos.length, 0), 'repository', 'repositories')} written for this project, counted with the rest. Choose a workspace to read one on its own.`;
-  if (chosen) $('#b-scope').innerHTML = `Showing the workspace <b>${esc(chosen.label)}</b>: ${plural(chosen.repos.length, 'repository', 'repositories')}. Only its files are counted. ` +
-    'A call that leaves it, or comes in from another workspace, is kept and named after that workspace.';
+  if (!chosen && examples.length) $('#b-scope').innerHTML = `All workspaces together, with ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')}: ` +
+    `${plural(examples.reduce((n, w) => n + w.repos.length, 0), 'repository', 'repositories')} written for this project.`;
+  if (chosen) $('#b-scope').innerHTML = `Only the files of <b>${esc(chosen.label)}</b> are counted: ${plural(chosen.repos.length, 'repository', 'repositories')}. ` +
+    'A call into or out of another workspace is kept, named after that workspace.';
   const fixed = D.repos.filter(r => !wsOf(r) && FIXED.has(r));  // a grown store: no workspace says so, the move that read it does
   if (!chosen && !examples.length && fixed.length) { $('#b-scope').hidden = false;
     $('#b-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Counted with the rest.`; }
   SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, lens: state.lens });
   M = build(); lede(); marks(M); layout(M);
   // what was pointed at or kept open may be gone from a store read again
-  const there = sel => !sel || (sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
+  const there = sel => !sel || (sel.chain ? !!longest() : sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
   if (!there(state.pinned)) state.pinned = null;
   if (!there(state.hover)) state.hover = null;
   lensPanel(); render(animate); detail(); table();
@@ -1188,8 +1221,15 @@ $('#b-ws').addEventListener('change', e => { state.ws = want.ws = e.target.value
 $('#b-org').addEventListener('change', e => { state.org = want.org = e.target.value; state.pinned = state.hover = null; orgOptions(); refresh(true); });
 $('#b-repo').addEventListener('change', e => { state.repo = want.repo = e.target.value; state.pinned = state.hover = null; refresh(true); });
 $('#b-replay').addEventListener('click', () => { if (M) render(true); });
+$('#b-detail').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k) e.target.open ? opened.add(k) : opened.delete(k); }, true);
+$('#b-detail').addEventListener('click', e => { if (!e.target.closest('[data-chain]') || !M) return;
+  const lit = !(state.pinned && state.pinned.chain); state.pinned = lit ? { chain: true } : null; highlight(); detail();
+  SHELL.say('breaks', lit ? 'The longest chain is lit on the graph.' : 'The graph shows every chain again.');
+  const b = $('#b-detail [data-chain]'); if (b) b.focus(); });
 document.querySelectorAll('#b-panel [data-lens]').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
-addEventListener('keydown', e => { if (SHELL.view !== 'breaks') return; const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
+addEventListener('keydown', e => { if (SHELL.view !== 'breaks') return;
+  if (e.key === 'Escape' && state.pinned && state.pinned.chain) { state.pinned = null; highlight(); detail(); SHELL.say('breaks', 'The graph shows every chain again.'); return; }
+  const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
 // Where it runs has read the store: the bands it colours can now be coloured
 addEventListener('shell:data', () => { if (!M) return; lensPanel(); if (state.lens !== 'controls') render(false); });
 const pick = e => { const g = e.target.closest('[data-node],[data-link]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { link: g.dataset.link }) : null; };
@@ -1672,8 +1712,8 @@ function panel() {
   // all workspaces read together: say so when a constructed example is among them
   const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
   $('#w-scope').hidden = !chosen && !examples.length;
-  if (!chosen && examples.length) $('#w-scope').innerHTML = `Showing all workspaces together, ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')} included: ` +
-    `${(n => n + (n === 1 ? ' repository' : ' repositories'))(examples.reduce((n, w) => n + w.repos.length, 0))} written for this project, drawn with the rest. Choose a workspace to read one on its own.`;
+  if (!chosen && examples.length) $('#w-scope').innerHTML = `All workspaces together, with ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')}: ` +
+    `${(n => n + (n === 1 ? ' repository' : ' repositories'))(examples.reduce((n, w) => n + w.repos.length, 0))} written for this project.`;
   if (chosen) {
     // a call that leaves the workspace, or comes in: named, with the other workspace, and not drawn as a dependency of this one
     const out = WS.crossings.filter(c => c.from === state.ws && (!state.repo || c.caller === state.repo)), into = WS.crossings.filter(c => c.to === state.ws && (!state.repo || c.callee === state.repo));
