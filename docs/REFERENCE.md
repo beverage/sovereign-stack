@@ -119,13 +119,15 @@ second, and every hop returns its evidence. The same store holds the agent's mem
 the code graph, so "which open questions lie on this answer's path" is one more pattern in the same
 query language, not a join between two systems.
 
-Relate is used in three modes:
+Relate is used in five ways:
 
 | Mode | Where | Why this mode |
 |---|---|---|
 | **Embedded, single `.rl` file** | `stack.rl`, opened in-process by `scan`, `queries.py`, `map.py` and `memory` through `relate.connect()` | The whole graph is one committed file a judge can inspect. No server, no keys. |
 | **Embedded, directory store, followed live** | `stack.live/` (git-ignored), served by `relate serve --read-only=live` | An agent session needs a reader that stays open while a writer commits. A `.rl` file cannot be served live; a directory store can. A fact the agent records is in its next read. |
 | **MCP, read-only** | `agent/relate-mcp.sh`, wired in `.mcp.json` | The agent reads the graph with `read_cypher` and `get_schema`. Read-only mode exposes no write tool, so the agent cannot write Cypher at all. |
+| **HTTP Query API, read-only, hosted** | `hosted/start.sh`: `relate serve --http` on `:memory:`, loaded from `stack.rl`, behind Fly's TLS (README, "The hosted version") | Anyone can query the graph with Neo4j's Query API and no password. A store loaded into memory from a `.rl` file refuses every write, so being open costs nothing. |
+| **Push to Neo4j Aura** | `hosted/aura_copy.py`: `relate push` with a scope query and relationship keys | A copy to browse and share in Neo4j's own tools. Relate stays the store; nothing is read back from Aura. |
 
 Relate features the code relies on: `MERGE` in `UNWIND` batches for loading, uniqueness constraints
 on every label, quantified path patterns with an inline relationship filter
@@ -441,3 +443,5 @@ uv run python -m scan demo-repos/* --store stack.live
 | `map.py`, `map.template.html`, `map.html` | The map page |
 | `.claude/skills/sovereignty-analyst/SKILL.md` | The agent's prompt |
 | `.mcp.json`, `agent/relate-mcp.sh` | The read-only MCP server |
+| `Dockerfile`, `fly.toml`, `hosted/start.sh` | The hosted version: the store read-only, the pages and the Query API on one port |
+| `hosted/aura_copy.py`, `hosted/aura-scope.cypher` | The copy to Neo4j Aura |
