@@ -51,7 +51,7 @@
   .key span { display: inline-flex; gap: 6px; align-items: baseline; }
   .seg.two { grid-template-columns: 1fr 1fr; margin: 0 0 14px; }
   /* The table is a peer of the picture: it takes the picture's place, the panel stays */
-  .view .sheet { position: fixed; top: var(--top); left: 0; right: 330px; bottom: 0; overflow: auto; padding: 14px 28px 28px;
+  .view .sheet { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; right: 330px; bottom: 0; overflow: auto; padding: 14px 28px 28px;
                  background: var(--surface); font-size: 12.5px; }
   body:not([data-show="table"]) .view .sheet { display: none; }
   body[data-show="table"] #b-wrap, body[data-show="table"] #w-map { visibility: hidden; }
@@ -59,11 +59,26 @@
   .go { margin: 10px 0 4px; } .go a { color: var(--text); font-weight: 600; text-underline-offset: 2px; }
   .go a:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
   .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
+  /* The answer first: each view's question, one sentence and its numbers, above the picture and the table.
+     The panel beside it holds only the choices and the detail. --lede is the strip's height, set by SHELL.below. */
+  .view { --lede: 0px; }
+  .view .lede { position: fixed; top: var(--top); left: 0; right: 330px; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+                gap: 6px 36px; align-items: start; padding: 18px 28px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .lede h1 { grid-column: 1 / -1; font-size: 20px; line-height: 1.25; margin: 0; font-weight: 650; }
+  .lede .answer { grid-column: 1; margin: 2px 0 0; max-width: 66ch; color: var(--text); }
+  .lede .answer b { font-weight: 600; }
+  /* the numbers keep one width whatever the colour choice, so the picture under them does not move when it changes */
+  .lede .stats { grid-column: 2; display: flex; flex-direction: column; gap: 12px; }
+  .lede .grp { display: grid; grid-template-columns: repeat(3, 140px); gap: 2px 20px; align-items: start; }
+  .lede .cap { grid-column: 1 / -1; margin: 0 0 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+  .lede .stat b { display: block; font-size: 28px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .lede .stat span { display: flex; gap: 6px; align-items: baseline; min-height: 2.6em; font-size: 12px; color: var(--text-2); line-height: 1.3; }
+  @media (max-width: 1239px) { .view .lede { grid-template-columns: minmax(0, 1fr); } .lede .stats { grid-column: 1; margin-top: 8px; } }
   /* ==== What breaks */
   #v-breaks .eu { --c: var(--eu); }
   #v-breaks .out { --c: var(--out); }
   #v-breaks .unk { --c: var(--unk); }
-  #v-breaks #b-wrap { position: fixed; top: var(--top); left: 0; bottom: 0; right: 330px; overflow: auto; }
+  #v-breaks #b-wrap { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; bottom: 0; right: 330px; overflow: auto; }
   #v-breaks #b-g { display: block; }
   #v-breaks .band { fill: var(--c); opacity: .34; transition: opacity .5s var(--d, 0s); cursor: pointer; }
   #v-breaks .band.fetch { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3; stroke-opacity: 1; }
@@ -100,7 +115,6 @@
   @media (prefers-reduced-motion: reduce) { #v-breaks .band, #v-breaks .wire, #v-breaks .rail, #v-breaks .bar, #v-breaks .dot { transition: none; } }
   #v-breaks #b-panel { position: fixed; top: var(--top); right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
            border-left: 1px solid var(--line); overflow-y: auto; }
-  #v-breaks h1 { font-size: 17px; line-height: 1.25; margin: 0 0 10px; font-weight: 650; }
   #v-breaks .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; }
   #v-breaks .nav a { color: var(--text-2); }
   #v-breaks .nav b { font-weight: 600; }
@@ -113,11 +127,6 @@
   #v-breaks .note { color: var(--text-2); font-size: 12px; margin: 6px 0 14px; }
   #v-breaks #b-scope { margin: 2px 0 10px; }
   #v-breaks #b-scope b { color: var(--text); font-weight: 600; }
-  #v-breaks .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-  #v-breaks .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
-  #v-breaks .stat span { display: block; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
-  #v-breaks .stats .cap { grid-column: 1 / -1; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
-  #v-breaks .stats .cap + .stat ~ .cap { margin-top: 6px; }
   #v-breaks #b-detail { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
   #v-breaks #b-detail h2 { font-size: 14px; margin: 0 0 2px; }
   #v-breaks #b-detail h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 3px; font-weight: 600; }
@@ -129,7 +138,8 @@
   #v-breaks table { border-collapse: collapse; width: 100%; margin-top: 8px; }
   #v-breaks th, #v-breaks td { text-align: left; padding: 3px 8px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
   #v-breaks th { color: var(--text-2); font-weight: 600; font-size: 11px; }
-  #v-breaks .foot { color: var(--text-2); font-size: 11px; margin-top: 12px; }
+  #v-breaks .foot { color: var(--text-2); font-size: 11px; margin: 12px 0 0; }
+  #v-breaks .foot + .foot { margin-top: 6px; }
   #v-breaks #b-moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; }
   #v-breaks #b-moves[hidden] { display: none; }
   #v-breaks #b-moves h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 0 0 4px; font-weight: 600; }
@@ -138,7 +148,7 @@
   #v-breaks #b-moves p { margin: 4px 0 0; }
   #v-breaks #b-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
   /* ==== Where it runs */
-  #v-where #w-map { position: fixed; top: var(--top); left: 0; width: 100%; height: calc(100% - var(--top)); display: block; cursor: grab; touch-action: none; }
+  #v-where #w-map { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; width: 100%; height: calc(100% - var(--top) - var(--lede)); display: block; cursor: grab; touch-action: none; }
   #v-where #w-map.dragging { cursor: grabbing; }
   #v-where .land { fill: var(--land); stroke: var(--coast); stroke-width: .6; vector-effect: non-scaling-stroke; }
   #v-where .land.eu { fill: var(--land-eu); }
@@ -173,19 +183,14 @@
   #v-where .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; }
   #v-where .nav a { color: var(--text-2); }
   #v-where .nav b { font-weight: 600; }
-  #v-where h1 { font-size: 17px; line-height: 1.25; margin: 0 0 4px; font-weight: 650; }
-  #v-where .sub { color: var(--text-2); font-size: 12px; margin: 0 0 16px; }
   #v-where .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   #v-where .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); }
   #v-where .seg button:first-child { border-left: 0; }
   #v-where .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
   #v-where .seg button:focus-visible, #v-where select:focus-visible, #v-where .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
-  #v-where .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 14px; min-height: 54px; }
-  #v-where .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-  #v-where .stat b { display: block; font-size: 30px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
-  #v-where .stat span { display: flex; gap: 6px; align-items: baseline; font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
   #v-where .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
   #v-where .sw.hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+  #v-where #w-note { min-height: 54px; }  /* the longest statement: the key under it stays put as the lens changes */
   #v-where .row { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
   #v-where .row[hidden] { display: none; }
   #v-where #w-wsrow { margin-bottom: 8px; }
@@ -230,10 +235,14 @@
 </header>
 <main>
 <section class="view" id="v-breaks" data-view="breaks" aria-label="What breaks">
+<header class="lede" id="b-lede">
+  <h1 id="b-h1">What breaks if it goes dark</h1>
+  <p class="answer" id="b-answer"></p>
+  <div class="stats" id="b-stats"></div>
+</header>
 <div id="b-wrap"><svg id="b-g" role="img" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why"></svg></div>
 
-<aside id="b-panel">
-  <h1>What breaks if it goes dark</h1>
+<aside id="b-panel" aria-label="Choices and detail">
   <div class="row"><select id="b-ws" aria-label="Workspace"></select></div>
   <p class="note" id="b-scope" hidden></p>
   <div class="row"><select id="b-org" aria-label="Organisation"></select></div>
@@ -252,15 +261,19 @@
     <button data-show="picture" aria-pressed="true">Graph</button>
     <button data-show="table" aria-pressed="false">Table</button>
   </div>
-  <p class="note" id="b-note"></p>
-  <div class="stats" id="b-stats"></div>
   <div id="b-detail"></div>
   <div id="b-moves" hidden></div>
+  <p class="foot" id="b-note"></p>
   <p class="foot" id="b-foot"></p>
 </aside>
 <div class="sheet" id="b-table" aria-label="Every file on the path, as a table"></div>
 </section>
 <section class="view" id="v-where" data-view="where" aria-label="Where it runs">
+<header class="lede" id="w-lede">
+  <h1>Where it runs, who you sign with, who controls it</h1>
+  <p class="answer" id="w-sub"></p>
+  <div class="stats"><div class="grp" id="w-stats"></div></div>
+</header>
 <svg id="w-map" role="img" aria-label="Map of where each dependency runs and which company controls it">
   <g id="w-land"></g>
   <g id="w-arcs"></g>
@@ -269,9 +282,7 @@
   <g id="w-who"></g>
 </svg>
 
-<aside id="w-panel">
-  <h1>Where it runs, who you sign with, who controls it</h1>
-  <p class="sub" id="w-sub"></p>
+<aside id="w-panel" aria-label="Choices and detail">
   <div class="row" id="w-wsrow"><select id="w-ws" aria-label="Workspace"></select></div>
   <p class="lens-note" id="w-scope" hidden></p>
   <div class="row">
@@ -284,7 +295,7 @@
     <button data-lens="controls" aria-pressed="true">Controlled by</button>
   </div>
   <p class="lens-note" id="w-note"></p>
-  <div class="stats" id="w-stats"></div>
+  <div class="key" id="w-key"></div>
   <div class="seg two" role="group" aria-label="Show as" data-show-switch>
     <button data-show="picture" aria-pressed="true">Map</button>
     <button data-show="table" aria-pressed="false">Table</button>
@@ -345,6 +356,19 @@ const SHELL = (() => {
   // What one view has read and the other can use: the map's data, for What breaks.
   shell.data = {};
   shell.share = (name, data) => { shell.data[name] = data; dispatchEvent(new Event('shell:data')); };
+  // Where a view's picture starts: under the header and under the view's answer. The answer's height is read once
+  // it is written, and handed to the styles, so the picture and the table sit right under it.
+  // Fade a picture in: drawn in its 'pre' state, then let go once the browser has shown a frame. A page that shows
+  // no frames (a hidden tab, some screenshot tools) is let go by a timer instead, so the picture is never left blank.
+  // Only the latest fade of an element lets it go: an earlier one's timer does not cut a later one short.
+  const fades = new WeakMap();
+  shell.fadeIn = el => {
+    const turn = (fades.get(el) || 0) + 1, go = () => { if (fades.get(el) === turn) el.classList.remove('pre'); };
+    fades.set(el, turn); el.classList.add('pre'); el.getBoundingClientRect();
+    requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 400);
+  };
+  shell.below = view => { const s = document.getElementById('v-' + view), h = s.querySelector('.lede').offsetHeight;
+    s.style.setProperty('--lede', h + 'px'); return shell.top + h; };
   addEventListener('hashchange', () => { shell.view = viewOf(read()); shell.show = showOf(read()); show(); });
   addEventListener('DOMContentLoaded', show);
   const theme = document.getElementById('theme');
@@ -544,7 +568,7 @@ function layout(m) {
   const left = new Set(['repo', 'caller', 'elsewhere', 'feature', 'host']), hasHosts = m.nodes.some(n => n.kind === 'host');
   const maxDist = Math.max(1, ...m.nodes.filter(n => !left.has(n.kind)).map(n => n.dist));
   // a hostname is a long label: with hostnames on screen the columns keep room for one, and the page scrolls sideways if it must
-  const nCols = 3 + maxDist, W = Math.max(760, innerWidth - PANEL, hasHosts ? LEFT + RIGHT + HOSTW * (nCols - 1) : 0), H = innerHeight - SHELL.top, x0 = LEFT, x1 = W - RIGHT;
+  const nCols = 3 + maxDist, W = Math.max(760, innerWidth - PANEL, hasHosts ? LEFT + RIGHT + HOSTW * (nCols - 1) : 0), H = Math.max(360, innerHeight - SHELL.below('breaks')), x0 = LEFT, x1 = W - RIGHT;
   m.links.forEach(l => l.w = Math.max(l.files.size, l.ext));
   m.nodes.forEach(n => {
     n.col = n.kind === 'repo' || n.kind === 'caller' || n.kind === 'elsewhere' ? 0 : n.kind === 'feature' || n.kind === 'host' ? 1 : 2 + maxDist - n.dist;
@@ -685,7 +709,7 @@ function render(animate) {
   }
   svg.innerHTML = h;
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    svg.classList.add('pre'); svg.getBoundingClientRect(); requestAnimationFrame(() => requestAnimationFrame(() => svg.classList.remove('pre')));
+    SHELL.fadeIn(svg);
   }
   highlight();
 }
@@ -783,20 +807,34 @@ function nodeDetail(n) {
     h += `<h3>In front of it</h3><p>${plural(n.fronts.length, 'hostname', 'hostnames')}: ${pass} with requests passing through ${esc(n.fronts[0].service)}, ${n.fronts.length - pass} where it answers the name only.</p>` + frontNote(n.fronts) + frontList(n.fronts, 6); }
   return h;
 }
-function overview() {
+// The view's answer, above the picture: the question for the organisation chosen, one sentence, and its numbers.
+function lede() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
-  const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dotN, 0), questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
+  const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
   const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
+  $('#b-h1').textContent = `What breaks if ${state.org} goes dark`;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
   // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
-  $('#b-stats').innerHTML = (fronts.length ? '<div class="cap">In the code</div>' : '') +
-    [[n, n === 1 ? 'file reaches it' : 'files reach it'], [behind, 'more behind them, through imports'], [questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') +
-    (fronts.length ? `<div class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</div>` +
-      [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') : '');
-  let h = '';
+  $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length ? '<p class="cap">In the code</p>' : '') +
+    [[n, n === 1 ? 'file reaches it' : 'files reach it'], [behind, 'more behind them, through imports'], [questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') + '</div>' +
+    (fronts.length ? `<div class="grp"><p class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</p>` +
+      [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') + '</div>' : '');
+  // the sentence: how many files, in what, and the first company on their way to it, most files first
   const fetchOnly = files && [...files.files].every(f => !m.links.some(l => l.calls.has(f)));
-  if (!n) h += `<p>No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '') + '</p>';
-  else if (fetchOnly) h += `<p>None of the files calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.</p>`;
+  const scope = state.repo ? `<b>${esc(state.repo)}</b>` : state.ws ? `the workspace <b>${esc(wsLabel(state.ws))}</b>` : 'the scanned code';
+  const first = new Map();
+  m.links.filter(l => l.kind === 'use' && l.a.kind === 'feature').forEach(l => first.set(l.b, new Set([...(first.get(l.b) || []), ...l.files])));
+  const named = [...first].sort((a, b) => b[1].size - a[1].size || a[0].label.localeCompare(b[0].label)).map(([s]) => s.kind === 'org' ? 'directly' : esc(s.label));
+  const list = named.length > 4 ? named.slice(0, 3).join(', ') + ` and ${named.length - 3} more` : named.length > 1 ? named.slice(0, -1).join(', ') + ' and ' + named[named.length - 1] : named[0];
+  $('#b-answer').innerHTML = !n
+    ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
+    : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` +
+      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
+}
+function overview() {
+  const m = M, A = m.A, questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
+  const fronts = frontsOf(A);
+  let h = '';
   A.regions.filter(g => inView(g.repo)).forEach(g => h += `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
     `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`);
   if (fronts.length) h += '<h3>In front of it</h3>' + frontNote(fronts) + frontList(fronts);
@@ -857,14 +895,16 @@ const remember = link => { try { history.replaceState(null, '', link); } catch (
 // Nothing leads to an organisation: an empty store, one with provider knowledge only, or one not read yet. Said in words.
 function nothing() {
   M = null; state.pinned = state.hover = null;
-  const w = Math.max(320, innerWidth - PANEL), h = innerHeight;
+  const words = LIVE && !heard ? 'Reading the store' : D.repos.length ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet';
+  $('#b-h1').textContent = 'What breaks if it goes dark'; $('#b-answer').textContent = words + '.'; $('#b-stats').innerHTML = '';
+  const w = Math.max(320, innerWidth - PANEL), h = Math.max(360, innerHeight - SHELL.below('breaks'));
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.classList.remove('dim', 'pre');
   const read = D.repos.length > 0, waiting = LIVE && !heard;  // waiting: the first answer is not back, so nothing is known either way
   svg.innerHTML = `<text class="label quiet" x="${w / 2}" y="${h / 2}" text-anchor="middle">${waiting ? 'Reading the store' : read ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet'}</text>`;
   $('#b-org').innerHTML = '<option value="">No organisation reached yet</option>';
   $('#b-repo').innerHTML = `<option value="">All projects (${D.repos.length})</option>`;
-  $('#b-note').textContent = ''; $('#b-stats').innerHTML = ''; $('#b-scope').hidden = true;
+  $('#b-note').textContent = ''; $('#b-scope').hidden = true;
   $('#b-table').innerHTML = '<p class="hint">No file calls anything yet.</p>';
   $('#b-detail').innerHTML = waiting ? '<h2>Reading the store</h2><p class="hint">The first read has not come back yet. A large store takes a few seconds.</p>' : read
     ? `<h2>Nothing read so far leads to an organisation</h2><p>Read so far: ${D.repos.map(r => esc(r) + mark(r)).join(', ')}.</p>` +
@@ -893,7 +933,7 @@ function refresh(animate) {
   if (!chosen && !examples.length && fixed.length) { $('#b-scope').hidden = false;
     $('#b-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Counted with the rest.`; }
   SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, lens: state.lens });
-  M = build(); layout(M);
+  M = build(); lede(); layout(M);
   // what was pointed at or kept open may be gone from a store read again
   const there = sel => !sel || (sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
   if (!there(state.pinned)) state.pinned = null;
@@ -1057,18 +1097,24 @@ const VIEWS = {
   world: () => fit([-126, 0, 106, 74], { l: 210, r: PANEL + 150, t: 30, b: 120 }),
   europe: () => fit([-11, 44, 27, 62], { l: 60, r: PANEL + 80, t: 50, b: 130 }),
 };
+// Only the latest flight moves the map: one begun while another is under way stops it.
+let flight = 0;
 function flyTo(name, done) {
   state.zoom = name; $('#w-zoom').textContent = name === 'europe' ? 'World' : 'Europe';
-  const from = state.view, to = VIEWS[name](), start = performance.now(), ms = from ? 900 : 0;
+  const from = state.view, to = VIEWS[name](), start = performance.now(), ms = from ? 900 : 0, turn = ++flight;
+  let landed = false;
   const step = now => {
+    if (turn !== flight || landed) return;
     const t = ms ? Math.min(1, (now - start) / ms) : 1, e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     // zoom along the logarithm of the scale, so the motion reads as steady
     const k = from ? Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e) : to.k;
     state.view = from ? { k, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e } : to;
     render(false);
-    if (t < 1) requestAnimationFrame(step); else done && done();
+    if (t < 1) requestAnimationFrame(step); else { landed = true; if (done) done(); }
   };
   requestAnimationFrame(step);
+  // a page that shows no frames (a hidden tab, some screenshot tools) lands by a timer instead, where it was going
+  setTimeout(() => step(start + ms), ms + 400);
 }
 
 // ---- the model: one node per service and region, with the companies behind it
@@ -1202,7 +1248,7 @@ function render(animate) {
   });
   const arcLayer = $('#w-arcs');
   arcLayer.innerHTML = arcs;
-  if (animate) { arcLayer.classList.add('pre'); arcLayer.getBoundingClientRect(); requestAnimationFrame(() => requestAnimationFrame(() => arcLayer.classList.remove('pre'))); }
+  if (animate) SHELL.fadeIn(arcLayer);
   else arcLayer.classList.remove('pre');
 
   // the shelf: everything the code does not place
@@ -1349,7 +1395,9 @@ function panel() {
   const L = LENS[state.lens], count = { eu: 0, out: 0, unk: 0 };
   for (const n of nodes) count[nodeClass(n)]++;
   $('#w-note').textContent = L.note;
-  $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span><i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>${L.labels[i]}</span></div>`).join('');
+  const sw = c => `<i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>`;
+  $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${count[c]}</b><span>${sw(c)}${L.labels[i]}</span></div>`).join('');
+  $('#w-key').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<span class="${c}">${sw(c)}${L.labels[i]}</span>`).join('');
   document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   $('#w-sub').textContent = `${nodes.length} dependencies in ${state.repo || (chosen ? chosen.repos.length : D.repos.length) + ' repositories'}, read from the graph on ${D.generated}`;
@@ -1357,6 +1405,8 @@ function panel() {
   if (!D.repos.length) $('#w-sub').textContent = LIVE && !heard ? 'Reading the store: the first read has not come back yet.'
     : 'Nothing has been read yet. ' + (LIVE && !have ? 'The store could not be read: see the next line.'
     : Object.keys(D.orgs).length ? 'This store holds what is known about providers, and no repository: nobody has looked at any code yet.' : 'This store holds no provider knowledge and no repository.');
+  // the answer above may now take more lines or fewer: the map starts under it
+  H = innerHeight - SHELL.below('where');
   // all workspaces read together: say so when a constructed example is among them
   const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
   $('#w-scope').hidden = !chosen && !examples.length;
@@ -1471,10 +1521,10 @@ const drop = () => { drag = null; svg.classList.remove('dragging'); };
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
 svg.addEventListener('wheel', e => {
   e.preventDefault(); if (!state.view) return;
-  const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k;
-  state.view = { k, tx: e.clientX - (e.clientX - v.tx) * s, ty: (e.clientY - SHELL.top) - ((e.clientY - SHELL.top) - v.ty) * s }; render(false);
+  const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k, top = SHELL.below('where');
+  state.view = { k, tx: e.clientX - (e.clientX - v.tx) * s, ty: (e.clientY - top) - ((e.clientY - top) - v.ty) * s }; render(false);
 }, { passive: false });
-addEventListener('resize', () => { W = innerWidth; H = innerHeight - SHELL.top; if (!state.view) return; state.view = VIEWS[state.zoom](); render(false); });
+addEventListener('resize', () => { W = innerWidth; H = innerHeight - SHELL.below('where'); if (!state.view) return; state.view = VIEWS[state.zoom](); render(false); });
 
 // ---- a baked page draws once. Served by serve.py, the page asks for its data, and asks again every few seconds:
 // it redraws only when what the store holds has changed, and keeps what it has while the store cannot be read.
@@ -1515,7 +1565,7 @@ async function ask() {
   } catch (e) { console.error(e); $('#live-where').hidden = false; $('#live-where').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
   setTimeout(ask, EVERY);
 }
-W = innerWidth; H = innerHeight - SHELL.top;
+W = innerWidth; H = innerHeight - SHELL.below('where');
 take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, orgs: {}, services: {}, assets: [], uses: {}, deploys: {}, world: { eu: [], other: [] } });
 if (BAKED) SHELL.share('where', D);
 settle(); fromLink(); choices(); build(); chooseDep(); panel(); flyTo(LENS[state.lens].view, () => render(true));
