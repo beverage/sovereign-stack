@@ -1,0 +1,308 @@
+# Demo script: Tuesday 8 December 2026
+
+Every command below was run, and every page view opened, between 15:07 and 15:20 Paris against
+`stack.rl` as it stood (file dated 14:21: 15 repositories, 5,697 nodes, 18,004 relationships). Other
+sessions are changing `queries.py` and the pages. If the store is rebuilt, run "Figures that move"
+(end of this file) before going on stage.
+
+## Constraints
+
+| What | Value | Where read |
+|---|---|---|
+| Slot length | **Not stated anywhere.** Written for 3:00, with a 1:30 cut and a 5:00 extension marked. | Earlier handoff, section 13 lists "demo length" as open; section 0b gives no length |
+| Format | Not stated (live, slides, video, questions). Agenda: "Check back later". Script assumes live, one laptop, a browser and a terminal. | Earlier handoff, 0b |
+| Judging rounds | 21:00 and 21:30. Submission 20:30, "operationally soft": judges score what exists when they look. | Earlier handoff, 0b (the rounds were not visible signed out, 0c) |
+| What is scored | Four criteria, each 1 to 5, no weights: **Functionality & Prototype** (working prototype using graph technology for AI agents); **Innovation & Graph Integration** (novel memory structures score highest); **Theme Alignment: Graph-Powered AI Agents** (graphs for agent context, memory, reasoning); **Real-World Impact & Potential**. | Earlier handoff, 0b |
+| Devpost, later | 1 to 2 minute video. Relate and connected context 30, functionality 25, usefulness 20, docs 15, creativity 10. | Earlier handoff, section 2 |
+
+Two pulls in opposite directions, and how the script settles them: the field review says lead with the
+domain, not with evidence paths. Three of today's four criteria score the agent and its memory. So the
+domain opens (beats 1 and 2) and the memory closes (beat 5), where it is the last thing a judge hears.
+
+## Screens to have ready
+
+| Tab | What | Link |
+|---|---|---|
+| T1 | What breaks: Amazon, one project | `blast.html#org=Amazon&repo=move-together` |
+| T2 | The map, then choose **move-together** in the project list by hand | `map.html` (it reads no `#` link) |
+| T3 | Fallback for beat 3, and optional beat A | `blast.html#org=Anthropic` and `blast.html#org=Cloudflare` |
+| Term | Terminal at the repository root, large type, about 160 columns wide, the five commands in history | |
+
+Bands on the What breaks page draw in over about three seconds. Wait for them before speaking.
+
+## The script (3:00; about 360 words spoken, 2:25 at a measured pace, the rest is clicks and commands)
+
+### 0. Opening · 0:00 to 0:15 · T1 already on screen
+
+> Every product stands on other companies' services. If one of them goes away, what stops? And who is
+> that company? I scanned fifteen of my own repositories: seven hackathon projects and one real product.
+
+### 1. The hidden hop · 0:15 to 0:50 · T1
+
+Click the band between **Qovery AI gateway** and **Amazon Bedrock**.
+
+> One hackathon project. The question: what if Amazon goes dark? Six files reach Amazon, by three
+> routes. One is written in the code: an import of the Bedrock SDK. This one is not. The code calls a
+> gateway run by a French company. That it ends at Amazon comes from one comment, line eight of the
+> project's own example settings file. Which Amazon region? Nobody wrote it down, so it stays a question.
+
+They see: `6 files reach it · 68 more behind them, through imports · 3 open questions on the path`, then
+in the side panel:
+
+```
+Qovery AI gateway → Amazon Bedrock
+"The model: Claude on Amazon Bedrock through the hackathon gateway". The AWS region behind the gateway is not stated anywhere.
+github.com/beverage/move-together .env.example:8, read 2026-11-28
+```
+
+Shows two setting names from the public repository's example file (`HACKATHON_AI_KEY`,
+`HACKATHON_AI_BASE_URL`).
+
+### 2. Whose is it? · 0:50 to 1:25 · T2
+
+Press **2**, then **3**, then click the label **Supabase, Inc.**
+
+> Same project, its database: Supabase. Whose is it? Who you sign with: a company in Singapore.
+> *(press 3)* Who controls it: a parent incorporated in the United States. And from the last screen:
+> it runs on Amazon's cloud. Three answers. The tool shows all three and picks none. Which
+> one matters is your lens, and the lens is written on the screen.
+
+They see, lens 2: `Supabase Pte. Ltd. · Singapore` and `4 sign with an EU entity · 3 sign with one outside
+the EU`. Lens 3: `2 parent incorporated in the EU · 5 parent incorporated outside the EU`, and the panel:
+
+```
+Supabase, Inc.: incorporated in US; office: Singapore (business address in the SEC record (65 Chulia Street, Singapore)).
+Customers sign by default with Supabase Pte. Ltd. (SG).
+```
+
+Careful: under lens 3 the parent's pin stays in Singapore (its filed business address). Say
+"incorporated in the United States" and point at the panel, not at the pin.
+
+### 3. One chain across repositories · 1:25 to 1:50 · Terminal
+
+```bash
+uv run python queries.py --only what-if --org "Anthropic" | tail -8
+```
+
+> Now the real product: seven repositories that call each other. What if Anthropic goes dark? A hook in
+> the mobile app. Four imports. A call into the backend, which is another repository. Its model client.
+> Anthropic. One query over one graph, a quarter of a second.
+
+They see (measured 0.24 to 0.26 s for the whole command, three runs):
+
+```
+  The longest chain, end to end:
+      levelang-app/hooks/useSettingsData.ts  imports
+      levelang-app/hooks/useTranslationModels.ts  imports
+      levelang-app/services/api/index.ts  imports
+      levelang-app/services/api/http-client.ts  imports
+      levelang-app/constants/EnvConfig.ts  calls the app levelang-backend-staging  (constants/EnvConfig.ts:136)
+      levelang-backend/src/clients/client_factory.py  reaches Anthropic API  (src/clients/client_factory.py:73, env ANTHROPIC_API_KEY)
+      Anthropic API -> Claude models -> Anthropic
+```
+
+Shows one setting name from a private repository (`ANTHROPIC_API_KEY`), and levelang file paths.
+
+### 4. A dependency no code mentions · 1:50 to 2:15 · Terminal
+
+```bash
+uv run python queries.py --only what-if --org "Cloudflare" | head -13
+```
+
+> Code is one witness. A provider account is another. I connected a DNS account, read-only. Cloudflare:
+> no file in any repository names it. Yet it is in front of four of them, behind six hostnames, and one
+> sends every request through it.
+
+They see `no file in the scanned code calls it`, then six lines under `In front of it`, of which:
+
+```
+      levelang-website: levelang.app -> app levelang-website; requests pass through it; evidence DNS record in the zone levelang.app: Cloudflare API v4, read 2026-12-08
+```
+
+Shows levelang hostnames and app names.
+
+### 5. What it does not know · 2:15 to 2:45 · Terminal
+
+```bash
+uv run python queries.py --only memory | head -10
+```
+
+```bash
+uv run python queries.py --only what-if --org "Amazon" --repo mistral-hackathon | tail -4
+```
+
+> The same graph is the agent's memory. Wherever the scan could not name a region, an operator or a
+> country, it opened a question: eighty of them. Seventy-nine are still open, and it says so. One is
+> closed. The agent found a line in a project's own documents, code checked the quote against the file,
+> and that project's answer changed: eleven files now sit in an Amazon region.
+
+They see:
+
+```
+  80 questions on record: 79 open, 1 closed
+  still open, by kind: 44 region, 22 operator, 8 incorporation, 5 open
+```
+
+```
+      mistral-hackathon: ClickHouse Cloud in eu-west-1 (Ireland), 11 files; docs/where-things-are.md:16: "| ClickHouse Cloud | Remote, AWS `eu-west-1` |"  [found by the agent, quote checked against the file]
+```
+
+### 6. Close · 2:45 to 3:00 · leave the terminal up
+
+> One embedded Relate file holds all of it: code, providers, accounts and memory, in one query language.
+> It shows who stands behind your stack, and leaves what it cannot prove as a question. What you do about
+> it is yours.
+
+## Cut to 1:30
+
+Beats 0, 1 and 2 as written (drop "Which Amazon region…" and the last sentence of beat 2), then one line
+over T1 and the close:
+
+> Where it could not name a region, an operator or a country, it opened a question: eighty, seventy-nine
+> still open. One embedded Relate file holds the code, the providers and that memory.
+
+## Extend to 5:00
+
+Add in this order, after beat 4.
+
+**E1. The account disagrees with the code · 35 s**
+
+```bash
+uv run python queries.py --only account | sed -n '13,14p;20,22p;26,27p'
+```
+
+> The same read of a hosting account. This app is declared in Paris: one of its two machines runs in
+> Amsterdam. This backend runs a different commit from the code I scanned. And this app is in the
+> account, and no repository declares it.
+
+They see `in cdg x1, ams x1` and `differs: the deploy config names cdg; machines run in ams, cdg`;
+`built from commit d40d0db01d00 … the scan read 6c1252137d3a`; `levelang-datadog-staging … declared by no
+scanned repository`. **Do not run `--only account` without the `sed`:** from the line "Settings the code
+reads on the way to a provider" it prints nearly fifty setting and secret names, and line 6 prints the
+start of the Cloudflare account identifier.
+
+**E2. How Relate is used · 30 s**
+
+```bash
+relate info --database ./stack.rl | sed -n '1,11p'
+```
+
+```bash
+relate query "MATCH (q:Question {status: 'open'}) RETURN q.kind, count(*) AS n ORDER BY n DESC" --database ./stack.rl --read-only --mode table
+```
+
+> No server. One file in the repository: 5,697 nodes, 18,004 relationships. The agent reads it over MCP,
+> read-only, and cannot write a query at all. Its one way to add a fact is a command that refuses unless
+> the quote is on the line it names.
+
+They see `layout: .rl bundle`, `nodes … 5697`, `relationships … 18004`, then region 44, operator 22,
+incorporation 8, open 5.
+
+**E3. Ownership has dates · 25 s · only if you will say the caveat**
+
+```bash
+uv run python queries.py --only what-if --org "ClickHouse, Inc." --repo mistral-hackathon --as-of 2025-12-31
+```
+
+Then the same without `--as-of`. They see `Distinct files … mistral-hackathon 5`, then `12`.
+
+> Langfuse was a Berlin company until ClickHouse acquired it on 16 January. Ask as of last December:
+> five files. Ask today: twelve.
+
+Caveat: the seven Langfuse files are a known wrong attribution (README, Limits: the project runs
+Langfuse locally). Today's chain line also still reads `Langfuse Cloud -> Langfuse`.
+
+## Optional beats: each depends on work in flight
+
+None of these is in the script above. Use one only if its check passes on the day.
+
+| | Adds | Slots in | Must be true | Check before using |
+|---|---|---|---|---|
+| **A. What sits in front, drawn** | Beat 4 as a picture: four repositories, six hostnames, Cloudflare in front | Replaces the terminal in beat 4 (T3) | `blast.html` on disk is the one committed at 15:13 (`1d64d54`, "Draw what an account shows in front"). Reopened at 15:17: the counts and twelve line elements are there. The pages session may still regenerate it. | Open `blast.html#org=Cloudflare`. It must show `4 repositories behind it · 6 hostnames lead to their apps · 1 passes requests through it`, double lines after three seconds, and one solid line for `levelang.app`. |
+| **B. Workspace switch** | Levelang and Hackathons shown as two stacks over one store; a call that leaves a workspace named as a crossing | The turn from beat 2 to beat 3 ("now the real product") | The store rebuilt with workspaces. At 15:15 `--workspace` exists in `queries.py` but the store holds none. For the pages: a switcher, not built. | `uv run python queries.py --only workspaces` must list Levelang and Hackathons, not "no workspaces in this store". Then rerun beat 3 with `--workspace levelang` and compare the eight lines. Then run "Figures that move". |
+| **C. Constructed reference stack** | A chain through four services (web, gateway, booking, billing, then Payflows, Amazon Cognito, Amazon). The real repositories only go one call deep: every call ends at `levelang-backend`. | After beat 3, 20 s. First words: "This next one is a constructed example, a fictional company, built to show depth." | The six `praxanto-*` repositories scanned into the store shown, and `queries.py` following more than one call between repositories (the fixture session's note says it follows one today). | The Cypher in the shared note `reference-stack.md` must return exactly one row, and a `queries.py` what-if must print the four-service chain. Scanning the fixture adds six repositories and eleven questions, so beats 0 and 5 would say 21 and 91: prefer a separate store with `--store`. |
+| **D. `afterflow.stream` and Vercel** | A second dependency no code mentions: `par-hack-game` declares no deployment, DNS points its domain at Vercel | After beat 4, 15 s | The tie is in the store. At 15:15 it is not: the what-if says "nothing in the scanned code reaches it", and the account section lists the two hostnames pointing at Vercel with no repository. | `uv run python queries.py --only what-if --org "Vercel" --repo par-hack-game` must name the repository and print its basis. Say "the owner states" unless that line says it was read from a Vercel account. |
+
+## If something fails
+
+- **Terminal fails:** every beat has a page. Beat 3: T3 `blast.html#org=Anthropic`, side panel "The
+  longest chain, end to end" (it also lists `404-brainnotfound` under "Set aside"). Beat 4:
+  `blast.html#org=Cloudflare`. Beat 5: T1 shows "3 open questions on the path" and a "?" above the bars they concern.
+- **A page fails or a link opens on the wrong selection:** both pages are single files with no network
+  requests. Pick the organisation and project from the two lists. Or run beats 1 and 2 from the terminal:
+  `uv run python queries.py --only what-if --org "Amazon" --repo move-together` (0.16 s), and for beat 2
+  point at the `Supabase -> AWS -> Amazon` lines and say the Singapore and United States facts from the
+  panel text above.
+- **Everything fails:** the README carries the same outputs. Read beats 1 and 3 from it.
+
+### Pre-flight, ten minutes before
+
+1. `git status` and `ls -l stack.rl`: if the store is newer than 14:21, run "Figures that move".
+2. Open T1, T2, T3 fresh. T1 must read `move-together` and `6 / 68 / 3`. If a `file://` link opens on
+   "All projects", choose from the lists (the `#` links were checked over `http://127.0.0.1`, not `file://`).
+3. T2: choose move-together, press 2, 3, click **Supabase, Inc.**, then press 1 to reset.
+4. Run the five script commands once, in order, so they are in history and warm.
+5. Terminal: large type, wide enough that the chain lines do not wrap.
+6. Decide on A to D now, with their checks. Not on stage.
+7. The project lists and some views name `404-brainnotfound`, a teammate's private repository. Decide
+   whether that is fine in the room. T1 and T2 scoped to move-together do not show it in the picture.
+8. Close everything else: `HANDOFF.md`, `account/snapshots/`, any terminal that printed the full account
+   output.
+
+## Questions likely from the judges
+
+1. **How much of the provider knowledge is hand-kept?** All of it: `seed/providers.toml`, one row per
+   group parent, each with its source and the date it was read. Two parents, Supabase, Inc. and Aiven Oy,
+   are inferred from filings, and their rows say so.
+2. **What can the scan not read?** It reads lockfiles, imports, setting names, hostnames and deploy
+   configs as data; it never runs code or opens a real `.env`. So it cannot say whether a deployment is
+   live, which request needs which provider, or which fallback would hold: fallbacks are not subtracted.
+3. **What about a provider that is not in the seed?** It is not guessed. The setting shows as unknown and
+   opens a question: 22 of those are open today, and a vendor's word in a variable name never attributes
+   by itself.
+4. **Why a graph and not a table?** The answers are paths of unknown length across repositories: imports,
+   a call into another repository, provider hops, dated ownership. That is one query here, and the open
+   questions sit on the same paths, so "what is unknown on this answer" is one more pattern, not a join
+   between two systems.
+5. **Where is the agent?** Claude Code with one prompt file and Relate's read-only MCP server, both in
+   the repository. Its only write path refuses a fact unless the quote is on the named line of the
+   scanned file; one fact is on record so far.
+6. **Is anything in it known to be wrong?** Yes, and the README lists it: one project's Kafka is mapped to
+   self-hosted Kafka though its README says Aiven, and seven files are attributed to Langfuse Cloud for a
+   project that runs Langfuse locally. One hop, Anthropic API to Claude models, has no source in the seed.
+7. **Does it say what is sovereign, or what to move to?** No. It states its lens on screen, names no
+   alternatives, and lists apart the companies whose incorporation no source read states (OpenAI,
+   ElevenLabs, LiveKit and five others) without counting them.
+8. **How real is the account layer?** Two Fly.io organisations and two Cloudflare zones, read today,
+   read-only, names only. The map shows none of it yet, account findings do not open questions, and mail
+   routing found in DNS is printed but is not an edge.
+
+## Taglines: three options for Alex
+
+1. Who stands behind your stack, and what stops without them.
+2. Your dependencies have owners. See who, where, and how deep.
+3. What your code depends on, and who controls it.
+
+## In, cut, optional
+
+| Candidate | Decision | Why |
+|---|---|---|
+| The hidden hop | **In, first** | The strongest moment the field review names; one click shows it with its evidence line. |
+| Supabase's three answers | **In, second** | The second named moment; it is where "surface, don't judge" becomes visible without being said. |
+| Long chain across repositories | **In** | The one beat that answers "why a graph", in 25 seconds and 0.25 s of query time. |
+| Dependency no code mentions (Cloudflare) | **In** | A provider and jurisdiction finding, not a code finding; shows the second layer of evidence in one command. |
+| Unknown stays unknown | **In, last** | Three of four criteria score the agent and its memory; common in the field, so it closes instead of leading. |
+| Account disagrees with the code | **Optional (E1)** | True and concrete, but about operations more than about who controls what; and its full output shows setting names. |
+| How Relate is used | **Optional (E2)**; one sentence in the close | The room is Neo4j's, but a file listing is not a moment. The close carries the point. |
+| The date lens | **Optional (E3), leaning cut** | The 5 to 12 change rests on an attribution the README lists as wrong. |
+
+## Figures that move if the store is rebuilt
+
+| Figure in the script | Command that prints it |
+|---|---|
+| 15 repositories; 5,697 nodes; 18,004 relationships | `relate info --database ./stack.rl` |
+| 6 files, 68 behind, 3 open questions (beat 1) | `uv run python queries.py --only what-if --org "Amazon" --repo move-together` |
+| The eight chain lines (beat 3) | `uv run python queries.py --only what-if --org "Anthropic" \| tail -8` |
+| 4 repositories, 6 hostnames, 1 passes through (beat 4) | `uv run python queries.py --only what-if --org "Cloudflare" \| head -13` |
+| 80 questions, 79 open, 1 closed; 11 files (beat 5) | the two beat 5 commands |
+| Line numbers 13, 14, 20 to 22, 26, 27 (E1) | `uv run python queries.py --only account \| grep -n ""` |
