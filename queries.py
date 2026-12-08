@@ -4,6 +4,7 @@
     uv run python queries.py --org "Anthropic"  # query 2 for another organisation
     uv run python queries.py --only workspaces  # what each workspace holds, what is in none, what crosses
     uv run python queries.py --workspace hackathons --only what-if --org "Anthropic"   # one workspace only
+    uv run python queries.py --only coverage    # where an account has been read, and where nobody has looked
 
 Preliminary: queries 1 and 2 of the five planned. Fallbacks are not modelled yet, so query 2
 lists what is *reachable* from an organisation and flags a documented local alternative
@@ -17,6 +18,7 @@ from datetime import date
 
 import relate
 
+import connectors
 import workspaces
 
 # The lens is a choice, stated on screen, never implied. This default is one reading of "exposed".
@@ -350,6 +352,10 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
     if unknown["n"]:
         scope = f"in {repo} " if repo else "in this workspace " if ws else ""
         print(f"  {unknown['n']} setting{'s' if unknown['n'] != 1 else ''} {scope}with nobody evidenced behind, so possibly further paths: {', '.join(unknown['ids'])}{' …' if unknown['n'] > 8 else ''}")
+    unread = not_read_on_path(conn, {(r["repo"], r["chain"][0]) for r in rows + deploys}, ws)
+    if unread:
+        print("\n  No account read, on this answer's path (for these the code is the only evidence; nobody has looked, which is not")
+        print(f"  the same as nothing being there; `--only coverage`): {'; '.join(unread)}")
     aside = ask(conn, ASIDE, p, ws) + (ask(conn, ASIDE_CALLS, p, ws) if rows or ws else [])
     if aside:
         print("\n  Set aside, not counted here (benchmark, probe and spike scripts, recognised by their path):")
@@ -405,6 +411,28 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
             one = r["files"] == 1
             scripts = "" if not r["probes"] else " (a benchmark, probe or spike script)" if one else f" ({r['probes']} of them benchmark, probe or spike scripts)"
             print(f"      {tagged(ws, r['caller'])} -> {r['callee']}: {r['files']} file{'' if one else 's'}{scripts}, e.g. {r['example']}")
+
+
+def not_read_on_path(conn, pairs: set[tuple[str, str]], ws: dict | None = None) -> list[str]:
+    """Of the services the code names on an answer's path, those no account has been read for, most rested on first."""
+    seen = connectors.coverage(conn)
+    home = {repo: g for g in seen["workspaces"] for repo in g["repos"]}
+    found: dict[str, dict[str, dict]] = {}
+    for repo, service in pairs:
+        entry = next((s for s in home[repo]["services"] if s["service"] == service), None) if repo in home else None
+        if entry:
+            found.setdefault(service, {})[home[repo]["label"]] = entry
+    out = []
+    for service, groups in sorted(found.items(), key=lambda kv: (-max(s["rests"]["files"] for s in kv[1].values()), kv[0])):
+        unread = sorted(label for label, s in groups.items() if s["status"] in connectors.UNREAD)
+        if not unread:
+            continue
+        k = next(iter(groups.values()))["connector"] or {}
+        tag = "" if not seen["catalogue"] else " [no connector, decided against]" if k.get("state") == "declined" else \
+            f" [connector {k['state']}]" if k else " [no connector]"
+        where = "" if ws or len(unread) == len(groups) else f" for {', '.join(unread)}"
+        out.append(f"{service}{where}{tag}")
+    return out
 
 
 def memory(conn, ws: dict | None = None) -> None:
@@ -796,6 +824,159 @@ def workspaces_section(conn) -> None:
             print(f"          a {'test' if c['test'] else 'benchmark, probe or spike script'}: set aside in the what-if counts, and listed there as set aside")
 
 
+def _n(n: int, one: str, many: str | None = None) -> str:
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
+def _rests(r: dict, names: bool = True) -> str:
+    """What rests on a service, in one line. Without `names`, declared deployments are counted and not listed again."""
+    parts = []
+    if r["calling"]:
+        parts.append(f"{_n(r['calling'], 'file calls', 'files call')} it")
+    if r["fetching"]:
+        parts.append(f"{_n(r['fetching'], 'file only fetches', 'files only fetch')} from it (models, data)")
+    if not r["calling"] and not r["fetching"]:
+        parts.append("no file calls it")
+    if r["behind"]:
+        parts.append(f"{r['behind']} more behind {'it' if r['calling'] + r['fetching'] == 1 else 'them'} through imports")
+    line = ", ".join(parts)
+    if r["repos"]:
+        line += f"; {_n(len(r['repos']), 'repository', 'repositories')} ({', '.join(r['repos'])})"
+    if r["deployments"]:
+        line += f"; {_n(len(r['deployments']), 'declared deployment')}" + (f": {', '.join(r['deployments'])}" if names else "")
+    if r["set_aside"]:
+        line += f"; {_n(r['set_aside'], 'test or probe file')} set aside"
+    return line
+
+
+def _read(s: dict) -> str:
+    """The date and scope of the reads that count for a service."""
+    out = []
+    for a in s["accounts"]:
+        unit = "account" if a["zones"] else "team" if s["service"] == "Vercel" else "organisation"
+        holds = f"zone{'s' if len(a['zones']) != 1 else ''} {', '.join(a['zones'])}" if a["zones"] else \
+            _n(len(a["apps"]), "project" if unit == "team" else "app")
+        loose = "" if a["held"] else "; held by no workspace"
+        out.append(f"{unit} {a['org']} ({holds}), read {a['read']} by {a['by']}{loose}")
+    return "; ".join(out)
+
+
+def _seen(s: dict, only_undeclared: bool = False) -> list[str]:
+    """What an account or a statement shows of a service that is not from the code."""
+    lines = []
+    fronts = [x for x in s["seen"] if x["edge"] == "FRONTED_BY"]
+    if fronts and not only_undeclared:
+        repos = sorted({x["repo"] for x in fronts})
+        said = next((x for x in fronts if x["stated_text"]), None)
+        how = "on a statement, not a read" if all(x["basis"] == "stated" for x in fronts) else f"an account read of {max(x['read'] for x in fronts)}"
+        also = f"; {said['stated_by']} {'said' if how.startswith('on') else 'also said'} on {said['stated_on']}: \"{said['stated_text']}\"" if said else ""
+        lines.append(f"in front of {_n(len(repos), 'repository', 'repositories')} ({', '.join(repos)}) by {_n(len(fronts), 'hostname')} "
+                     f"({', '.join(x['host'] for x in fronts)}); {how}{also}")
+    for x in (x for x in s["seen"] if x["edge"] == "RUNS_ON" and not (only_undeclared and x["declared"])):
+        what = f"the project {x['app']}, {x['status']}" if x["app"] else f"its domain{'s' if len(x['hosts'] or []) != 1 else ''} {', '.join(x['hosts'] or [])}"
+        how = "on a statement, not a read" if x["basis"] == "stated" else f"an account read of {x['read']}"
+        also = f"; {x['stated_by']} {'said' if x['basis'] == 'stated' else 'also said'} on {x['stated_on']}: \"{x['stated_text']}\"" if x["stated_text"] else ""
+        declared = "a deploy config in the code declares it too" if x["declared"] else "no file in the code declares it"
+        lines.append(f"under {x['repo']}: {what}; {declared}; {how}{also}")
+    return lines
+
+
+def coverage_section(conn, ws: dict | None = None) -> None:
+    print("\n=== 6. Coverage: where an account has been read, and where nobody has looked ===")
+    seen = connectors.coverage(conn)
+    print("    (per workspace, for every hosted service its code names or an account shows; worked out from the store each time,")
+    print("     not stored. A read lists only what was named, so \"read\" never means a whole account was seen.")
+    print("     Not read means nobody has looked. It does not mean nothing is there.)")
+    print("    \"Found\" is matched on declared deployments only: no read is matched against a single file that calls a provider.")
+    print("    The unread services are numbered by how much rests on each; the number is a service's place among all the unread")
+    print("    services of its workspace, whatever heading it is under. That numbered list is \"suggested by your code\".")
+    first, rest = seen["order"].split("; ", 1)
+    print(f"    The order: {first};\n     {rest}.")
+    if not seen["catalogue"]:
+        print("    This store holds no connector catalogue, so whether a connector exists is not known here")
+        print("    (scan again, or: uv run python -m connectors --store <store>).")
+    headings = dict(seen["headings"])
+    if not seen["catalogue"]:
+        headings["not_read_none"] = "Not read (whether a connector exists is not in this store)"
+    notes = {"read": "an account was read, and every deployment the code declares on it was found",
+             "read_in_part": "an account was read, and a deployment the code declares was not in it",
+             "not_read_built": "a read can be made today; none has been made for this workspace",
+             "not_read_planned": "nothing can be read yet",
+             "not_read_none": "for these the code is the only evidence there can be for now",
+             "seen_only": "no file and no deploy config here names it; the opposite gap"}
+    groups = [g for g in seen["workspaces"] if ws is None or g["key"] == ws["key"]]
+    for g in sorted(groups, key=lambda g: not g["ranked"]):  # the ranked ones first; a constructed example after them
+        services = g["services"]
+        at = f"  (--workspace {g['key']})" if g["key"] else ""
+        print(f"\n  {g['label']}{at}: {_n(len(g['repos']), 'repository', 'repositories')}, {_n(len(services), 'hosted service')} reached")
+        if g["constructed"]:
+            print("      a constructed example: it has no accounts by design, so everything its code names is unread.")
+            print("      Listed, not numbered, and not among the suggestions.")
+        elif g["key"] is None:
+            print("      repositories no workspace holds: no account can be held for them, so they are listed and not numbered.")
+        if not g["repos"]:
+            print("      no repository of it is in this store")
+        for status, heading in headings.items():
+            here = [s for s in services if s["status"] == status]
+            if not here:
+                continue
+            print(f"\n    {heading} ({notes[status]}):")
+            for s in here:
+                k = s["connector"] or {}
+                if status in ("read", "read_in_part"):
+                    print(f"      {s['service']}: {_read(s)}")
+                    if k.get("scope"):
+                        print(f"          what a read covers: {k['scope']}")
+                    found = [d for d in s["declared"] if d["found"]]
+                    if s["declared"]:
+                        print(f"          declared by the code and found: {len(found)} of {len(s['declared'])}" + (f" ({', '.join(d['app'] + ' in ' + d['repo'] for d in found)})" if found else ""))
+                    else:
+                        print("          the code declares no deployment on it, so there was nothing to match")
+                    absent: dict[str, list[str]] = {}  # one line per statement, and one for those nobody has spoken about
+                    for d in (d for d in s["declared"] if not d["found"]):
+                        said = f"{stated({**d, 'by': d['stated_by'], 'said_on': d['stated_on'], 'text': d['stated_text']})}  [a statement, not a read]" if d["stated"] else \
+                            "it may run somewhere that was not read, or not at all"
+                        absent.setdefault(said, []).append(f"{d['app']} ({d['repo']})")
+                    for said, apps in absent.items():
+                        print(f"          declared and not in what was read: {', '.join(apps)}; {said}")
+                    undeclared = [name for a in s["accounts"] for name in a["undeclared"]]
+                    if undeclared:
+                        print(f"          in the account, declared by no scanned repository: {', '.join(undeclared)}")
+                    for line in _seen(s, only_undeclared=True):
+                        print(f"          the account also shows, {line}")
+                    print(f"          rests on it: {_rests(s['rests'], names=False)}")
+                elif status == "seen_only":
+                    print(f"      {s['service']}: {_read(s) or 'no account read'}")
+                    for line in _seen(s):
+                        print(f"          {line}")
+                    if s["rests"]["set_aside"]:
+                        print(f"          {_n(s['rests']['set_aside'], 'test or probe file names', 'test or probe files name')} it: set aside, and counted nowhere")
+                else:
+                    number = f"{s['rank']}. " if s["rank"] else ""
+                    print(f"      {number}{s['service']}: {_rests(s['rests'])}")
+                    pad = " " * (10 + (len(number) if number else 0))
+                    others: dict[str, list[dict]] = {}
+                    for a in s["elsewhere"]:
+                        others.setdefault(f"for {a['workspace']}" if a["workspace"] else "and is held by no workspace", []).append(a)
+                    for whose, read in others.items():
+                        print(f"{pad}{s['service']} has been read {whose} ({', '.join(a['org'] for a in read)}; {max(a['read'] for a in read)}): "
+                              "that read does not cover this workspace")
+                    if k.get("state") == "built":
+                        print(f"{pad}a read shows: {k['shows']}  [{k['module']}]")
+                        print(f"{pad}what a read covers: {k['scope']}")
+                    elif k.get("state") == "planned":
+                        print(f"{pad}connector {k['name']}, planned and not built; a read is intended to show: {k['shows']}  [{k['evidence']}]")
+                    elif k.get("state") == "declined":
+                        print(f"{pad}decided against a connector ({k['name']}); {k['stated_by']} said on {k['stated_on']}: \"{k['stated_text']}\"  [a statement; {k['evidence']}]")
+    if seen["catalogue"]:
+        print("\n  The connectors (connectors.toml):")
+        for state, word in connectors.STATES.items():
+            names = [k["name"] + ("" if k["reads"] else " (tied to no service in the seed)") + (f" (not in this store: {', '.join(k['missing'])})" if k["missing"] else "")
+                     for k in seen["connectors"] if k["state"] == state]
+            print(f"      {word}: {', '.join(names) or 'none'}")
+        print("      every other hosted service has no connector: a fact about this tool, not about the provider")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--store", default="stack.rl")
@@ -805,7 +986,7 @@ def main() -> None:
     ap.add_argument("--repo", help="answer query 2 for one repository only")
     ap.add_argument("--workspace", metavar="KEY", help="count only what one workspace holds (the keys: --only workspaces); "
                     "a call that leaves the workspace is kept and named as a crossing")
-    ap.add_argument("--only", choices=("exposure", "what-if", "memory", "account", "workspaces"), help="run one query")
+    ap.add_argument("--only", choices=("exposure", "what-if", "memory", "account", "workspaces", "coverage"), help="run one query")
     args = ap.parse_args()
     conn = relate.connect(args.store, read_only=True)
     ws = scope(conn, args.workspace) if args.workspace else None
@@ -822,6 +1003,8 @@ def main() -> None:
         account(conn, ws)
     if args.only in (None, "workspaces"):
         workspaces_section(conn)
+    if args.only in (None, "coverage"):
+        coverage_section(conn, ws)
     conn.close()
 
 

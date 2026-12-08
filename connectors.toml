@@ -1,0 +1,73 @@
+# Connectors: for which providers an account can be read, and what such a read shows.
+#
+# One table per connector. The table's name is the connector's key; `name` is what is shown.
+#
+#   state   "built"     the reader exists in this repository (`module`) and has been run
+#           "planned"   decided on, not built: nothing has been read through it
+#           "declined"  decided against, with the words of whoever decided (stated, by, on)
+#   reads   the services, by the name the seed gives them, whose accounts this connector reads or would read
+#   scope   built only: what one read covers. A read lists what was named and nothing else.
+#   shows   built: what a read shows, as the reader's own code keeps it.
+#           planned: what a read is intended to show. An intention, not a description of anything built.
+#
+# A service that no table here names has no connector. That is a fact about this tool, not about the
+# provider. Nothing here says whether an account should be connected, and nothing names a substitute.
+# The scan folds this file into the store (connectors.py). Whether an account has been read is not
+# written here: it is read from the store, from the accounts in account/snapshots/.
+
+[fly]
+name = "Fly.io"
+state = "built"
+module = "account/fly.py"
+reads = ["Fly.io"]
+scope = "one organisation at a time, by name; a login's other organisations are not listed"
+shows = "the apps the organisation holds, the regions their machines and volumes are in, how many machines are started, when each app was last released, the names of its settings and secrets (never values), the hostnames it holds a certificate for, and the repository and commit a running image says it was built from"
+
+[cloudflare]
+name = "Cloudflare DNS"
+state = "built"
+module = "account/cloudflare.py"
+reads = ["Cloudflare"]
+scope = "the DNS records of the zones that are named, and the Pages projects tied to them; other zones are not read, and Workers and buckets are left out"
+shows = "each hostname of a zone, whether Cloudflare passes its requests through or only answers the name, the hostname it points at, and who handles and may send the zone's mail (addresses are not kept)"
+
+[vercel]
+name = "Vercel"
+state = "built"
+module = "account/vercel.py"
+reads = ["Vercel"]
+scope = "only the projects that something named leads to (a domain, a project name, a GitHub repository); the team's project list is never read"
+shows = "for each project: the repository and branch it builds from, its domains, its default region, whether it is paused, the names of its production settings (never values), and the date, state, commit and regions of its latest production deployment"
+
+[supabase]
+name = "Supabase"
+state = "planned"
+reads = ["Supabase"]
+shows = "which projects exist and the region each runs in, and the names of what each holds (never contents or keys)"
+
+[grafana]
+name = "Grafana Cloud"
+state = "planned"
+reads = ["Grafana Cloud"]
+shows = "which stacks exist and the region each runs in, and the names of the data sources each reads from"
+
+[aiven]
+name = "Aiven"
+state = "planned"
+reads = ["Aiven for PostgreSQL", "Aiven for Apache Kafka", "Aiven Runtime"]
+shows = "which services each project runs, and the cloud and region each one is placed in"
+
+[github]
+name = "GitHub"
+state = "planned"
+# no service in the seed stands for GitHub yet, so this connector is tied to none
+reads = []
+shows = "which repositories exist, the environments each deploys to, and the names of its workflow secrets and variables (never values)"
+
+[aws]
+name = "AWS"
+state = "declined"
+reads = ["AWS", "Amazon Bedrock", "Amazon Cognito"]
+stated = "AWS is probably not necessary. Nothing uses AWS directly."
+by = "the owner"
+on = "2026-12-08"
