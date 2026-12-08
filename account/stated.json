@@ -6,5 +6,13 @@
   "text": "There is no production stack for levelang.",
   "by": "the owner",
   "on": "2026-12-08"
+ },
+ {
+  "kind": "serves",
+  "domain": "afterflow.stream",
+  "repo": "par-hack-game",
+  "text": "afterflow.stream is the gaming hackathon",
+  "by": "the owner",
+  "on": "2026-12-08"
  }
 ]

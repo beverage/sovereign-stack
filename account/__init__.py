@@ -9,9 +9,18 @@ scan calls, so the store can be rebuilt from a clone without access to the accou
 shows is kept beside what the code declares and never overwrites it: where the two differ, the
 queries say so.
 
-A third, weaker kind of source sits in account/stated.json: what the owner has said about a declared
-deployment ("there is no production stack"). It is kept as a statement, with who said it and when, and
-is never presented as something read from an account.
+A third, weaker kind of source sits in account/stated.json: what the owner has said. Two kinds of
+entry: about a declared deployment ("there is no production stack"), and about a domain ("this domain
+is that repository", an entry with "kind": "serves"). Each is kept as a statement, with who said it and
+when, and is never presented as something read from an account. Where a read covers the same ground,
+both are kept and the statement says whether the read agrees: nothing is resolved in favour of either.
+
+Edges this module writes between a repository and a provider, none of them from the code:
+(Repo)-[:FRONTED_BY]->(Service), a hostname in a DNS account leads to it; (Repo)-[:RUNS_ON]->(Service),
+an account shows a project built from it (basis "account read") or the owner says its domain is that
+repository and the DNS record points at the provider (basis "stated"). The code's own claim stays on
+(Repo)-[:DEPLOYS_TO]->(Service), so a repository with RUNS_ON and no DEPLOYS_TO is one the account
+shows running and no file in the code declares.
 """
 from __future__ import annotations
 
@@ -27,14 +36,15 @@ def snapshots(folder: Path = SNAPSHOTS) -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted(folder.glob("*.json"))]
 
 
-def sync(conn, seed=None, folder: Path = SNAPSHOTS) -> dict:
-    """Fold every saved account read into the store. Safe to run again: it clears what it wrote and writes it anew."""
+def sync(conn, seed=None, folder: Path = SNAPSHOTS, stated: Path = STATED) -> dict:
+    """Fold every saved account read and statement into the store. Safe to run again: it clears what it wrote and writes it anew."""
     for label, prop in CONSTRAINTS.items():
         conn.execute(f"CREATE CONSTRAINT {label.lower()}_{prop} IF NOT EXISTS FOR (n:{label}) REQUIRE n.{prop} IS UNIQUE")
     for label in ("Host", "Zone", "Deployment", "Account"):
         conn.execute(f"MATCH (n:{label}) DETACH DELETE n")
     conn.execute("MATCH (:Repo)-[f:FRONTED_BY]->(:Service) DELETE f")
-    done = {"accounts": 0, "apps": 0, "hosts": 0, "matched": 0}
+    conn.execute("MATCH (:Repo)-[x:RUNS_ON]->(:Service) DELETE x")
+    done = {"accounts": 0, "apps": 0, "hosts": 0, "matched": 0, "statements": 0}
     # platforms first: a hostname can only be joined to an app that is already in the graph
     for snap in sorted(snapshots(folder), key=lambda s: s["cloud"] == "cloudflare"):
         account = f"{snap['cloud']}:{snap['org']}"
@@ -45,12 +55,19 @@ def sync(conn, seed=None, folder: Path = SNAPSHOTS) -> dict:
         if snap["cloud"] == "cloudflare":
             done["apps"] += _apps(conn, snap, account, _pages(snap))
             done["hosts"] += _hosts(conn, snap, account, seed)
+        elif snap["cloud"] == "vercel":
+            done["apps"] += _apps(conn, snap, account, _projects(snap))
+            _vercel(conn, snap, account)
         else:
             done["apps"] += _apps(conn, snap, account, snap["apps"])
     conn.execute("MATCH (a:Asset) WHERE a.stated IS NOT NULL REMOVE a.stated, a.stated_text, a.stated_by, a.stated_on")
-    for said in json.loads(STATED.read_text()) if STATED.is_file() else []:
-        conn.execute("MATCH (a:Asset {kind: 'deploy'})-[:OF]->(:Service {name: $service}) WHERE a.name IN $apps "
-                     "SET a.stated = $status, a.stated_text = $text, a.stated_by = $by, a.stated_on = $on", said)
+    for said in json.loads(stated.read_text()) if stated.is_file() else []:
+        kind = said.get("kind", "deployment")
+        if kind == "deployment":
+            conn.execute("MATCH (a:Asset {kind: 'deploy'})-[:OF]->(:Service {name: $service}) WHERE a.name IN $apps "
+                         "SET a.stated = $status, a.stated_text = $text, a.stated_by = $by, a.stated_on = $on", said)
+        elif kind == "serves":
+            done["statements"] += _serves(conn, said)
     done["matched"] = conn.execute("MATCH (:Asset)-[:OBSERVED_AS]->(d:Deployment) RETURN count(DISTINCT d) AS n").fetchone()["n"] if done["apps"] else 0
     return done
 
@@ -68,6 +85,120 @@ def _pages(snap: dict) -> list[dict]:
             for p in snap.get("pages", [])]
 
 
+def _projects(snap: dict) -> list[dict]:
+    """A Vercel project in the shape of an app: no machines; its latest production deployment stands for the release."""
+    out = []
+    for p in snap.get("projects", []):
+        latest = p.get("production") or {}
+        out.append({"name": p["name"], "kind": "project", "volumes": [], "secret_names": [], "machines": [],
+                    "status": "paused" if p.get("paused") else (latest.get("state") or "no production deployment").lower(),
+                    "env_names": p.get("env_names") or [], "built_from": p.get("built_from"), "commit": latest.get("commit"),
+                    "last_release": {"at": latest.get("at"), "status": latest.get("state")} if latest else None,
+                    "hostnames": sorted(d["name"] for d in p.get("domains") or [])})
+    return out
+
+
+def _vercel(conn, snap: dict, account: str) -> None:
+    """What a Vercel read adds beyond an app: regions, the basis of each join, and the repository as running on the service."""
+    how = f"{snap['by']}, read {snap['read']}"
+    conn.execute("MATCH (c:Account {key: $key}) SET c.asked_domains = $domains",
+                 {"key": account, "domains": (snap.get("asked") or {}).get("domains") or []})
+    more, places = [], []
+    for p in snap.get("projects", []):
+        key, latest = f"{account}:{p['name']}", p.get("production") or {}
+        more.append({"key": key, "branch": p.get("branch"), "built_from_basis": p.get("built_from_basis"), "paused": p.get("paused"),
+                     "default_region": p.get("default_region"), "regions": latest.get("regions") or [], "source": latest.get("source"),
+                     "dirty": latest.get("dirty"), "found_by": p.get("found_by") or []})
+        places += [{"key": key, "region": f"{snap['cloud']}:{code}", "read": snap["read"], "basis": "a region of its latest production deployment",
+                    "evidence": f"latest production deployment of the project {p['name']}: {how}"} for code in latest.get("regions") or []]
+    _rows(conn, "UNWIND $rows AS r MATCH (d:Deployment {key: r.key}) SET d += r", more)
+    # only a region the seed knows becomes an edge; any other stays in the deployment's own list of regions
+    _rows(conn, "UNWIND $rows AS r MATCH (d:Deployment {key: r.key}), (g:Region {key: r.region}) "
+                "MERGE (d)-[i:RUNS_IN]->(g) SET i.read = r.read, i.basis = r.basis, i.evidence = r.evidence", places)
+    conn.execute("MATCH (:Account {key: $key})-[:RUNS]->(d:Deployment)-[b:BUILT_FROM]->(:Repo) "
+                 "SET b.basis = d.built_from_basis, b.evidence = 'built from ' + d.built_from + ', per ' + d.built_from_basis + ': ' + $how",
+                 {"key": account, "how": how})
+    # a vercel.json names no project, so the declared deployment is joined to what runs through the repository
+    conn.execute("MATCH (:Account {key: $key})-[:RUNS]->(d:Deployment)-[:BUILT_FROM]->(r:Repo), (a:Asset {kind: 'deploy'})-[:OF]->(:Service {name: $service}) "
+                 "WHERE a.repo = r.name MERGE (a)-[o:OBSERVED_AS]->(d) "
+                 "SET o.read = d.read, o.basis = 'by repository: the project is built from ' + d.built_from + ', per ' + d.built_from_basis",
+                 {"key": account, "service": snap["service"]})
+    conn.execute("MATCH (:Account {key: $key})-[:RUNS]->(d:Deployment), (a:Asset {kind: 'deploy'})-[:OF]->(:Service {name: $service}) "
+                 "WHERE d.built_from IS NULL AND a.repo = d.name MERGE (a)-[o:OBSERVED_AS]->(d) "
+                 "SET o.read = d.read, o.basis = 'by name only: the project has the name of the repository, and the account names no repository for it'",
+                 {"key": account, "service": snap["service"]})
+    # the repository runs on the service because the account shows it, whether or not any file in its code says so
+    conn.execute("MATCH (c:Account {key: $key})-[:WITH]->(s:Service), (c)-[:RUNS]->(d:Deployment) "
+                 "OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(d) OPTIONAL MATCH (d)-[:BUILT_FROM]->(b:Repo) "
+                 "WITH s, d, collect(DISTINCT a.repo) + collect(DISTINCT b.name) AS names UNWIND names AS name "
+                 "WITH DISTINCT s, d, name MATCH (r:Repo {name: name}) MERGE (r)-[x:RUNS_ON {app: d.name}]->(s) "
+                 "SET x.basis = 'account read', x.status = d.status, x.read = d.read, x.evidence = 'the account shows the project ' + d.name + "
+                 "CASE WHEN d.built_from IS NULL THEN ', which has the name of this repository and names no repository itself' "
+                 "ELSE ', built from ' + d.built_from + ' per ' + d.built_from_basis END + ': ' + $how",
+                 {"key": account, "how": how})
+
+
+def _serves(conn, said: dict) -> int:
+    """The owner says a domain is a repository. Tie each hostname of that zone to the repository as stated, and set it beside any read.
+
+    Three cases, none resolved in favour of either side:
+    a read agrees (the hostname leads to a project built from that repository): both are kept, and the edges the read made are
+    marked as also stated; a read differs (the hostname leads to a project built from another repository or from none, or a read
+    that was asked about the domain found no project): both are kept, and the stated edges carry what the read showed; no read:
+    the statement alone carries the edges, and that the repository runs on the provider rests on it plus the DNS record.
+    """
+    quote = f"{said['by']} said on {said['on']}: \"{said['text']}\""
+    rows = [dict(r) for r in conn.execute(
+        "MATCH (c:Account)-[:HOLDS]->(z:Zone {name: $domain})-[:HAS_HOST]->(h:Host), (:Repo {name: $repo}), (c)-[:WITH]->(front:Service) "
+        "OPTIONAL MATCH (h)-[:POINTS_TO]->(d:Deployment) OPTIONAL MATCH (d)<-[:RUNS]-(:Account)-[:WITH]->(on:Service) "
+        "OPTIONAL MATCH (d)-[:BUILT_FROM]->(b:Repo) OPTIONAL MATCH (h)-[:POINTS_TO]->(s:Service) "
+        "RETURN h.name AS host, h.target AS target, h.proxied AS proxied, h.read AS read, h.evidence AS dns, front.name AS front, "
+        "d.name AS app, d.kind AS kind, d.evidence AS seen, on.name AS platform, collect(DISTINCT b.name) AS built, s.name AS service "
+        "ORDER BY host", said)]
+    asked = [dict(r) for r in conn.execute("MATCH (c:Account) WHERE $domain IN c.asked_domains RETURN c.service AS service, c.by AS by, c.read AS read", said)]
+    ties, fronts, runs, agreed = [], [], {}, []
+    for h in rows:
+        if h["app"] and said["repo"] in h["built"]:
+            check, note = "a read agrees", f"the account shows this name on the {h['kind']} {h['app']}, built from this repository ({h['seen']})"
+            agreed.append({"host": h["host"], "app": h["app"], "front": h["front"], "platform": h["platform"]})
+        elif h["app"]:
+            other = f"built from {', '.join(sorted(h['built']))}" if h["built"] else "for which the account names no scanned repository"
+            check, note = "a read differs", f"the account shows this name on the {h['kind']} {h['app']}, {other} ({h['seen']})"
+        elif asked:
+            check = "a read differs"
+            note = "; ".join(f"the {a['service']} read found no project holding this domain ({a['by']}, read {a['read']})" for a in asked)
+        else:
+            check, note = "no read", "no account read ties this name to a repository"
+        ties.append({"host": h["host"], "check": check, "note": note})
+        if check == "a read agrees":
+            continue
+        fronts.append({"host": h["host"], "front": h["front"], "mode": "proxied" if h["proxied"] else "dns only", "read": h["read"],
+                       "evidence": f"{h['dns']}; that this name is the repository is stated, not read: {quote}; {note}"})
+        if platform := h["platform"] or h["service"]:
+            runs.setdefault((platform, check, note if check == "a read differs" else None), []).append(h)
+    edge = {"repo": said["repo"], "text": said["text"], "by": said["by"], "on": said["on"]}
+    _rows(conn, "UNWIND $rows AS r MATCH (h:Host {name: r.host}), (repo:Repo {name: $repo}) MERGE (h)-[t:STATED_AS]->(repo) "
+                "SET t.basis = 'stated', t.text = $text, t.by = $by, t.on = $on, t.check = r.check, t.note = r.note", ties, **edge)
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (s:Service {name: r.front}) MERGE (repo)-[f:FRONTED_BY {host: r.host}]->(s) "
+                "SET f.mode = r.mode, f.read = r.read, f.basis = 'stated', f.stated_text = $text, f.stated_by = $by, f.stated_on = $on, f.evidence = r.evidence",
+          fronts, **edge)
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo})-[f:FRONTED_BY {host: r.host}]->(:Service {name: r.front}) "
+                "SET f.stated_text = $text, f.stated_by = $by, f.stated_on = $on", agreed, **edge)
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo})-[x:RUNS_ON {app: r.app}]->(:Service {name: r.platform}) "
+                "SET x.stated_text = $text, x.stated_by = $by, x.stated_on = $on", agreed, **edge)
+    stated_runs = []
+    for (platform, check, note), hosts in sorted(runs.items(), key=lambda kv: kv[0][0]):
+        names = ", ".join(h["host"] for h in hosts)
+        points = "; ".join(sorted({f"the record for {h['host']} points at {h['target']} ({h['dns']})" for h in hosts if h["target"]}))
+        rest = f"{note[0].upper()}{note[1:]}." if note else f"No {platform} account has been read."
+        stated_runs.append({"platform": platform, "hosts": [h["host"] for h in hosts], "read": max(h["read"] for h in hosts),
+                            "evidence": f"stated, not read: {quote}; {points or 'the names are ' + names}. {rest}"})
+    _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (s:Service {name: r.platform}) MERGE (repo)-[x:RUNS_ON {basis: 'stated'}]->(s) "
+                "SET x.hosts = r.hosts, x.read = r.read, x.stated_text = $text, x.stated_by = $by, x.stated_on = $on, x.evidence = r.evidence",
+          stated_runs, **edge)
+    return len(ties)
+
+
 def _apps(conn, snap: dict, account: str, listed: list[dict]) -> int:
     how = f"{snap['by']}, read {snap['read']}"
     apps, places, stores = [], [], []
@@ -75,7 +206,7 @@ def _apps(conn, snap: dict, account: str, listed: list[dict]) -> int:
         key = f"{account}:{app['name']}"
         machines = app["machines"]
         built = sorted({m["built_from"] for m in machines if m.get("built_from")} | ({app["built_from"]} if app.get("built_from") else set()))
-        commits = sorted({m["commit"] for m in machines if m.get("commit")})
+        commits = sorted({m["commit"] for m in machines if m.get("commit")} | ({app["commit"]} if app.get("commit") else set()))
         release = app.get("last_release") or {}
         apps.append({
             "key": key, "name": app["name"], "account": account, "kind": app.get("kind", "app"), "status": app["status"], "read": snap["read"],
@@ -115,8 +246,9 @@ def _apps(conn, snap: dict, account: str, listed: list[dict]) -> int:
 def _hosts(conn, snap: dict, account: str, seed) -> int:
     """Hostnames a DNS account holds, each joined to what it leads to when something read says so."""
     how = f"{snap['by']}, read {snap['read']}"
-    deployments = [dict(d) for d in conn.execute("MATCH (d:Deployment) RETURN d.key AS key, d.name AS name, d.hostnames AS hostnames, d.account AS account")]
+    deployments = [dict(d) for d in conn.execute("MATCH (d:Deployment) RETURN d.key AS key, d.name AS name, d.hostnames AS hostnames, d.account AS account, d.kind AS kind")]
     by_host = {h: d["key"] for d in deployments for h in d["hostnames"] or []}
+    projects = {d["key"] for d in deployments if d["kind"] == "project"}
     by_fly = {d["name"] + ".fly.dev": d["key"] for d in deployments if d["account"].startswith("fly:")}
     zones, hosts, to_app, to_service = [], {}, [], []
     for zone in snap["zones"]:
@@ -135,6 +267,9 @@ def _hosts(conn, snap: dict, account: str, seed) -> int:
     for h in hosts.values():
         if h["target"] in by_fly or h["target"] in by_host:
             to_app.append({"host": h["name"], "key": by_fly.get(h["target"]) or by_host[h["target"]], "basis": f"its record points at {h['target']}"})
+        elif h["name"] in by_host and by_host[h["name"]] in projects:
+            to_app.append({"host": h["name"], "key": by_host[h["name"]], "basis": "the project lists this name as a domain" +
+                           (f", and its record points at {h['target']}" if h["target"] else "")})
         elif h["name"] in by_host:
             to_app.append({"host": h["name"], "key": by_host[h["name"]], "basis": "the app holds a certificate for this name"})
         elif h["target"] and seed is not None and (svc := seed.by_host(h["target"])):

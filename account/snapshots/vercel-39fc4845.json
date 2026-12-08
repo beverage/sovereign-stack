@@ -1,0 +1,96 @@
+{
+ "service": "Vercel",
+ "cloud": "vercel",
+ "org": "39fc4845",
+ "read": "2026-12-08",
+ "by": "vercel CLI 64.2.0 (vercel api, GET only)",
+ "asked": {
+  "domains": [
+   "afterflow.stream"
+  ],
+  "projects": [
+   "edth-hackathon"
+  ],
+  "repos": []
+ },
+ "found_nothing_for": {
+  "domains": [],
+  "projects": [],
+  "repos": []
+ },
+ "projects": [
+  {
+   "name": "edth-hackathon",
+   "found_by": [
+    "the project name edth-hackathon"
+   ],
+   "built_from": "beverage/edth-hackathon",
+   "built_from_basis": "the git metadata of its latest production deployment (the project has no git link)",
+   "branch": "main",
+   "paused": true,
+   "default_region": "iad1",
+   "domains": [
+    {
+     "name": "edth-hackathon.vercel.app",
+     "redirect": null
+    }
+   ],
+   "env_names": [
+    "MISTRAL_API_KEY",
+    "TTS_BUNDLE_MODEL"
+   ],
+   "production": {
+    "at": "2026-11-21",
+    "state": "READY",
+    "commit": "e030cc3201b5",
+    "source": "cli",
+    "dirty": true,
+    "regions": [
+     "cdg1"
+    ]
+   }
+  },
+  {
+   "name": "par-hack-game",
+   "found_by": [
+    "the domain afterflow.stream",
+    "the domain www.afterflow.stream"
+   ],
+   "built_from": "beverage/par-hack-game",
+   "built_from_basis": "the project's git link",
+   "branch": "main",
+   "paused": null,
+   "default_region": "iad1",
+   "domains": [
+    {
+     "name": "afterflow.stream",
+     "redirect": "www.afterflow.stream"
+    },
+    {
+     "name": "par-hack-game.vercel.app",
+     "redirect": null
+    },
+    {
+     "name": "www.afterflow.stream",
+     "redirect": null
+    }
+   ],
+   "env_names": [
+    "GEMINI_API_KEY",
+    "GEMINI_MODEL",
+    "GRADIUM_API_KEY",
+    "GRADIUM_VOICE_ID"
+   ],
+   "production": {
+    "at": "2026-09-26",
+    "state": "READY",
+    "commit": "74d3d4f4e1d4",
+    "source": "git",
+    "dirty": null,
+    "regions": [
+     "iad1"
+    ]
+   }
+  }
+ ]
+}
