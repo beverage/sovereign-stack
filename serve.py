@@ -9,10 +9,11 @@ is growing is drawn as it grows. The data is what pages.py bakes in, computed by
 (blast.build, map.collect); no query is repeated here. blast.html and map.html, the old addresses, are
 served as they are: each sends its link on to the view it was.
 
-It listens on 127.0.0.1 only, uses the standard library only, and opens the store read-only, afresh
-for every read. A store is read again only when one of its files has changed, and a page is told to
-redraw only when what was read differs from what it has. A store that is not there yet, or cannot be
-read because it is being written, is not an error: the answer says so and carries the last good read.
+It listens on 127.0.0.1 unless told otherwise, uses the standard library only, and opens the store
+read-only, afresh for every read. A store is read again only when one of its files has changed, and a
+page is told to redraw only when what was read differs from what it has. A store that is not there
+yet, or cannot be read because it is being written, is not an error: the answer says so and carries
+the last good read.
 
 A grown store is rebuilt on every move (lead/README.md): emptied in place, then filled again. A read in
 the middle of that would show a store that has lost what it held, so two rules keep the last good read
@@ -20,12 +21,22 @@ for a moment: a store written less than STILL seconds ago is not read yet, and a
 repositories than the last one is believed only once the store has been left alone for SETTLED seconds.
 
 Beside the data, the answer lists the moves an agent has made in the store, read from the graph.
+
+The hosted version (Dockerfile, hosted/start.sh) runs it with two more flags. `--host 0.0.0.0` listens
+beyond this machine; the check that a request names 127.0.0.1 or localhost, which keeps a web page
+from reaching a loopback server under another name, is then dropped, because a server meant to be
+reached by any name has nothing behind it that such a page could reach. `--relate URL` forwards
+Neo4j's Query API (everything under /db/, and the discovery document a client asks for at / with
+`Accept: application/json`) to a `relate serve --http` on the same machine, so the pages and the
+query API share one address and one port.
 """
 from __future__ import annotations
 
 import argparse
 import datetime
 import hashlib
+import http.client
+import ipaddress
 import json
 import sys
 import threading
@@ -43,6 +54,15 @@ HERE = Path(__file__).resolve().parent
 DEFAULTS = ("grown.live", "stack.live", "stack.rl")
 OUTLINE = HERE / "seed" / "world-110m.json"
 STILL, SETTLED = 1.0, 5.0  # seconds; see the note on rebuilds above
+
+# Forwarding to Relate's HTTP Query API (--relate). A statement is a few lines of Cypher, so a body
+# past BODY is refused here; Relate cancels a statement at its own timeout, and WAIT covers that.
+BODY, WAIT = 64 * 1024, 30.0
+ASKED = ("accept", "authorization", "content-type", "origin", "access-control-request-method",
+         "access-control-request-headers", "host")  # request headers passed on; the rest stay here
+ANSWERED = ("content-type", "vary", "access-control-allow-origin", "access-control-allow-methods",
+            "access-control-allow-headers", "access-control-allow-credentials", "access-control-max-age",
+            "access-control-expose-headers", "location")  # answer headers passed back
 
 # The moves made so far in a grown store, in order, each with the move it followed and what it found
 # (lead/README.md, "Provenance in the graph"). A store built by a plain scan holds none.
@@ -144,11 +164,12 @@ class Feed:
                     ',"data":' + (self.body if fresh else "null") + "}")
 
 
-def handler(store: Path, port: int) -> type[BaseHTTPRequestHandler]:
+def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
     pages = {"/": "index.template.html", "/index.html": "index.template.html",
              "/blast.html": "blast.html", "/map.html": "map.html"}  # the old addresses: redirects to a view
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    upstream = urlsplit(relate_at) if relate_at else None
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, status: int, kind: str, body: bytes, **headers: str) -> None:
@@ -161,10 +182,76 @@ def handler(store: Path, port: int) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(body)
 
+        def refused(self) -> bool:
+            """Asked for under another name than this machine's own: refused, unless the server is public."""
+            if public or self.headers.get("Host") in hosts:
+                return False
+            self.send(403, "text/plain; charset=utf-8", b"this server answers on 127.0.0.1 only\n")
+            return True
+
+        def wants_discovery(self) -> bool:
+            """A Query API client asks for the discovery document at /; a browser asks for a page."""
+            accept = self.headers.get("Accept", "")
+            return upstream is not None and "application/json" in accept and "text/html" not in accept
+
+        def forward(self) -> None:
+            """Pass the request to Relate's HTTP Query API and its answer back, headers filtered both ways."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= BODY or self.headers.get("Transfer-Encoding"):
+                self.send(413, "application/json", b'{"errors":[{"code":"Request.TooLarge","message":"a statement of up to 64 KiB, with a Content-Length"}]}')
+                return
+            body = self.rfile.read(length) if length else None
+            asked = {k: v for k, v in self.headers.items() if k.lower() in ASKED}
+            try:
+                conn = http.client.HTTPConnection(upstream.hostname, upstream.port, timeout=WAIT)
+                conn.request(self.command, self.path, body=body, headers=asked)
+                answer = conn.getresponse()
+                data = answer.read()
+                headers = [(k, v) for k, v in answer.getheaders() if k.lower() in ANSWERED]
+                conn.close()
+            except OSError:  # Relate is restarting (hosted/start.sh starts it again) or slow past WAIT
+                self.send(503, "application/json", b'{"errors":[{"code":"Service.Unavailable","message":"the query service is starting again; try once more in a few seconds"}]}',
+                          **{"Retry-After": "5"})
+                return
+            if self.path == "/" and self.headers.get("X-Forwarded-Proto") == "https":
+                # Relate builds the discovery links from the Host it was asked under, always as http://;
+                # behind a proxy that ends TLS, the address a client must use is https://
+                data = data.replace(b'"http://', b'"https://')
+            self.send_response(answer.status)
+            for name, value in headers:
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_POST(self) -> None:
+            if self.refused():
+                return
+            if upstream and self.path.startswith("/db/"):
+                self.forward()
+            else:
+                self.send(404, "text/plain; charset=utf-8", b"not here\n")
+
+        do_DELETE = do_POST  # an explicit transaction is rolled back with DELETE /db/<name>/query/v2/tx/<id>
+
+        def do_OPTIONS(self) -> None:  # a browser's preflight before a cross-origin query: Relate answers it
+            if self.refused():
+                return
+            if upstream and (self.path.startswith("/db/") or self.path == "/"):
+                self.forward()
+            else:
+                self.send(404, "text/plain; charset=utf-8", b"not here\n")
+
         def do_GET(self) -> None:
             url = urlsplit(self.path)
-            if self.headers.get("Host") not in hosts:  # asked for under another name: not this machine's own browser
-                self.send(403, "text/plain; charset=utf-8", b"this server answers on 127.0.0.1 only\n")
+            if self.refused():
+                pass
+            elif upstream and (url.path.startswith("/db/") or (url.path == "/" and self.wants_discovery())):
+                self.forward()
             elif url.path in pages:  # the template as it is (with no data baked in, the page asks for it), or an old address
                 self.send(200, "text/html; charset=utf-8", (HERE / pages[url.path]).read_bytes())
             elif url.path in feeds:
@@ -188,12 +275,25 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--store", type=Path, help="the store to follow (default: the first of " + ", ".join(DEFAULTS) + " that is there)")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="the address to listen on (default 127.0.0.1); any other makes the server public: see the note above")
+    ap.add_argument("--relate", metavar="URL",
+                    help="forward Neo4j's Query API to this `relate serve --http` (for example http://127.0.0.1:7474)")
     args = ap.parse_args()
     store = args.store or next((HERE / name for name in DEFAULTS if (HERE / name).exists()), HERE / DEFAULTS[-1])
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(store.resolve(), args.port))
+    try:
+        public = not ipaddress.ip_address(args.host).is_loopback
+    except ValueError:  # a name, not an address
+        public = args.host != "localhost"
+    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate))
+    shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
-    print(f"  what breaks    http://127.0.0.1:{args.port}/#view=breaks")
-    print(f"  where it runs  http://127.0.0.1:{args.port}/#view=where", flush=True)
+    if public:
+        print(f"  listening on {args.host}:{args.port}, answering under any name", flush=True)
+    print(f"  what breaks    http://{shown}:{args.port}/#view=breaks")
+    print(f"  where it runs  http://{shown}:{args.port}/#view=where", flush=True)
+    if args.relate:
+        print(f"  Query API      http://{shown}:{args.port}/db/neo4j/query/v2, forwarded to {args.relate}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

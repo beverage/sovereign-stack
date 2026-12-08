@@ -18,6 +18,7 @@ import connectors
 import workspaces
 from account import sync as sync_account
 from memory import sync as sync_memory
+from resolve import sync as sync_resolve
 
 
 def main() -> None:
@@ -39,11 +40,15 @@ def main() -> None:
     if seen["accounts"]:
         print(f"\naccounts: {seen['accounts']} read earlier (account/snapshots/), {seen['apps']} apps, "
               f"{seen['matched']} of them declared by a scanned repository")
+    dns = sync_resolve(conn, seed)  # public DNS reads saved under resolve/reads/; kept apart from any region the code writes
+    if dns["reads"]:
+        print(f"public DNS: {dns['reads']} hostnames read earlier (resolve/reads/): {dns['fronts']} fronted, {dns['regions']} answering in a "
+              f"cloud region, {dns['holders']} with the address's holder named; {dns['assets']} assets whose repository writes the name")
     print("\n" + workspaces.summary(workspaces.sync(conn)))  # after the accounts: a workspace holds accounts and zones too
     print(connectors.summary(connectors.sync(conn)))  # which providers a connector exists for; coverage itself is derived, not stored
     mem = sync_memory(conn, seed)
-    print(f"\nmemory: {mem['questions']} questions on record, {mem['open']} open; replayed {mem['facts']} facts and "
-          f"{mem['looks']} fruitless searches from memory/journal.jsonl")
+    print(f"\nmemory: {mem['questions']} questions on record, {mem['open']} open; replayed {mem['facts']} facts, "
+          f"{mem['documents']} lines from the projects' own documents and {mem['looks']} fruitless searches from memory/journal.jsonl")
     for line in mem["skipped"]:
         print(f"  not replayed, {line}")
     conn.close()

@@ -61,9 +61,11 @@ def load_seed(conn, seed: Seed) -> None:
                "kind": None, "source": o.get("source")},
           ) if row["place"]])
     _rows(conn, "UNWIND $rows AS r MERGE (s:Service {name: r.name}) SET s += r", [
-        {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source, "cloud": s.cloud}
+        {"name": s.name, "kind": s.kind, "interface": s.interface, "open_source": s.open_source, "cloud": s.cloud,
+         "region_set": s.region_set, "region_note": s.region_note}
         for s in seed.services.values()
-    ] + [{"name": UNKNOWN, "kind": "unknown", "interface": None, "open_source": None, "cloud": None}])
+    ] + [{"name": UNKNOWN, "kind": "unknown", "interface": None, "open_source": None, "cloud": None,
+          "region_set": None, "region_note": None}])
     _rows(conn, "UNWIND $rows AS r MATCH (s:Service {name: r.service}), (o:Org {name: r.org}) "
                 "MERGE (s)-[b:OPERATED_BY]->(o) SET b.role = r.role",
           [{"service": s.name, "org": s.operator, "role": s.operator_role} for s in seed.services.values() if s.operator])
@@ -116,7 +118,8 @@ def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MATCH (f:File {key: $repo + ':' + r.file}), (s:Service {name: r.service}) "
                 "MERGE (f)-[u:USES {via: r.via}]->(s) "
                 "SET u.direct = r.direct, u.evidence = r.evidence, u.basis = r.basis, "
-                "    u.confidence = r.confidence, u.alt_local = r.alt_local, u.mode = r.mode, u.mode_basis = r.mode_basis",
+                "    u.confidence = r.confidence, u.alt_local = r.alt_local, u.mode = r.mode, u.mode_basis = r.mode_basis, "
+                "    u.candidate = r.candidate",
           [{**u, **facts.files[u["file"]]} for u in uses], repo=repo)
     _rows(conn, "UNWIND $rows AS r MATCH (repo:Repo {name: $repo}), (s:Service {name: r.service}) "
                 "MERGE (repo)-[d:DEPLOYS_TO {evidence: r.evidence}]->(s) SET d.confidence = r.confidence, d.detail = r.detail",

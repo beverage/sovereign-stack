@@ -143,6 +143,7 @@
   #v-breaks .band { fill: var(--c); opacity: .34; transition: opacity .5s var(--d, 0s); cursor: pointer; }
   #v-breaks .band.fetch { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3; stroke-opacity: 1; }
   #v-breaks .band.found { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 1.5 3; }
+  #v-breaks .band.cand { fill-opacity: .3; stroke: var(--c); stroke-width: 1.4; stroke-dasharray: 8 3 1.5 3; }
   #v-breaks .wire { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 6 4; opacity: .85; transition: opacity .5s var(--d, 0s); cursor: pointer; }
   #v-breaks .wire.calls { stroke: var(--text-2); stroke-dasharray: 3 4; stroke-width: 1.3; }
   #v-breaks .rail { opacity: .92; transition: opacity .5s var(--d, 0s); cursor: pointer; }
@@ -231,6 +232,10 @@
   #v-where .pin circle.hit, #v-where .who rect.hit { fill: transparent; cursor: pointer; }
   #v-where .label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
   #v-where .label.quiet { fill: var(--text-2); font-size: 11px; }
+  #v-where .label.small { font-size: 10px; }
+  #v-where .who text.name tspan.via { fill: var(--text-2); }
+  #v-where #w-more { margin: 0 0 12px; } #v-where #w-more p { margin: 0 0 6px; }
+  #v-where #w-detail .dns { color: var(--text-2); font-size: 12px; margin-top: 2px; }
   #v-where .who rect.mark { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
   #v-where .who.way rect.mark { fill: var(--surface); stroke: var(--c); stroke-width: 1.6; }
   #v-where .who text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; }
@@ -411,6 +416,7 @@
   </div>
   <p class="lens-note" id="w-note"></p>
   <div class="key" id="w-key"></div>
+  <div class="lens-note" id="w-more" hidden></div>
   <div class="seg two" role="group" aria-label="Show as" data-show-switch>
     <button data-show="picture" aria-pressed="true">Map</button>
     <button data-show="table" aria-pressed="false">Table</button>
@@ -679,7 +685,7 @@ function build() {
   const link = (a, b, kind) => {
     const id = a.id + '>' + b.id + '|' + kind;
     let l = links.get(id);
-    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), ext: 0, rows: [], meta: [], origins: new Set() }); a.out.push(l); b.in.push(l); }
+    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), sure: new Set(), ext: 0, rows: [], meta: [], origins: new Set() }); a.out.push(l); b.in.push(l); }
     return l;
   };
   // the provider chain as nodes: services, then the organisation, then whoever acquired it
@@ -707,6 +713,7 @@ function build() {
       const l = link(path[i], path[i + 1], i < 2 ? 'use' : 'hop');
       l.files.add(fk); l.rows.push(row); l.origins.add(from);
       if (row.mode === 'call') l.calls.add(fk);
+      if (!row.candidate) l.sure.add(fk);  // a use the code confirms; a candidate only the documents name
       if (i >= 2 && !l.meta.length) l.meta.push(hopMeta(row, i - 2, path[i], path[i + 1]));
     }
   }
@@ -775,6 +782,7 @@ function marks(m) {
   const fronts = links('front'), items = [];
   if (bands.some(l => !(l.files.size && !l.calls.size))) items.push([G.ribbon('opacity=".45"'), 'files that call it, as thick as their number']);
   if (bands.some(l => l.files.size && !l.calls.size)) items.push([G.ribbon('fill-opacity=".13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3"'), 'files that only fetch a file from it']);
+  if (bands.some(l => l.files.size && l.calls.size && !l.sure.size)) items.push([G.ribbon('fill-opacity=".3" stroke="currentColor" stroke-width="1.4" stroke-dasharray="8 3 1.5 3"'), 'a candidate: only the documents name it']);
   if (links('region').length) items.push([G.ribbon('fill-opacity=".13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.5 3"'), 'a region the repository names, not counted']);
   if (links('deploy').length) items.push([G.line('stroke-width="1.6" stroke-dasharray="6 4"'), 'deployed on it, where no file calls it']);
   if (links('calls').length) items.push([G.line('stroke-width="1.3" stroke-dasharray="3 4"') + '<path d="M23,3L28,7L23,11" fill="none" stroke="currentColor" stroke-width="1.3"/>', 'a call from another workspace']);
@@ -913,7 +921,7 @@ function render(animate) {
       const d = `M${xa - BAR / 2},${l.a.y + l.a.h}L${xa - BAR / 2},${ya}C${mx},${ya} ${mx},${yb} ${xb + BAR / 2},${yb}L${xb + BAR / 2},${l.b.y + l.b.h}`;
       h += `<path class="wire ${lc(l)}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
     } else {
-      const kind = l.kind === 'region' ? ' found' : (l.files.size && !l.calls.size ? ' fetch' : '');
+      const kind = l.kind === 'region' ? ' found' : (l.files.size && !l.calls.size ? ' fetch' : l.files.size && !l.sure.size ? ' cand' : '');
       h += `<path class="band ${lc(l)}${kind}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${ribbon(l)}"/>`;
     }
   }
@@ -999,7 +1007,7 @@ const reason = b => { const i = (b || '').indexOf(': '); return i < 0 ? [b || ''
 const evidence = (rs, shared) => { const r = rs[0];
   return `<li><b>${state.repo ? '' : esc(r.repo) + '/'}${esc(r.file)}</b>${rs.every(x => x.mode === 'download') ? ' <span class="hint">(fetches a file, does not call)</span>' : ''}` +
     rs.map(x => `<div class="ev">${esc(x.evidence)} (${esc(x.via)})<br>${shared && reason(x.basis)[0] === shared ? 'confirmed at ' + esc(reason(x.basis)[1]) : 'because ' + esc(x.basis)}<br>${esc(x.confidence)} confidence` +
-      (x.alt_local ? `<br>local alternative documented: ${esc(x.alt_local)}` : '') + '</div>').join('') + '</li>'; };
+      (x.alt_local ? `<br>local alternative documented: ${esc(x.alt_local)}` : '') + (x.candidate ? `<br><b>a candidate</b>, ${esc(x.candidate)}` : '') + '</div>').join('') + '</li>'; };
 function rowsList(rows, limit = 6) {
   const seen = new Set(), files = new Map();
   for (const r of rows) { const k = r.repo + '|' + r.file + '|' + r.via; if (seen.has(k)) continue; seen.add(k);
@@ -1038,6 +1046,13 @@ const hopText = (l, x) => {
   const src = x.rel === 'OPERATED_BY' ? 'from the seed table; see the organisation for its source' : x.source ? `${x.source}, ${x.rel === 'ACQUIRED_BY' ? 'on' : 'read'} ${x.date || 'an unrecorded date'}` : 'no source on record for this hop';
   return `<p>${esc(l.a.label)} <b>${verb}</b> ${esc(l.b.label)}.</p>${x.note ? `<p class="hint">${esc(x.note)}</p>` : ''}<p class="ev">${esc(src)}</p>`;
 };
+// Lines of the project's own prose the agent recorded about a service, for the repositories these rows are in.
+function docsFor(rows, services) {
+  const repos = new Set(rows.map(r => r.repo));
+  const docs = (D.documents || []).filter(d => repos.has(d.repo) && (d.names || []).some(x => services.includes(x)));
+  return docs.length ? '<h3>The project\'s documents say</h3><ul>' + docs.map(d => `<li><span class="ev">${esc(d.evidence)}</span>: “${esc(d.quote)}”` +
+    `${d.setting ? ' (on ' + esc(d.setting) + ')' : ''}</li>`).join('') + '</ul><p class="hint">Recorded by the agent and checked against the file. They change nothing the code shows.</p>' : '';
+}
 function linkDetail(l) {
   if (l.kind === 'calls') { const x = l.meta[0];
     return `<h2>${esc(x.caller)} calls ${esc(x.callee)}</h2><p>${plural(x.files, 'file names', 'files name')} the address of an app that ${esc(x.callee)} deploys (${esc(x.apps.join(', '))})` +
@@ -1056,10 +1071,13 @@ function linkDetail(l) {
       `<p class="hint">${g.confidence === 'agent' ? 'Found by the agent; the quoted line was checked against the file before the graph changed.' : esc(g.confidence) + ' confidence'}</p>`; }
   const head = `<h2>${esc(l.a.label)} → ${esc(l.b.label)}</h2>`;
   const fetch = l.files.size - l.calls.size;
-  const count = `<p>${plural(l.files.size, 'file', 'files')}` + (fetch ? (l.calls.size ? `; ${fetch} of them only fetch files from it` : ': fetched from, never called') : '') + `.</p>`;
+  const unsure = l.files.size - l.sure.size;
+  const count = `<p>${plural(l.files.size, 'file', 'files')}` + (fetch ? (l.calls.size ? `; ${fetch} of them only fetch files from it` : ': fetched from, never called') : '') +
+    (unsure ? `; ${unsure === l.files.size ? (unsure === 1 ? 'it reaches' : 'all of them reach') : unsure + ' of them reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms` : '') + `.</p>`;
   const names = [...l.a.hosts].filter(x => l.b.hosts.has(x)).length;  // hostnames an account read puts on this hop: said beside the files, never added to them
   const front = names ? `<p>${l.files.size ? 'Also on it, not in the code' : 'Not in the code'}: ${plural(names, 'hostname', 'hostnames')} from an account read.</p>` : '';
-  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + (names && !l.files.size ? '' : count) + front + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '');
+  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + (names && !l.files.size ? '' : count) + front + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '') +
+    docsFor(l.rows, [l.a.label, l.b.label]);
 }
 function nodeDetail(n) {
   let h = `<h2>${esc(n.label)}</h2>`;
@@ -1073,6 +1091,7 @@ function nodeDetail(n) {
   if (n.kind === 'elsewhere') return h + `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}. Its code reaches ${esc(state.org)}; its files are not counted here.</p>` + n.in.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
   if (n.kind === 'caller') return h + (n.elsewhere ? `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}: its files are not counted here.</p>` : '') + `<p>Does not reach ${esc(state.org)} itself. ${n.out.some(l => onward(l.meta[0]).length) ? 'It calls an app whose repository calls on to one that does.' : 'It calls a repository that does.'}</p>` + n.out.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
   if (n.files.size) h += `<p>${plural(n.files.size, 'file', 'files')} on the path to ${esc(state.org)}.</p>`;
+  if (n.kind === 'service') h += docsFor(rows, [n.label]);
   if (n.kind === 'repo') {
     if (n.dotN) h += `<p>${plural(n.dotN, 'more file sits', 'more files sit')} behind them through imports: ${n.dots.slice().sort((a, b) => a.hops - b.hops).map(d => `${d.n} at ${d.hops}`).join(', ')} imports away.</p>`;
     n.out.filter(l => l.kind === 'deploy').forEach(l => h += `<p>Deployed on ${esc(l.b.label)}: <span class="ev">${esc(l.meta.map(d => d.evidence).join('; '))}</span></p>`);
@@ -1092,7 +1111,7 @@ const made = (files, n) => { if (state.ws || state.repo || !files) return '';
   return !k ? '' : k === n ? ` ${n === 1 ? 'It is' : 'All of them are'} in constructed examples.` : ` ${k} of the ${n} ${k === 1 ? 'is in a constructed example' : 'are in constructed examples'}.`; };
 function lede() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
-  const n = files ? files.files.size : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
+  const n = files ? files.files.size : 0, unsure = files ? [...files.files].filter(f => !m.links.some(l => l.sure.has(f))).length : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
   const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
   $('#b-h1').textContent = `What breaks if ${state.org} goes dark`;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
@@ -1117,6 +1136,7 @@ function lede() {
     : !n
     ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
     : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` + made(files, n) +
+      (unsure ? ` ${unsure === n ? (n === 1 ? 'It reaches' : 'All of them reach') : unsure + ' of the ' + n + ' reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms.` : '') +
       (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
 }
 // The longest chain on screen: imports up to the file that calls, each further call from the called app's repository,
@@ -1389,7 +1409,7 @@ const LENS = {
     known: (k, t, scope) => `The company you sign with is stated for ${k} of ${t} in ${scope}`,
     rest: n => `For ${n}, it is not.` },
   controls: {
-    note: 'The group parent behind that company, pinned at its head office and coloured by where it is incorporated.',
+    note: 'The group parent behind that company, pinned at its head office and coloured by where it is incorporated. Thin lines are hidden hops, not control: what the dependency runs on, or whose model it serves. A company reached only that way is labelled so.',
     labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world',
     known: (k, t, scope) => `Where the group parent is incorporated is stated for ${k} of ${t} in ${scope}`,
     rest: n => `For ${n}, it is not.` },
@@ -1515,6 +1535,60 @@ function routes(n) {
   }
   return out;
 }
+// Who decides where a dependency runs (seed/providers.toml, region_set): what would settle a region the code
+// does not write down. The shelf is grouped by it, in this order.
+const SETS = {
+  customer: { tag: 'customer picks', short: 'the customer picks', said: 'The customer picks a region for each project. Nothing read so far says which; a config, an account read or the host name could.' },
+  provider: { tag: 'provider decides', short: 'the provider decides', said: 'The provider decides, for every customer. One fact from the provider would settle it for every project.' },
+  'off-path': { tag: 'off the request path', short: 'off the request path', said: 'Not on the path of a request the code makes, so where it runs does not decide whether a request is served.' },
+  none: { tag: 'not classified', short: 'not classified yet', said: 'Who decides where it runs is not classified yet.' },
+};
+const setOf = service => (D.region_set && D.region_set[service] && D.region_set[service].set) || 'none';
+const SET_ORDER = ['customer', 'provider', 'off-path', 'none'];
+// What public DNS showed for a hostname a project's code writes (resolve/, saved reads). It is shown as DNS
+// evidence with its date and places nothing: a DNS region is one asker's answer on one day, a front says who
+// fronts the name, a registry's holder says whose address it is.
+const CLOUDS = { aws: 'AWS', gcp: 'Google Cloud', azure: 'Azure' };
+const dnsOf = n => n.repos.flatMap(r => ((D.dns || {})[r + '|' + n.service] || []).map(d => ({ ...d, repo: r })));
+const dnsRegion = g => `${CLOUDS[g.cloud] || g.cloud} ${g.code}${g.label ? ', ' + g.label : ''}`;
+function dnsSaid(d, n) {
+  if (d.regions.length) {
+    const same = n.code && d.regions.some(g => g.code === n.code);
+    return `answered in ${d.regions.map(dnsRegion).join('; ')}. ` + (n.code ? (same ? 'The same region the code writes.' : `Not the ${n.code} the code writes.`) :
+      'One asker\'s answer on that day, not what the code states, so it is not placed on the map.');
+  }
+  if (d.fronts.length) return `fronted by ${d.fronts.join(', ')}. That says who fronts the name, not where the service behind it runs.`;
+  if (d.holders.length) return `answers from an address ${d.holders.join(', ')} holds, per the registry. That says whose address it is, not where the machine stands.`;
+  return 'gave no answer that names a provider.';
+}
+// Every project reaches it only through a candidate: a provider only the documents name for a setting.
+const onlyCandidate = n => n.repos.every(r => { const u = D.uses[r + '|' + n.service]; return u && u.confirmed === 0; });
+// A region is written for the route where the code calls a service itself. The same service can also be
+// reached behind another one (a gateway in front of a model host), and that route's region is not written.
+// A hop read from the very line the region was read from is the same route, not another one.
+const sameLine = (c, n) => (c.sources || []).some(src => n.assets.some(a => a.evidence && src.endsWith(a.repo + ' ' + a.evidence)));
+const behindOthers = n => nodes.filter(m => m !== n && m.repos.some(r => n.repos.includes(r)) && m.through.some(c => c.via.includes(n.service) && !sameLine(c, n)));
+// A hidden hop is not control. On the map its company is labelled with what the hop is, and in a sentence it is said in full.
+const hopTag = c => c.role === 'model maker' ? 'model by' : 'runs on';
+const hopWords = c => c.role === 'model maker' ? 'serves a model made by' : 'runs on';
+// What this lens cannot draw: a company with no office on record has nowhere on the map to stand. Each is
+// listed in the panel instead, so that a line left off is never read as a link that is not there.
+function undrawn() {
+  if (state.lens === 'runs') return [];
+  const groups = new Map();
+  const add = (n, t, how) => {
+    if (t.place) return;
+    const k = n.service + '|' + how, g = groups.get(k) || groups.set(k, { service: n.service, how, to: new Map() }).get(k);
+    g.to.set(t.key, t);
+  };
+  for (const n of nodes) {
+    if (!n.direct) continue;
+    if (state.lens === 'signs') { add(n, signTarget(n.direct.op), 'sign'); continue; }
+    add(n, ctrlTarget(n.direct.top), 'is controlled by');
+    for (const c of n.through) add(n, ctrlTarget(c.top), hopWords(c));
+  }
+  return [...groups.values()];
+}
 
 // ---- the legend under the map: each kind of mark it draws under this lens, in a few words
 function marks() {
@@ -1561,9 +1635,20 @@ function layout() {
     group.forEach((n, i) => { n.x = x; n.y = y + i * gap; n.first = i === 0; });
   }
   const order = { out: 0, unk: 1, eu: 2 };
-  shelf.sort((a, b) => order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
-  const room = W - PANEL - 120, pitch = Math.min(26, room / Math.max(1, shelf.length)), x0 = (W - PANEL) / 2 - pitch * (shelf.length - 1) / 2;
-  shelf.forEach((n, i) => { n.x = x0 + i * pitch; n.y = H - 58; });
+  shelf.sort((a, b) => SET_ORDER.indexOf(setOf(a.service)) - SET_ORDER.indexOf(setOf(b.service)) ||
+    order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
+  const sets = SET_ORDER.map(k => shelf.filter(n => setOf(n.service) === k)).filter(g => g.length);
+  // between groups, room for their labels: at least 96px, however tightly the dots are packed
+  const gaps = Math.max(0, sets.length - 1), room = W - PANEL - 120, steps = Math.max(1, shelf.length - sets.length);
+  const pitch = Math.max(4, Math.min(26, (room - 96 * gaps) / steps)), gap = Math.max(4 * pitch, 96);
+  const width = pitch * (shelf.length - sets.length) + gap * gaps;
+  let x = (W - PANEL) / 2 - width / 2;
+  shelf.groups = sets.map(g => {
+    const xa = x;
+    g.forEach((n, i) => { n.x = x; n.y = H - 58; if (i < g.length - 1) x += pitch; });
+    const xb = x; x += gap;
+    return { set: setOf(g[0].service), xa, xb, n: g.length };
+  });
   return shelf;
 }
 function render(animate) {
@@ -1577,8 +1662,9 @@ function render(animate) {
   for (const r of all) {
     for (const t of [r.target, ...(r.ways || [])]) {
       if (!t.place) continue;
-      const e = targets.get(t.key) || targets.set(t.key, { ...t, n: 0, way: true, pos: at(t.place) }).get(t.key);
-      if (t === r.target) { e.n++; e.way = false; }
+      const e = targets.get(t.key) || targets.set(t.key, { ...t, n: 0, way: true, pos: at(t.place), direct: false, hops: new Set() }).get(t.key);
+      // a company some line ends at is either what the lens asks about, or only the far end of a hidden hop
+      if (t === r.target) { e.n++; e.way = false; if (r.kind === 'through') e.hops.add(hopTag(r.chain)); else e.direct = true; }
     }
   }
   const clusters = [];
@@ -1624,13 +1710,16 @@ function render(animate) {
   let dock = '';
   if (shelf.length) {
     const xa = shelf[0].x - 16, xb = shelf[shelf.length - 1].x + 16;
-    dock += `<line x1="${xa}" x2="${xb}" y1="${H - 36}" y2="${H - 36}" stroke="var(--line)"/>`;
-    dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 19}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
+    dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 6}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
+    for (const g of shelf.groups) {
+      dock += `<line x1="${g.xa - 9}" x2="${g.xb + 9}" y1="${H - 40}" y2="${H - 40}" stroke="var(--line)"/>`;
+      dock += `<text class="label quiet small" x="${(g.xa + g.xb) / 2}" y="${H - 26}" text-anchor="middle">${esc(SETS[g.set].tag)}</text>`;
+    }
   }
   $('#w-dock').innerHTML = dock;
 
   // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
-  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}`, taken = [];
+  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`, taken = [];
   const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
   if (close) for (const n of nodes.filter(n => n.located).sort((a, b) => a.y - b.y || a.x - b.x)) {
     const r = radius(n), w = measure(n.service, 12) + measure(tail(n), 11), wp = n.first ? measure(n.place, 11) : 0;
@@ -1658,7 +1747,9 @@ function render(animate) {
   // company markers; their names sit in a column beside each group of markers, so they never run into each other
   // Under Controlled by a pin is the head office: where that is not the country of incorporation, the label says so
   const elsewhere = t => t.role === 'control' && t.country && D.places[t.place] && D.places[t.place].country !== t.country;
-  const label = t => t.name + (elsewhere(t) ? ' · incorporated in ' + t.country : '');
+  // reached only by hidden hops: the name says which kind, so it is not read as the answer to the lens
+  const via = t => !t.direct && t.hops && t.hops.size ? [...t.hops].sort().join(', ') + ' ' : '';
+  const label = t => via(t) + t.name + (elsewhere(t) ? ' · incorporated in ' + t.country : '');
   // under a group of names, the place they share: the most named first, and how many others are near it
   // on two lines when there are others, so the place is never wider than the names above it
   const placeLine = lines => { const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
@@ -1712,7 +1803,7 @@ function render(animate) {
     lines.forEach((t, i) => {
       const y = y0 + i * 15;
       who += `<circle class="key" style="fill:var(--${cls(t.country)})" cx="${x + (left ? 4 : -4)}" cy="${y}" r="3" data-target="${esc(t.key)}"/>` +
-             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}" data-rove role="button">${esc(t.name)}${elsewhere(t) ? `<tspan class="aside"> · incorporated in ${esc(t.country)}</tspan>` : ''}</text>`;
+             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}" data-rove role="button">${via(t) ? `<tspan class="via">${esc(via(t))}</tspan>` : ''}${esc(t.name)}${elsewhere(t) ? `<tspan class="aside"> · incorporated in ${esc(t.country)}</tspan>` : ''}</text>`;
     });
     if (lines.length) {
       const [place, near] = placeLine(lines), px = x + (left ? -4 : 4);
@@ -1761,15 +1852,29 @@ function detail() {
   if (a.node) {
     const n = nodes.find(x => x.id === a.node); if (!n) return;
     h += `<h2>${esc(n.service)}</h2>`;
+    const rs = D.region_set && D.region_set[n.service], others = behindOthers(n);
     h += n.code ? `<p>Region <b>${esc(n.code)}</b>${n.label ? ': ' + esc(n.label) : ', a code with no place in the seed table'}.</p>${n.regionSource ? `<p class="ev">${esc(n.regionSource)}</p>` : ''}`
-                : '<p>No region is written in the code or its config, so it is not placed on the map.</p>';
+                : '<p>No region is written in the code or its config, so it is not placed on the map.</p>' +
+                  `<p>${esc(SETS[setOf(n.service)].said)}${rs && rs.note ? ' (' + esc(rs.note) + ')' : ''}</p>` +
+                  (rs ? '<p class="hint">Who decides is our classification of the product, from general knowledge; no source recorded yet.</p>' : '');
+    if (n.code && others.length)
+      h += `<p><b>Direct route only.</b> This region is for the route where the code calls ${esc(n.service)} itself. ` +
+        `${esc(n.service)} is also reached behind ${others.map(m => esc(m.service)).join(' and ')}, and where it runs on that route is not written down.</p>`;
+    const pinnedBehind = new Set(n.through.flatMap(c => nodes.filter(m => m !== n && m.code && c.via.includes(m.service) && m.repos.some(r => n.repos.includes(r)) && !sameLine(c, m))));
+    for (const pinned of pinnedBehind)
+      h += `<p class="hint">Behind ${esc(n.service)}, the region of ${esc(pinned.service)} is not written down. The ${esc(pinned.code)} on the map is for the route where the code calls ${esc(pinned.service)} directly.</p>`;
     h += '<h3>In these projects</h3><ul>';
     for (const repo of n.repos) {
       const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
       h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` +
-        (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') : '');
-      for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file)' : ''}</div>`;
+        (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') +
+        (use.confirmed === undefined || use.confirmed === use.files ? '' : `, ${use.confirmed === 0 ? (use.files === 1 ? 'only' : 'all only') : use.files - use.confirmed + ' only'} through a candidate` +
+          (use.candidate ? `<div class="ev">a candidate, ${esc(use.candidate)}</div>` : '')) : '');
+      for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file' + ((x.basis || '').includes('; it names ') ? '; it names ' + esc(x.basis.split('; it names ')[1]) : '') + ')' : ''}</div>`;
       if (!mine.some(x => x.evidence) && use) h += `<div class="ev">e.g. ${esc(use.example)}</div>`;
+      for (const d of ((D.documents || {})[repo + '|' + n.service] || []))
+        h += `<div class="dns">The project's documents say, <span class="ev">${esc(d.evidence)}</span>: “${esc(d.quote)}”${d.setting ? ` (on ${esc(d.setting)})` : ''}</div>`;
+      for (const d of dnsOf(n).filter(d => d.repo === repo)) h += `<div class="dns">Public DNS, ${esc(d.read)}: <span class="ev">${esc(d.host)}</span> ${esc(dnsSaid(d, n))}</div>`;
       h += '</li>';
     }
     h += '</ul>';
@@ -1802,6 +1907,19 @@ function panel() {
   $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${D.repos.length ? count[c] : '—'}</b><span>${sw(c)}${L.counted ? L.counted[i](count[c]) : L.labels[i]}</span></div>`).join('');
   $('#w-key').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<span class="${c}">${sw(c)}${L.labels[i]}</span>`).join('');
   document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
+  const more = [];
+  if (state.lens === 'runs' && count.unk) {
+    const by = {}; nodes.filter(n => !n.located).forEach(n => by[setOf(n.service)] = (by[setOf(n.service)] || 0) + 1);
+    more.push(`Of the ${count.unk} with no region: ` + SET_ORDER.filter(k => by[k]).map(k => `${by[k]} ${esc(SETS[k].short)}`).join(', ') + '.');
+    const answered = nodes.filter(n => !n.located && dnsOf(n).some(d => d.regions.length)).map(n => n.service);
+    if (answered.length) more.push(`Public DNS answered in a cloud region for ${answered.map(esc).join(' and ')}. ` +
+      `${answered.length === 1 ? 'It stays' : 'They stay'} on the shelf: a DNS answer is one asker's on one day, not what the code states.`);
+  }
+  const off = undrawn(), list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+  const offSaid = g => { const who = list([...g.to.values()].map(t => `${esc(t.name)} (${esc(country(t.country))})`));
+    return g.how === 'sign' ? `for <b>${esc(g.service)}</b> you sign with ${who}` : `<b>${esc(g.service)}</b> ${g.how} ${who}`; };
+  if (off.length) more.push('Not drawn, because no office is on record for the company: ' + off.map(offSaid).join('; ') + '.');
+  $('#w-more').hidden = !more.length; $('#w-more').innerHTML = more.map(x => `<p>${x}</p>`).join('');
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   // the answer: what the lens can say, split inside and outside the EU, and for how many it cannot say anything
   const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : 'all workspaces');
@@ -1844,7 +1962,10 @@ function panel() {
   if (!chosen && !examples.length && fixed.length) { $('#w-scope').hidden = false;
     $('#w-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Drawn with the rest.`; }
   const cell = (n, lens) => {
-    if (lens === 'runs') return n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code';
+    if (lens === 'runs') {
+      const dns = [...new Set(dnsOf(n).flatMap(d => d.regions.map(g => `${dnsRegion(g)} (public DNS, ${d.read})`)))];
+      return (n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code') + (dns.length ? '; ' + dns.map(esc).join('; ') : '');
+    }
     if (!n.direct) return 'not recorded';
     return lens === 'signs' ? `${esc(signTarget(n.direct.op).name)}, ${esc(country(signCountry(n.direct.op)))}` : `${esc(ctrlTarget(n.direct.top).name)}, ${esc(country(ctrlCountry(n.direct.top)))}`;
   };

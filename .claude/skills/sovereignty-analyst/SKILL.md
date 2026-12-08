@@ -58,6 +58,11 @@ reconnect. Without it the server shows the committed snapshot `stack.rl`, which 
 (Account)-[:RUNS]->(Deployment {name, status, machines, started, built_from, commit, last_release, secret_names, env_names})
 (Deployment)-[:RUNS_IN {machines, started, read, evidence}]->(Region)   observed, beside the declared (Asset)-[:IN]->(Region)
 (Asset)-[:OBSERVED_AS]->(Deployment)-[:BUILT_FROM {commit, evidence}]->(Repo)
+(Resolution {name, read, by, status, chain, summary})-[:FOR]->(Service)     a public DNS read of a hostname, with its date
+(Resolution)-[:FRONTED_BY {ranges, read, evidence}]->(Org)                 an anycast or CDN address: who fronts the name
+(Resolution)-[:ANSWERS_FROM {shows, ranges, read, evidence}]->(Org)       shows 'region' (a cloud's regional range) or 'holder' (a registry's record)
+(Resolution)-[:ANSWERS_IN {ranges, read, evidence}]->(Region)             the region the name answered from, by DNS, that day
+(Asset)-[:RESOLVED_AS {host, files}]->(Resolution)                         the asset's own repository writes that hostname
 ```
 
 - `File.test` and `File.probe` mark tests and benchmark or spike scripts. Leave both out of every
@@ -121,6 +126,22 @@ OPTIONAL MATCH (s)-[:OPERATED_BY]->(op:Org)
 RETURN s.name, g.code, p.name, p.country, i.evidence, i.confidence, op.name, op.incorporated_in, op.eu_entity
 ```
 
+Where a hostname the code writes answered on the day public DNS was read (`resolve/reads/`):
+
+```cypher
+MATCH (:Repo {name: $repo})-[:HAS_ASSET]->(a:Asset)-[r:RESOLVED_AS]->(n:Resolution)
+OPTIONAL MATCH (n)-[x:FRONTED_BY|ANSWERS_FROM|ANSWERS_IN]->(t)
+RETURN a.key, n.name, n.read, n.status, type(x) AS shows, x.shows AS kind, coalesce(t.name, t.key) AS to, x.evidence
+```
+
+Say which it is, with the date of the read. `ANSWERS_IN` is where the name answered for that asker
+that day, from DNS, not a region the code states: never present it as one, and never record it as a
+`memory fact` (the checker takes repository lines only). `FRONTED_BY` says who fronts the name, not
+where the service runs. `ANSWERS_FROM {shows: 'holder'}` says whose address it is, not where the
+machine is. A read on the service alone (`(n)-[:FOR]->(s)` with no `RESOLVED_AS` from the asset) is
+about the provider's hostname, not something this repository writes. You do not make new reads; if
+a hostname has no read, say so.
+
 ## Working the open questions
 
 The graph keeps what it does not know as `Question` nodes. Closing one with evidence is how the
@@ -161,6 +182,7 @@ What each kind of question takes:
 | Kind | Value | Evidence | Effect |
 |---|---|---|---|
 | `region` | `cloud=` one of aws, gcp, fly, vercel; `code=` a region code of that cloud | a line in that repository that contains the code and names the service | the asset is placed in that region, marked `agent` |
+| `region` | `place=` a place the seed table holds a region in (add `cloud=` when two clouds have one there) | a line in that repository that names the place and the service | the asset is placed in the one region the seed table ties the service to there, marked `agent` |
 | `operator` | `service=` a service already in the seed table, or `own=<app>` when the setting points at the project's own app | a line in that repository that names the service | the setting's uses move from `unknown` to that service, marked `agent` |
 | `incorporation` | `country=` two-letter code, optional `state=` | `--url` and the sentence on the page | kept as a quoted fact, not re-checked; the seed table's own value stays until a person promotes it |
 | `open` | `answer=` | either | kept as a fact |
@@ -174,8 +196,14 @@ or whose line does not name the thing; the refusal says what the seed table reco
 is final for that line.** Never reword a quote to get it through. Another line that says it outright
 is fine; a line that only implies it is not evidence, and then the search is what you record.
 
-- A region is accepted only as a code of one of the four clouds in the seed table. A provider's own
-  region name (`do-fra`, `eur-1.aiven.app`, "EU cloud") cannot be recorded yet: note it in a `looked`.
+- A region is accepted as a code of a cloud in the seed table, or as a place the seed table holds
+  exactly one of the service's regions in. A provider's own region name (`do-fra`,
+  `eur-1.aiven.app`, "EU cloud") cannot be recorded yet: note it in a `looked`.
+- A line of the project's own prose that says something about a dependency and answers no question
+  (a connection string that may be one of several providers, the route a setting is for) is
+  recorded with `memory says --repo … --file … --line … --quote "…" [--setting NAME]`. It must
+  name a provider the seed table knows and the repository uses. It changes nothing the code shows;
+  the pages and the what-if quote it as what the documents say. `memory said` lists them.
 - Files under `.claude/skills/`, `node_modules/` and other vendored material describe someone
   else's product, not this project. They are not evidence and the checker refuses them.
 

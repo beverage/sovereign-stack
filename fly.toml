@@ -1,0 +1,35 @@
+# The hosted version on Fly.io: one machine in Paris serving the committed store, read-only, to anyone,
+# with no password. The pages and Neo4j's Query API share the one HTTPS address; Fly ends TLS.
+# How to deploy it, and why the store is in the image and not on a volume: README.md, "The hosted version".
+#
+# App names are global on Fly. If this one is taken, change it here before `fly apps create`.
+app = "sovereign-stack"
+primary_region = "cdg"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # A visit wakes the machine; idle, it is suspended with its memory kept, so the next visit is
+  # answered in about a second with the pages' data already read.
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 25
+    hard_limit = 50
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/blast.html"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

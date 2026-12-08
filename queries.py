@@ -36,6 +36,11 @@ DATED = "coalesce({q}.date, '') <= $as_of"
 # weights, a dataset), 'call' otherwise. Both reach the provider; only a call needs it on every request.
 # A store built before the mark existed has none, and every use in it reads as a call.
 CALLS_IT = "coalesce(u.mode, 'call') = 'call'"
+# A use the code confirms, as against a candidate: a provider that only prose names, for a setting whose name
+# names no provider (scan/attribute.py). A candidate still reaches the provider, so it stays in every reach
+# below, and is counted apart: "N files, M of them only through a candidate". A store built before the mark
+# existed has none, and every use in it reads as confirmed.
+CONFIRMED = "u.candidate IS NULL"
 # Code in a feature that reaches a hosted service. Test files are left out, and so are benchmark,
 # probe and spike scripts (File.probe): both are recognised by path, and their links stay in the graph.
 REACH = """
@@ -53,6 +58,8 @@ RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, 
        collect(DISTINCT CASE WHEN op <> o THEN op.name + ' (' + op.incorporated_in + ')' END) AS through,
        collect(DISTINCT b.role) AS roles, count(DISTINCT feat) AS features, count(DISTINCT f) AS files,
        count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling,
+       count(DISTINCT CASE WHEN {CONFIRMED} THEN f END) AS confirmed,
+       collect(DISTINCT CASE WHEN NOT ({CONFIRMED}) THEN s.name END) AS candidates,
        collect(DISTINCT repo.name) AS repos, collect(DISTINCT s.name) AS called
 ORDER BY features DESC, org
 """
@@ -79,7 +86,8 @@ RETURN repo.name AS repo, feat.name AS feature, [n IN nodes(p) | n.name] AS chai
        count(DISTINCT f) AS files, collect(DISTINCT u.confidence) AS confidence,
        min(u.evidence + '  (' + u.via + ')  because  ' + u.basis) AS example,
        count(DISTINCT CASE WHEN u.alt_local IS NOT NULL THEN f END) AS files_with_local_alternative,
-       count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling
+       count(DISTINCT CASE WHEN {CALLS_IT} THEN f END) AS calling,
+       count(DISTINCT CASE WHEN {CONFIRMED} THEN f END) AS confirmed, min(u.candidate) AS candidate
 ORDER BY repo, feature, size(chain), chain
 """
 
@@ -94,7 +102,9 @@ ORDER BY repo
 
 
 # The same reach, counted once per file: a file on two chains is in two rows above but is one file.
-WHAT_IF_FILES = WHAT_IF[:WHAT_IF.index("RETURN")] + "RETURN repo.name AS repo, count(DISTINCT f) AS files ORDER BY repo"
+WHAT_IF_FILES = WHAT_IF[:WHAT_IF.index("RETURN")] + (
+    f"RETURN repo.name AS repo, count(DISTINCT f) AS files, count(DISTINCT CASE WHEN {CONFIRMED} THEN f END) AS confirmed "
+    "ORDER BY repo")
 
 # Assets a repository itself places in a region of a cloud that $org operates, where the provider's own
 # chain does not lead there. The region says where the dependency runs, so it is one more hop to $org.
@@ -120,8 +130,67 @@ WHERE ($repo IS NULL OR q.repo IS NULL OR q.repo = $repo)
      OR (t:Service AND EXISTS {{ (t)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(:Org {{name: $org}}) }}
                    AND ($repo IS NULL OR EXISTS {{ (:File {{repo: $repo}})-[:USES]->(t) }}))
      OR (t:Asset AND EXISTS {{ (t)-[:OF]->(:Service)-{HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(:Org {{name: $org}}) }}) )
-RETURN q.id AS id, q.text AS text, q.looks AS looks ORDER BY toInteger(substring(q.id, 1))
+OPTIONAL MATCH (t)-[:OF]->(sv:Service)
+RETURN q.id AS id, q.text AS text, q.looks AS looks, sv.region_set AS region_set ORDER BY toInteger(substring(q.id, 1))
 """
+# What would settle a missing region, by who decides where the service runs (seed/providers.toml, region_set).
+# The classification is ours, with no source recorded yet, and the answer says so once.
+SETTLES = {
+    "customer": "the customer picks the region: a config, an account read or the host name could say which",
+    "provider": "the provider decides, for every customer: one fact from the provider would settle it everywhere",
+    "off-path": "not on the path of a request the code makes (builds, signing, distribution)",
+}
+# What public DNS showed for the hostname a question's repository writes (resolve/, saved reads). It never
+# answers the question: a DNS region is one asker's answer on one day, a front says who fronts the name,
+# and a registry's holder says whose address it is. The answer prints it under the question, as that.
+DNS_NEAR = """
+MATCH (q:Question)-[:ABOUT]->(:Asset)-[:RESOLVED_AS]->(r:Resolution) WHERE q.id IN $ids
+OPTIONAL MATCH (r)-[:ANSWERS_IN]->(g:Region)
+OPTIONAL MATCH (r)-[:FRONTED_BY]->(fo:Org)
+OPTIONAL MATCH (r)-[h:ANSWERS_FROM {shows: 'holder'}]->(ho:Org)
+RETURN q.id AS id, r.name AS host, r.read AS read, collect(DISTINCT g.cloud + '|' + g.code + '|' + coalesce(g.label, '')) AS regions,
+       collect(DISTINCT fo.name) AS fronts, collect(DISTINCT ho.name) AS holders
+ORDER BY id, host
+"""
+DNS_SAYS = {
+    "regions": "one asker's answer on that day, not what the code states: the question stays open",
+    "fronts": "that says who fronts the name, not where the service behind it runs",
+    "holders": "that says whose address it is, not where the machine stands",
+}
+
+
+# Lines of a project's own prose the agent recorded (memory says): what the documents say about a dependency
+# on this answer, beside what the code shows. They change no edge; the answer quotes them as they are.
+DOCS_NEAR = """
+MATCH (d:Fact {kind: 'document'})-[:ABOUT]->(r:Repo), (d)-[:NAMES]->(s:Service)
+WHERE r.name IN $repos AND s.name IN $services
+RETURN r.name AS repo, d.id AS id, d.evidence AS evidence, d.quote AS quote, d.setting AS setting,
+       collect(DISTINCT s.name) AS names
+ORDER BY repo, toInteger(substring(d.id, 1))
+"""
+
+CLOUDS = {"aws": "AWS", "gcp": "Google Cloud", "azure": "Azure"}
+
+
+def dns_region(key: str) -> str:
+    """'aws|eu-central-1|Europe (Frankfurt)' as 'AWS eu-central-1, Europe (Frankfurt)'."""
+    cloud, code, label = (key.split("|") + ["", ""])[:3]
+    return f"{CLOUDS.get(cloud, cloud)} {code}" + (f", {label}" if label else "")
+
+
+def dns_line(r: dict) -> str:
+    """One saved DNS read, said as what it shows and no more."""
+    if r["regions"]:
+        what, says = "answered in " + "; ".join(dns_region(k) for k in r["regions"]), DNS_SAYS["regions"]
+    elif r["fronts"]:
+        what, says = "fronted by " + ", ".join(r["fronts"]), DNS_SAYS["fronts"]
+    elif r["holders"]:
+        what, says = "address held by " + ", ".join(r["holders"]) + " (per the registry)", DNS_SAYS["holders"]
+    else:
+        what, says = "no answer that names a provider", "nothing to read from it"
+    return f"public DNS, {r['read']}: {r['host']} {what}; {says}"
+
+
 UNKNOWN_SETTINGS = """
 MATCH (q:Question {status: 'open', kind: 'operator'}) WHERE $repo IS NULL OR q.repo = $repo
 RETURN count(q) AS n, collect(q.id)[0..8] AS ids
@@ -239,7 +308,8 @@ def exposure(conn, as_of: str, ws: dict | None = None) -> None:
     for d in ask(conn, EXPOSURE_DEPLOYS, {"inside": EU, "as_of": as_of}, ws):
         deployed.setdefault(d["org"], []).append(d)
     # A host nothing calls still belongs in the list when a repository is deployed on it.
-    rows += [{**ds[0], "features": 0, "files": 0, "calling": 0, "repos": [], "called": [], "roles": ["operator"], "through": []}
+    rows += [{**ds[0], "features": 0, "files": 0, "calling": 0, "confirmed": 0, "candidates": [], "repos": [], "called": [],
+              "roles": ["operator"], "through": []}
              for org, ds in deployed.items() if org not in {r["org"] for r in rows}]
     known = [r for r in rows if r["incorporated_in"] != "unknown"]
     for r in known:
@@ -251,6 +321,9 @@ def exposure(conn, as_of: str, ws: dict | None = None) -> None:
             print(f"      {fetch_only(r)}")
         if r["files"]:
             print(f"      reached {'by calling' if r['calling'] else 'by fetching files from'}: {', '.join(sorted(r['called']))}")
+        if r["confirmed"] < r["files"]:
+            print(f"      {r['files'] - r['confirmed']} of the files only through a candidate (documented, not confirmed): "
+                  f"{', '.join(sorted(c for c in r['candidates'] if c))}")
         if r["org"] in deployed:
             print(f"      deployed on it, by a config file in the repository: {'; '.join(_deploy(d) for d in deployed[r['org']])}")
         print(f"      {sourced(r)}")
@@ -265,6 +338,17 @@ def exposure(conn, as_of: str, ws: dict | None = None) -> None:
         print(f"      {sourced(r)}")
         if eu_entity(r):
             print(f"      {eu_entity(r)}")
+
+
+def candidate_only(row) -> str | None:
+    """What to say when some of the files reach the provider only through a candidate: a provider the documents
+    name for a setting, which nothing in the code confirms."""
+    n = row["files"] - row["confirmed"]
+    if not n:
+        return None
+    how = "only through a candidate (documented, not confirmed by the code or an account)"
+    lead = "all of them" if n == row["files"] else f"{n} of them"
+    return f"{lead} {how}" + (f": {row['candidate'].removeprefix('documented, not confirmed: ')}" if row.get("candidate") else "")
 
 
 def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None = None) -> None:
@@ -283,6 +367,8 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
         print(f"      {r['files']} files ({', '.join(sorted(r['confidence']))} confidence){local}")
         if fetch_only(r):
             print(f"      {fetch_only(r)}")
+        if candidate_only(r):
+            print(f"      {candidate_only(r)}")
         print(f"      e.g. {r['example']}")
     deploys = ask(conn, WHAT_IF_DEPLOYS, p, ws)
     fronts = ask(conn, WHAT_IF_FRONTS, p, ws)
@@ -294,8 +380,20 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
     elif not rows:
         print("  no file in the scanned code calls it" if deploys or fronts or runs else "  nothing in the scanned code reaches it")
     else:
-        once = ", ".join(f"{r['repo']} {r['files']}" for r in ask(conn, WHAT_IF_FILES, p, ws))
+        once = ", ".join(f"{r['repo']} {r['files']}" + (f" ({r['files'] - r['confirmed']} only through a candidate)" if r["confirmed"] < r["files"] else "")
+                         for r in ask(conn, WHAT_IF_FILES, p, ws))
         print(f"  Distinct files (a file on two chains is counted once): {once}")
+        on_path: dict[str, set] = {}
+        for r in rows:
+            on_path.setdefault(r["repo"], set()).update(r["chain"])
+        docs = [d for d in ask(conn, DOCS_NEAR, {"repos": list(on_path), "services": sorted(set().union(*on_path.values()))})
+                if set(d["names"]) & on_path[d["repo"]]]
+        if docs:
+            print("\n  What the projects' own documents say about these (lines the agent recorded, each checked against the file;")
+            print("  they change nothing the code shows):")
+            for d in docs:
+                about = ", ".join(d["names"]) + (f", for {d['setting']}" if d["setting"] else "")
+                print(f"      {d['evidence']}: \"{d['quote']}\"  [{about}; {d['id']}]")
     if deploys:
         print("\n  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code,")
         print("  so where an account has been read, what it showed is on the line below):")
@@ -344,8 +442,17 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
     near = ask(conn, OPEN_NEAR, p, ws)
     if near:
         print("\n  Not evidenced, on this answer's path (open questions; `python -m memory show <id>`):")
+        dns: dict[str, list] = {}
+        for d in ask(conn, DNS_NEAR, {"ids": [r["id"] for r in near[:12]]}):
+            dns.setdefault(d["id"], []).append(d)
         for r in near[:12]:
             print(f"      {r['id']}: {r['text']}" + (f"  [searched {r['looks']}x, nothing found]" if r["looks"] else ""))
+            if r.get("region_set") in SETTLES:
+                print(f"          {SETTLES[r['region_set']]}")
+            for d in dns.get(r["id"], []):
+                print(f"          {dns_line(d)}")
+        if any(r.get("region_set") in SETTLES for r in near[:12]):
+            print("      (who decides where a service runs is our classification of the product, with no source recorded yet)")
         if len(near) > 12:
             print(f"      and {len(near) - 12} more")
     unknown = next(iter(ask(conn, UNKNOWN_SETTINGS, {"repo": repo}, ws)))

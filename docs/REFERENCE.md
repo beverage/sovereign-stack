@@ -5,8 +5,8 @@ the agent that grows a store from one lead is described in [`lead/README.md`](..
 [`agent/START.md`](../agent/START.md).
 
 **Figures in this file were written against an earlier store** (15 repositories, 5,703 nodes, 18,038
-relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,864
-nodes, 18,365 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
+relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,894
+nodes, 18,479 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
 commands and the design are unchanged. Run every command from the repository root.
 
 Point it at a repository. It builds a graph of the code's packages, the services the code calls, and
@@ -119,13 +119,15 @@ second, and every hop returns its evidence. The same store holds the agent's mem
 the code graph, so "which open questions lie on this answer's path" is one more pattern in the same
 query language, not a join between two systems.
 
-Relate is used in three modes:
+Relate is used in five ways:
 
 | Mode | Where | Why this mode |
 |---|---|---|
 | **Embedded, single `.rl` file** | `stack.rl`, opened in-process by `scan`, `queries.py`, `pages.py` and `memory` through `relate.connect()` | The whole graph is one committed file a judge can inspect. No server, no keys. |
 | **Embedded, directory store, followed live** | `stack.live/` (git-ignored), served by `relate serve --read-only=live` | An agent session needs a reader that stays open while a writer commits. A `.rl` file cannot be served live; a directory store can. A fact the agent records is in its next read. |
 | **MCP, read-only** | `agent/relate-mcp.sh`, wired in `.mcp.json` | The agent reads the graph with `read_cypher` and `get_schema`. Read-only mode exposes no write tool, so the agent cannot write Cypher at all. |
+| **HTTP Query API, read-only, hosted** | `hosted/start.sh`: `relate serve --http` on `:memory:`, loaded from `stack.rl`, behind Fly's TLS (README, "The hosted version") | Anyone can query the graph with Neo4j's Query API and no password. A store loaded into memory from a `.rl` file refuses every write, so being open costs nothing. |
+| **Push to Neo4j Aura** | `hosted/aura_copy.py`: `relate push` with a scope query and relationship keys | A copy to browse and share in Neo4j's own tools. Relate stays the store; nothing is read back from Aura. |
 
 Relate features the code relies on: `MERGE` in `UNWIND` batches for loading, uniqueness constraints
 on every label, quantified path patterns with an inline relationship filter
@@ -198,6 +200,22 @@ uv run python pages.py
   queries `queries.py` runs.
 - **Where it runs** (its data from `map.py`) shows where each dependency runs, who you sign with and
   who controls it. A dependency with no region written in the code is listed, never placed by guess.
+  The shelf it sits on is split by who decides where it runs (`region_set` in `seed/providers.toml`):
+  the customer picks a region per project, so a config, an account read or the host name could say
+  which; the provider decides for every customer, so one fact from the provider would settle it
+  everywhere; or it is off the request path (builds, signing, distribution). The classification is ours,
+  from general knowledge of each product, with no source recorded yet, and the page says so. The what-if
+  answer prints the same line under each open region question.
+  What public DNS showed for a hostname a project writes (see "A third source: public DNS") is shown
+  under that project in the detail, in the table, and as a line under the shelf split naming the services
+  DNS answered in a cloud region for (Grafana Cloud and Payflows today). It places nothing: such a
+  service stays on the shelf. Where the code writes a region too, the detail says whether DNS agrees
+  (payflows-hackathon's Cognito host does). The what-if prints the same reads under each open region question.
+  A region is tied to its route. The region written for a service is for the route where the code calls
+  it itself; when the same project also reaches that service behind another one (move-together's Bedrock,
+  `eu-west-3` for the direct route, also reached behind the Qovery AI gateway), the pin says "direct route
+  only" and the other route's region stays unwritten. A hop read from the very line the region was read
+  from (payflows-hackathon's Cognito host) is the same route, and is not flagged.
   Country outlines come from `seed/world-110m.json` (`countries-110m.json` from the `world-atlas`
   package, Natural Earth data). Natural Earth draws Crimea under Russia; `map.py` redraws it as part of
   Ukraine, the border the UN General Assembly recognises (resolution 68/262).
@@ -239,7 +257,7 @@ It reads the graph through MCP, and it reads files under `demo-repos/` as data. 
 builds or installs anything from a scanned repository, and never opens a real `.env`.
 
 Its only way to change the graph is `python -m memory`, and that command checks before it writes.
-This is the form, and the one fact on record so far (it needs the scanned repository on disk, to
+This is the form, and the first fact on record (it needs the scanned repository on disk, to
 check the quote):
 
 ```bash
@@ -274,6 +292,8 @@ Three node types sit beside the code and provider graph:
 (Question {id, kind, status, text})-[:ABOUT]->(Asset|Org|Repo|Service)   something not known
 (Fact {value, quote, evidence, checked, as_of})-[:ANSWERS]->(Question)   an answer, with the line that proves it
 (Look {places, note, on})-[:FOR]->(Question)                             a search that found nothing
+(Fact {kind: 'document', quote, evidence, setting})-[:ABOUT]->(Repo)      what the project's own prose says,
+(Fact {kind: 'document'})-[:NAMES]->(Service)                               answering no question
 ```
 
 - **The scan opens the questions itself**, from what it knows it does not know: an asset with no
@@ -283,6 +303,24 @@ Three node types sit beside the code and provider graph:
 - **A fruitless search is remembered** as a `Look`, so the next run starts somewhere else.
 - **Facts are dated, and so is ownership.** An acquisition is an edge with a date, so the memory
   knows when "Langfuse is a Berlin company" stopped being the whole answer.
+- **The project's own prose is read too.** A line of a repository's README, docs, decision records
+  or comments that says something about a dependency, and answers no question, is recorded as what the
+  documents say (`memory says`). It is checked as a fact is: the words must be on that line (a sentence
+  may run across comment lines, quoted without the markers), they must name a provider the seed table
+  knows and the repository uses, and a setting given with it must be written there. It changes no edge.
+  The what-if, the map and the blast page quote it beside the code's evidence, as the documents'
+  account. For move-together the code shows `DATABASE_URL` and an `.env.example` comment that names
+  Supabase, so Supabase is a candidate; its documents add that "the same code runs against Supabase, a
+  Postgres on AWS, or a local one" (`db/client.ts:1`) and "Supabase in Paris, or what the Qovery
+  environment provides" (`scripts/bootstrap.mjs:82`). Supabase stays a candidate, now with the
+  documents' own account of the alternatives beside it. Six such lines are on record, all from
+  move-together; `uv run python -m memory said` lists them.
+- **A region can be named by its place.** "Supabase in Paris" names no region code. It is accepted
+  (`memory fact q39 --value place=Paris …`) because the seed table ties Supabase to AWS, and AWS has
+  exactly one region in Paris, `eu-west-3`; where two of the service's clouds have a region in the same
+  place, the line must name the code, or `cloud=` is given. The pin is drawn dashed, its detail says the
+  code came from the place, and a pin every project reaches only through a candidate is labelled
+  "a candidate".
 - **It replays with no model.** Every write goes to `memory/journal.jsonl` first. A scan rebuilds the
   store from the code and replays the journal. A fact is checked when it is recorded; the replay
   applies it as recorded and does not read the file again.
@@ -304,6 +342,12 @@ Three node types sit beside the code and provider graph:
 (Account)-[:RUNS]->(Deployment {status, machines, started, commit, secret_names, env_names})
 (Deployment)-[:RUNS_IN {machines, started, read, evidence}]->(Region)
 (Asset)-[:OBSERVED_AS]->(Deployment)-[:BUILT_FROM {commit, evidence}]->(Repo)
+(Resolution {name, read, by, status, chain, summary})-[:FOR]->(Service)     a public DNS read of a hostname
+(Resolution)-[:FRONTED_BY {ranges, lists, read, evidence}]->(Org)           an anycast or CDN address: who fronts it
+(Resolution)-[:ANSWERS_FROM {shows, ranges, read, evidence}]->(Org)        a cloud's regional range, or a registry's holder
+(Resolution)-[:ANSWERS_IN {ranges, lists, read, evidence}]->(Region)       where the name answered, by DNS, on that date
+(Resolution)-[:ALIAS_OF {name}]->(Service)                                  a name in its CNAME chain is that service's
+(Asset)-[:RESOLVED_AS {host, files}]->(Resolution)                          the asset's repository writes that hostname
 ```
 
 How a `USES` edge is decided (`scan/attribute.py`): a hostname written in code or an SDK import is the
@@ -311,6 +355,16 @@ strongest evidence. A comment attributes a setting only if it sits directly abov
 file, or is a README or compose line that names it. A vendor's word in a variable name never
 attributes by itself. `DATABASE_URL` is Supabase in one of these repositories and Aiven in another,
 and only the evidence says which.
+
+**Candidates.** When only prose names the provider, and the setting's name names none
+(`DATABASE_URL`, `HACKATHON_AI_BASE_URL`), the edge is kept but marked `candidate`, with the reason:
+documented, not confirmed. The code shows a generic client (move-together talks plain Postgres, and
+`db/client.ts:1` says the same code runs against Supabase, a Postgres on AWS or a local one); only the
+documents say who is behind it. The mark goes when the code names the provider itself (its hostname or
+its SDK, anywhere in the repository) or a default value points at it. A candidate still reaches the
+provider, so it stays on every chain, and every answer counts it apart: in move-together, 10 files reach
+Amazon and 5 of them only through a candidate (Supabase and the Qovery AI gateway). 15 settings in 10
+repositories are candidates. On the pages, a candidate's band is dash-dot.
 
 Every `USES` edge is marked `download` or `call`, from what its evidence shows. It is a download when
 the address is a file to fetch: a path the seed table marks as a provider's file route (Hugging Face's
@@ -374,6 +428,70 @@ the queries print that as a statement, not as something read from an account.
 The match between an app and a repository is by app name (the name in the deploy config) and by the
 image label; an app with neither stays unmatched and is listed as such.
 
+## A third source: public DNS
+
+An account read needs the account. Public DNS and the address ranges providers publish need nothing:
+no key, no login. `resolve/` asks where a hostname answers and who holds the address it answers from:
+
+```bash
+uv run python -m resolve --held
+```
+
+```bash
+uv run python -m resolve api.gradium.ai u.expo.dev
+```
+
+```bash
+uv run python -m resolve
+```
+
+The first lists the hostnames the store holds (written in a scanned repository's code outside tests
+and probes, or a name in a zone read) and which have a saved read; it reads nothing. The second reads
+the names given. The third folds the saved reads into the store and reads nothing.
+
+A read asks public DNS over HTTPS (`dns.google`, with no client subnet sent) for the name's A and AAAA
+records and follows its CNAME chain. Each address is matched against the lists providers publish: AWS
+`ip-ranges.json` (which gives the region), Google Cloud's `cloud.json` (by region) and Google's
+`goog.json`, Cloudflare's and Fastly's lists, and Azure's service tags. An address in none of them is
+looked up in the regional internet registry over RDAP, which says which organisation holds the block.
+Each read is saved as one file under `resolve/reads/`, with its date, the address of every query and
+the publication mark of every list, and every scan replays the saved reads, so the store rebuilds from
+a clone with no network. A read keeps the names in the chain and the ranges the addresses fall in,
+never an address, and never a registry's contacts: only the organisation it records as the holder.
+
+What an address shows is read strictly:
+
+- **An address in a regional range** (an AWS region, a Google Cloud region, an Azure region) shows
+  where the name answered on that date, for that asker. It is recorded as DNS evidence with its date,
+  on its own edge (`ANSWERS_IN`), never as the code's `IN`: no pin is drawn from it, and the region
+  question stays open. The map and the what-if show it as DNS evidence, with its date.
+- **An anycast or CDN address** (Cloudflare, CloudFront, Global Accelerator, Fastly, Google's own
+  network, Azure Front Door) says who fronts the name, not where the service runs. `FRONTED_BY`, no
+  region.
+- **An address a registry records for an organisation** says whose address it is. No region: the
+  registry's country is the holder's, not the machine's. Fly.io and Vercel publish no ranges, so
+  their addresses are named this way, or by the CNAME.
+- **A CNAME into a provider's domain** names the provider (`ALIAS_OF`), as the seed table's host
+  patterns read it; a CDN's domain names the front.
+
+A repository is tied to a read only through an asset whose own code writes that hostname for that
+service (`RESOLVED_AS`). A service-level read, such as `api.anthropic.com` for a repository that
+imports the SDK and never writes the name, stays on the service.
+
+The 30 hostnames read on 8 December 2026:
+
+| What the read shows | Hostnames |
+|---|---|
+| answers in a cloud region | `otlp-gateway-prod-eu-west-2.grafana.net` in AWS `eu-central-1` (the name says `eu-west-2`; the address is Frankfurt's); `api.payflows.io` and `payflows-app.auth.eu-west-1.amazoncognito.com` in AWS `eu-west-1` |
+| fronted by Cloudflare | `u.expo.dev`, `xlnswexlackcxwmjmcth.supabase.co`, `levelang.app`, `api.openai.com`, `api.mistral.ai`, `api.resend.com`, `api.featherless.ai`, `connect.composio.dev` |
+| fronted by Google or Amazon | `aiplatform`, `oauth2` and `generativelanguage.googleapis.com`, `api.elevenlabs.io` (Google); `huggingface.co`, `app.payflows.io` (CloudFront) |
+| the address's holder, per the registry | `api.gradium.ai` (Scaleway SAS), `api.anthropic.com` (Anthropic, PBC), `overpass-api.de` (Hetzner Online GmbH), `callable-m07nokyo.livekit.cloud` (LiveKit), the Fly.io names (`levelang-backend-staging.fly.dev`, and five `levelang.app` names whose CNAME is a `fly.dev` app), the Vercel names of `afterflow.stream` |
+| no such name | `levelang-backend.fly.dev`, the production address `levelang-app` names |
+
+`api.gradium.ai` is the one move-together writes. Gradium's own pages list AWS and Scaleway as hosts and
+do not say which serves which name; the read shows this name answering from Scaleway's block on that
+day, and no region.
+
 ## Rebuild it
 
 The store is built by reading repositories as data:
@@ -415,6 +533,10 @@ uv run python -m scan demo-repos/* --store stack.live
   `edth-hackathon` still carries its `vercel.json`; its decision log says the site was paused on
   23 November. The flag is right about what the repository is set up to do and silent on whether it
   is running today.
+- **A DNS answer is one asker's answer on one day.** The same name can answer from another region for
+  another asker, or later. Anycast and CDN fronts show no region at all, which hides most API hosts
+  (eight of the 30 read sit behind Cloudflare). A registry's holder says whose address it is, not
+  where the machine stands.
 - **Regions are accepted only as codes of four clouds** (AWS, Google Cloud, Fly, Vercel). A provider's
   own region name (`do-fra`, "EU cloud") cannot be recorded yet.
 - **Known wrong edges:** `launchpilot`'s Kafka is mapped to self-hostable Apache Kafka although its
@@ -438,8 +560,11 @@ uv run python -m scan demo-repos/* --store stack.live
 | `memory/` | Questions, checked facts and recorded searches; `journal.jsonl` is the replayable record |
 | `queries.py` | Exposure, what-if, memory and account queries |
 | `account/` | Reads a provider account read-only; `snapshots/` holds each read, replayed by every scan |
+| `resolve/` | Reads where a hostname answers from public DNS and published address ranges; `reads/` holds each read, replayed by every scan |
 | `pages.py`, `index.template.html`, `index.html` | The page: What breaks and Where it runs, two views |
 | `blast.py`, `map.py` | The data of each view |
 | `blast.html`, `map.html` | The old addresses, kept as redirects to their view |
 | `.claude/skills/sovereignty-analyst/SKILL.md` | The agent's prompt |
 | `.mcp.json`, `agent/relate-mcp.sh` | The read-only MCP server |
+| `Dockerfile`, `fly.toml`, `hosted/start.sh` | The hosted version: the store read-only, the pages and the Query API on one port |
+| `hosted/aura_copy.py`, `hosted/aura-scope.cypher` | The copy to Neo4j Aura |
