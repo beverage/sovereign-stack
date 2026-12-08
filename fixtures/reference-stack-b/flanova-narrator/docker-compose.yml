@@ -1,0 +1,5 @@
+# Constructed example for the sovereign-stack demo. Nothing here is meant to be run.
+# The same image runs on Scaleway Serverless Containers.
+services:
+  worker:
+    image: flanova-narrator

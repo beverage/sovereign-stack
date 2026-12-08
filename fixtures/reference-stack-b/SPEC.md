@@ -1,0 +1,87 @@
+# Reference stack B: spec
+
+**A constructed example.** Flanova is an invented company: no such company, product or deployment
+exists (one web search on 8 December 2026 found no company of that name). It is a second, smaller
+stack beside `fixtures/reference-stack/` (Praxanto), built so the same questions can be asked of two
+stacks that stand differently under the lens. It is not Praxanto at another time, neither stack is
+presented as better, and no provider here stands in for one there. No comparison figure about real
+repositories may be taken from it.
+
+**The company.** Flanova, in Tours, sells audio walks: a visitor picks a walk through a town, pays for
+it and listens to a narration of the places on the route.
+
+Status: built on 8 December 2026 and checked against a throwaway store. Nothing here is in `stack.rl`.
+
+## Repositories
+
+Three, in `fixtures/reference-stack-b/<name>/`. Code layer only.
+
+| Repository | What, language | Deploys to | Providers it reaches (how) |
+|---|---|---|---|
+| `flanova-web` | The website; TypeScript | Scaleway Serverless Containers (a comment in `docker-compose.yml`) | Scaleway Serverless Containers, `fr-par` (the address of the Flanova API, written in `src/api.ts`) |
+| `flanova-api` | Catalogue and purchases; Python | Scaleway Serverless Containers (same) | Aiven for PostgreSQL (setting `DATABASE_URL`); Aiven for Apache Kafka (setting `KAFKA_BOOTSTRAP_SERVERS`); Mollie (import `mollie`, setting `MOLLIE_API_KEY`); Scaleway Object Storage, `fr-par` (bucket address in `app/audio.py`) |
+| `flanova-narrator` | Worker that writes, speaks and stores a narration; Python | Scaleway Serverless Containers (same) | Aiven for Apache Kafka (same setting); Overpass API (address in code); Mistral API (import `mistralai`); Gradium (settings `GRADIUM_API_URL`, `GRADIUM_API_KEY`); Scaleway Object Storage, `fr-par` (address in code, settings `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`) |
+
+Each README's first line says it is a constructed example. `.env.example` files hold names only.
+
+## The chains
+
+`→` is an import inside a repository, `⇒` a call to another of our services, `⟶` a provider.
+
+```
+web  src/main.ts → walks.ts, checkout.ts → api.ts ⇒ api (its address is on Scaleway, fr-par)
+api  app/main.py → routes.py → db.py        ⟶ Aiven for PostgreSQL (Aiven Oy, FI)
+                             → payments.py  ⟶ Mollie (Mollie B.V., NL) ⟶ Google Cloud, in part (Alphabet Inc., US)
+                             → audio.py     ⟶ Scaleway Object Storage, fr-par (Scaleway SAS, FR)
+                             → jobs.py      ⟶ Aiven for Apache Kafka (Aiven Oy, FI)
+narrator  app/worker.py                     ⟵ Aiven for Apache Kafka
+          → places.py   ⟶ Overpass API (FOSSGIS e.V., DE)
+          → script.py   ⟶ Mistral API (Mistral AI, FR)
+          → voice.py    ⟶ Gradium (Gradium, FR)
+          → storage.py  ⟶ Scaleway Object Storage, fr-par
+```
+
+## What the scan does not read here
+
+| What | Why | Smallest change, not made |
+|---|---|---|
+| The call from `flanova-web` to `flanova-api` | A call between repositories is recognised only when the callee is a Fly app (`*.fly.dev`). The graph shows the web file using Scaleway Serverless Containers in `fr-par`, not calling `flanova-api`. | Let a seed row say at which address a platform serves an app, and let a deploy declare the app's name. |
+| Which cloud the Aiven services run on | Both `.env.example` files say "created in the Aiven cloud aws-eu-west-3". Aiven's rows carry no cloud, so the scan cannot attach a region to them, and the question "where does Aiven for PostgreSQL run" stays open. | A setting the scan reads for an Aiven cloud name, split into a cloud and a region. |
+| Where the three deployments run | A deployment read from a compose comment carries no region. | Read a region for a deployment from a setting in the same file. |
+| The queue link from `flanova-api` to `flanova-narrator` | As in Praxanto: two ends, no line. | As in Praxanto. |
+| The S3 client a team would normally use | `import boto3` is attributed to AWS whatever endpoint it is pointed at, so `flanova-narrator` uses the `minio` client to reach Scaleway Object Storage and no AWS edge appears. | Attribute an S3 client by the endpoint it is given, when one is written. |
+
+## What the seed says about these providers
+
+Rows added to `seed/providers.toml` for this stack, all read on 8 December 2026: the organisations
+Scaleway and Mollie; the services Scaleway Serverless Containers, Scaleway Object Storage, Mollie and
+Google Cloud (the last has no pattern and exists as the far end of a hop); the hop from Mollie to
+Google Cloud; the cloud `scaleway` with the regions `fr-par` and `nl-ams`; three open questions. No
+existing row was changed. The roles sign-in and email are left out: no provider for them was checked.
+
+| Operator | Entity, where incorporated | Parent | Where it runs, as far as a page says |
+|---|---|---|---|
+| Scaleway | SCALEWAY SAS, FR (legal notice; company register) | "A subsidiary of the iliad Group" on its about page, no entity and no date, so none is recorded and a question is open | "hosted in our datacenters"; the data centre business was carved out into Opcore SAS in 2023 and no page read says whose buildings `fr-par` runs in. No hop recorded. |
+| Mollie | Mollie B.V., NL (user agreement; GLEIF) | None stated; GLEIF records it as not public. A question is open. | The sub-processor list names Google Cloud Platform for disputes, invoicing and receipt capture. Where the payments API runs is not stated. Hop recorded, marked "in part". |
+| Aiven | existing row | existing row | On a cloud the customer chooses, by Aiven's own pages. The existing rows record no hop; a change is proposed, not made. |
+| Mistral AI | existing row | existing row | Its sub-processor list names several infrastructure companies. No hop in the existing row; a change is proposed, not made. |
+| Gradium | existing row | existing row | Its privacy page names Amazon Web Services and Scaleway as hosts. No hop in the existing row; a change is proposed, not made. |
+| FOSSGIS e.V. | existing row | existing row | Not stated on a page that could be read. |
+
+## How the stack stands, as checked
+
+An illustration on a constructed example, from the store as scanned on 8 December 2026. Of the eight
+hosted services the three repositories reach, none has an operator whose group parent is incorporated
+outside the EU; one (Mollie) is EU-operated with a recorded hop to a company incorporated outside the
+EU; seven are EU-operated with no hop recorded, which for Aiven, Mistral AI and Gradium is a gap in
+the seed and not a finding about them; none has an operator whose incorporation the source does not
+state. Section 1 of `queries.py` names one of the three repositories, `flanova-api`, under Google.
+
+## Rebuilding the store with both fixtures
+
+```bash
+uv run python -m scan demo-repos/* fixtures/reference-stack/*/ fixtures/reference-stack-b/*/ --store stack.live
+```
+
+This appends new questions to `memory/journal.jsonl`, as the first fixture does: ten for these
+repositories (all of the kind "where does it run") and three from the new seed rows.

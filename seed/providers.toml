@@ -1050,3 +1050,111 @@ opened = "2026-12-08"
 about_org = "Salesforce"
 text = "Which Slack company contracts with customers, and under which law?"
 opened = "2026-12-08"
+
+# ---- added for the second constructed example, Flanova (2026-12-08). Rows only; no row above is changed.
+
+[[org]]
+name = "Scaleway"
+entity = "SCALEWAY SAS"
+incorporated_in = "FR"
+note = "French société par actions simplifiée, SIREN 433 115 904, Paris trade register, per its legal notice; the French company register shows it created on 2000-08-30. Its about page says 'A subsidiary of the iliad Group' and names neither the company that holds it nor a date, so no owner is recorded here and the lens reads Scaleway as its own group parent. Governing law was not read: the terms are published as PDF files only. Hosting: the developer pages say 'Scaleway products are hosted in our datacenters'. Opcore says the data centre business was carved out of Scaleway in 2023 into Opcore SAS (Paris trade register 891 405 227); no page read states which company's buildings the fr-par region runs in, so no hop is recorded."
+source = "https://www.scaleway.com/en/legal-notice/ ; https://annuaire-entreprises.data.gouv.fr/entreprise/scaleway-433115904 ; https://www.scaleway.com/en/about-us/ ; https://www.scaleway.com/en/developers/api ; https://www.opcore.com/100-sovereign-data-centers"
+office = "Paris"
+office_kind = "registered office per the legal notice (8 rue de la Ville-l'Évêque)"
+as_of = "2026-12-08"
+
+[[org]]
+name = "Mollie"
+entity = "Mollie B.V."
+incorporated_in = "NL"
+contract_law = "Netherlands"
+note = "Mollie B.V., a besloten vennootschap with its statutory seat in Amsterdam, Dutch Chamber of Commerce number 30204462, per the user agreement; the GLEIF record for that number gives legal jurisdiction NL. The agreement (version 11) is with Mollie B.V. and Mollie Business B.V. (number 99776006) together, under Dutch law (article 11.4). Taken as the group parent because none is stated: Mollie's legal pages name no parent and GLEIF records a parent-reporting exception, reason NON_PUBLIC. A Mollie Holding B.V. (number 63892405, Amsterdam) has its own GLEIF record; nothing read links it to Mollie B.V. Hosting: the sub-processor list names Google Cloud Platform for three products only (see the hop); no Mollie page read states where the payments API runs."
+source = "https://www.mollie.com/legal/user-agreement/v11 ; https://api.gleif.org/api/v1/lei-records/98450064AC9753611E09 ; https://www.mollie.com/legal/sub-processors"
+office = "Amsterdam"
+office_kind = "statutory seat and registered address per the user agreement (Keizersgracht 121)"
+as_of = "2026-12-08"
+
+[[service]]
+name = "Scaleway Serverless Containers"
+cloud = "scaleway"
+kind = "hosted"
+operator = "Scaleway"
+tokens = ["scw", "scaleway"]
+hosts = ["*.functions.fnc.*.scw.cloud"]
+mentions = ['Scaleway Serverless Containers']
+deploy = true
+
+[[service]]
+name = "Scaleway Object Storage"
+cloud = "scaleway"
+kind = "hosted"
+operator = "Scaleway"
+tokens = ["scw", "scaleway"]
+hosts = ["s3.*.scw.cloud", "*.s3.*.scw.cloud"]
+mentions = ['Scaleway Object Storage']
+
+[[service]]
+name = "Mollie"
+kind = "hosted"
+operator = "Mollie"
+tokens = ["mollie"]
+hosts = ["api.mollie.com", "*.mollie.com"]
+mentions = ['\bMollie\b']
+npm = ["mollie-api-typescript", "@mollie/api-client"]
+pypi = ["mollie-api-py", "mollie-api-python"]
+py_modules = ["mollie"]
+
+# No pattern on this row: nothing in a repository is recognised as it. It exists as the far end of a hop.
+[[service]]
+name = "Google Cloud"
+cloud = "gcp"
+kind = "hosted"
+operator = "Google"
+
+[[hop]]
+from = "Mollie"
+rel = "HOSTED_ON"
+to = "Google Cloud"
+source = "https://www.mollie.com/legal/sub-processors"
+as_of = "2026-12-08"
+note = "In part. Mollie's sub-processor list, effective 12 October 2026, names Google Cloud Platform for the Disputes service ('Hosting and storage of dispute evidence, transaction logs, and platform data', EU multiregion) and for Invoicing and Receipt Capture ('Public cloud hosting of the Mollie dashboard', Belgium, the Netherlands, Germany and Finland). Where the payments API runs is not stated on any Mollie page read."
+
+# Host names: https://www.scaleway.com/en/docs/object-storage/concepts/glossary/ (s3.<region>.scw.cloud) and
+# https://www.scaleway.com/en/docs/serverless-containers/network-and-security/add-a-custom-domain-to-a-container/
+# (<name>.functions.fnc.<region>.scw.cloud). SCW_DEFAULT_REGION: the Scaleway CLI's configuration reference.
+[[cloud]]
+name = "scaleway"
+region_pattern = '[a-z]{2}-[a-z]{3}'
+settings = ["SCW_DEFAULT_REGION"]
+host_patterns = ['(?:^|\.)s3\.([a-z]{2}-[a-z]{3})\.scw\.cloud$', '\.functions\.fnc\.([a-z]{2}-[a-z]{3})\.scw\.cloud$']
+
+[[region]]
+cloud = "scaleway"
+code = "fr-par"
+label = "Paris, France"
+place = "Paris"
+source = "https://www.scaleway.com/en/docs/object-storage/concepts/glossary/"
+as_of = "2026-12-08"
+
+[[region]]
+cloud = "scaleway"
+code = "nl-ams"
+label = "Amsterdam, The Netherlands"
+place = "Amsterdam"
+source = "https://www.scaleway.com/en/docs/object-storage/concepts/glossary/"
+as_of = "2026-12-08"
+
+[[question]]
+about_org = "Scaleway"
+text = "Which company holds Scaleway's shares, and since when? Its about page says 'A subsidiary of the iliad Group' and names neither an entity nor a date."
+opened = "2026-12-08"
+
+[[question]]
+about_org = "Mollie"
+text = "Who holds Mollie B.V.'s shares? It is taken as the group parent because none is stated: GLEIF records the parent as not public."
+opened = "2026-12-08"
+
+[[question]]
+about_service = "Mollie"
+text = "Where does Mollie's payments API run? Its sub-processor list names Google Cloud Platform for disputes, invoicing and receipt capture only."
+opened = "2026-12-08"
