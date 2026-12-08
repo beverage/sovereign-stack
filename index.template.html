@@ -40,6 +40,11 @@
   #theme[aria-pressed="true"] { color: var(--text); }
   #top nav a:focus-visible, #theme:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
   .view[inert] { visibility: hidden; }
+  /* read out, not shown */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  /* an item of a picture reached by keyboard: the same ring as every other control */
+  .view svg:focus, .view [data-rove]:focus { outline: none; }  /* an SVG with hidden overflow is a tab stop of its own in Chrome: tabindex="-1" takes it out */
+  .view [data-rove]:focus-visible { outline: 2px solid var(--eu); outline-offset: 3px; }
   /* Colour by: one choice, shown in both panels */
   .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 4px 0 0; }
   .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); }
@@ -233,6 +238,7 @@
   <p class="live" id="live-breaks" hidden></p>
   <p class="live" id="live-where" hidden></p>
   <button id="theme" aria-pressed="true">Dark theme</button>
+  <p class="sr-only" id="said" aria-live="polite"></p>
 </header>
 <main>
 <section class="view" id="v-breaks" data-view="breaks" aria-label="What breaks">
@@ -241,7 +247,9 @@
   <p class="answer" id="b-answer"></p>
   <div class="stats" id="b-stats"></div>
 </header>
-<div id="b-wrap"><svg id="b-g" role="img" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why"></svg></div>
+<div id="b-wrap"><svg id="b-g" tabindex="-1" role="group" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why" aria-describedby="b-howto"></svg></div>
+<p class="sr-only" id="b-howto">Arrow keys move through the bars, column by column. Each one's detail is in the panel. Enter keeps it open, Escape closes it.</p>
+<div class="sheet" role="region" tabindex="0" id="b-table" aria-label="Every file on the path, as a table"></div>
 
 <aside id="b-panel" aria-label="Choices and detail">
   <div class="row"><select id="b-ws" aria-label="Workspace"></select></div>
@@ -249,7 +257,7 @@
   <div class="row"><select id="b-org" aria-label="Organisation"></select></div>
   <div class="row">
     <select id="b-repo" aria-label="Project"></select>
-    <button class="ghost" id="b-replay" title="Play it again">↻</button>
+    <button class="ghost" id="b-replay" title="Play the drawing again" aria-label="Play the drawing again">↻</button>
   </div>
   <div class="seg" role="group" aria-label="Colour by">
     <button data-lens="runs" aria-pressed="false">Runs in</button>
@@ -262,12 +270,12 @@
     <button data-show="picture" aria-pressed="true">Graph</button>
     <button data-show="table" aria-pressed="false">Table</button>
   </div>
+  <h2 class="sr-only">Detail</h2>
   <div id="b-detail"></div>
   <div id="b-moves" hidden></div>
   <p class="foot" id="b-note"></p>
   <p class="foot" id="b-foot"></p>
 </aside>
-<div class="sheet" id="b-table" aria-label="Every file on the path, as a table"></div>
 </section>
 <section class="view" id="v-where" data-view="where" aria-label="Where it runs">
 <header class="lede" id="w-lede">
@@ -275,7 +283,7 @@
   <p class="answer" id="w-sub"></p>
   <div class="stats"><div class="grp" id="w-stats"></div></div>
 </header>
-<svg id="w-map" role="img" aria-label="Map of where each dependency runs and which company controls it">
+<svg id="w-map" tabindex="-1" role="group" aria-label="Map of where each dependency runs and which company controls it" aria-describedby="w-howto">
   <g id="w-land"></g>
   <g id="w-arcs"></g>
   <g id="w-dock"></g>
@@ -283,6 +291,8 @@
   <g id="w-who"></g>
 </svg>
 
+<p class="sr-only" id="w-howto">Arrow keys move through the dependencies and companies on the map. Each one's detail is in the panel. Enter keeps it open, Escape closes it. Plus and minus zoom.</p>
+<div class="sheet" role="region" tabindex="0" id="w-table" aria-label="Every dependency, as a table"></div>
 <aside id="w-panel" aria-label="Choices and detail">
   <div class="row" id="w-wsrow"><select id="w-ws" aria-label="Workspace"></select></div>
   <p class="lens-note" id="w-scope" hidden></p>
@@ -301,11 +311,11 @@
     <button data-show="picture" aria-pressed="true">Map</button>
     <button data-show="table" aria-pressed="false">Table</button>
   </div>
+  <h2 class="sr-only">Detail</h2>
   <div id="w-detail"></div>
   <div id="w-moves" hidden></div>
   <p class="foot" id="w-foot"></p>
 </aside>
-<div class="sheet" id="w-table" aria-label="Every dependency, as a table"></div>
 </section>
 </main>
 
@@ -332,6 +342,7 @@ const SHELL = (() => {
   const show = () => {
     document.querySelectorAll('.view').forEach(v => { v.inert = v.dataset.view !== shell.view; });
     document.body.dataset.view = shell.view; document.title = VIEWS[shell.view]; tabs(); reflect();
+    shell.say(shell.view, answer(shell.view));
   };
   // Picture or table: one choice for both views, kept in the link
   const reflect = () => {
@@ -367,6 +378,46 @@ const SHELL = (() => {
     const turn = (fades.get(el) || 0) + 1, go = () => { if (fades.get(el) === turn) el.classList.remove('pre'); };
     fades.set(el, turn); el.classList.add('pre'); el.getBoundingClientRect();
     requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 400);
+  };
+  // A short sentence for screen readers when what is on screen changes: the new answer, or what was kept open.
+  // Said only when it differs from the last, and only for the view on screen.
+  let said = '', pending = 0;
+  shell.say = (view, text) => { if (view !== shell.view || !text) return; clearTimeout(pending);
+    pending = setTimeout(() => { if (text === said) return; said = text; document.getElementById('said').textContent = text; }, 150); };
+  // the answer above the picture is said whenever it changes, and when its view comes on screen
+  const answer = view => { const l = document.querySelector(`#v-${view} .lede`);
+    return l ? [l.querySelector('h1'), l.querySelector('.answer')].map(x => x ? x.textContent.trim() : '').filter(Boolean).join('. ') : ''; };
+  document.querySelectorAll('.view').forEach(v => new MutationObserver(() => shell.say(v.dataset.view, answer(v.dataset.view)))
+    .observe(v.querySelector('.lede'), { subtree: true, childList: true, characterData: true }));
+  // A picture is one stop in the tab order. Tab reaches it; the arrows go through what is drawn in it, left to
+  // right and then top to bottom, among the items in view; Enter or Space keeps one open, Escape lets it go.
+  // Reaching an item does what pointing at it does. Call the returned function's held() before a drawing and
+  // the function itself, with what held() said, after it.
+  shell.rove = (svg, sel, on) => {
+    let last = null;
+    const id = el => el.dataset.node || el.dataset.target || el.dataset.link;
+    const items = () => { const box = svg.getBoundingClientRect();
+      return [...svg.querySelectorAll(sel)].map(el => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom)
+        .sort((a, b) => Math.round(a.r.left / 24) - Math.round(b.r.left / 24) || a.r.top - b.r.top).map(x => x.el); };
+    // after a drawing: one item is the tab stop, the one reached last if it is still there; and if the keyboard
+    // was in the picture when it was drawn again, it is put back on that item rather than lost to the page
+    const mark = held => { const all = items(), same = el => id(el) === last, keep = all.find(same) || [...svg.querySelectorAll(sel)].find(same) || all[0];
+      svg.querySelectorAll('[data-rove]').forEach(el => el.setAttribute('tabindex', el === keep ? '0' : '-1'));
+      if (held && keep) keep.focus({ preventScroll: true });
+    };
+    mark.held = () => svg.contains(document.activeElement) && document.activeElement !== svg;
+    svg.addEventListener('focusin', e => { const el = e.target.closest(sel); if (!el) return; last = id(el); mark(); on.reach(el); });
+    svg.addEventListener('focusout', e => { if (!svg.contains(e.relatedTarget)) on.leave(); });
+    svg.addEventListener('keydown', e => {
+      const el = e.target.closest(sel); if (!el) return;
+      const all = items(), i = all.indexOf(el);
+      const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); const t = all[Math.max(0, Math.min(all.length - 1, to))]; if (t) t.focus(); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); on.keep(el); }
+      else if (e.key === 'Escape') on.keep(null);
+    });
+    return mark;
   };
   shell.below = view => { const s = document.getElementById('v-' + view), h = s.querySelector('.lede').offsetHeight;
     s.style.setProperty('--lede', h + 'px'); return shell.top + h; };
@@ -632,7 +683,12 @@ function ribbon(l) {
 }
 const dotsLeft = n => n.x - 8 - n.dotCols * PITCH;
 const arcX = n => dotsLeft(n) - (n.dotN ? 40 : 8);
+// what a bar is called when it is reached by keyboard: its name, what it is, and how many files are on it
+const KINDS = { repo: 'repository', caller: 'repository that calls one that reaches it', elsewhere: 'repository in another workspace', feature: 'folder',
+  host: 'hostname', service: 'service', org: 'organisation', region: 'region a repository names' };
+const said = n => [n.label, KINDS[n.kind], n.files.size ? plural(n.files.size, 'file', 'files') : ''].filter(Boolean).join(', ');
 function render(animate) {
+  const held = rove.held();
   const m = M, c = orgClass(state.org), lc = tint;
   svg.setAttribute('width', m.W); svg.setAttribute('height', m.H); svg.setAttribute('viewBox', `0 0 ${m.W} ${m.H}`);
   const delay = col => `--d:${((m.nCols - 1 - col) * 0.16).toFixed(2)}s`;
@@ -682,7 +738,7 @@ function render(animate) {
       h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     }
     const kind = n.kind === 'elsewhere' || n.elsewhere ? 'hollow elsewhere' : n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
-    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : lc(n)}" data-node="${esc(n.id)}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
+    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : lc(n)}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
     const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
     if (n.kind === 'host') {  // the name above its line and, below it in plain words, what the provider does for it
       let name = n.label; const words = n.through ? 'requests pass through it' : 'it answers the name only';
@@ -712,7 +768,7 @@ function render(animate) {
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     SHELL.fadeIn(svg);
   }
-  highlight();
+  highlight(); rove(held);
 }
 
 // what a hovered bar or band is connected to: everything upstream of it and everything downstream
@@ -1009,6 +1065,13 @@ const pick = e => { const g = e.target.closest('[data-node],[data-link]'); retur
 svg.addEventListener('mousemove', e => { const a = pick(e); if (JSON.stringify(a) !== JSON.stringify(state.hover)) { state.hover = a; highlight(); detail(); } });
 svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
 svg.addEventListener('click', e => { state.pinned = pick(e); highlight(); detail(); });
+// by keyboard: reaching a bar points at it, Enter keeps it open
+const rove = SHELL.rove(svg, '[data-rove]', {
+  reach: el => { state.hover = { node: el.dataset.node }; highlight(); detail(); },
+  leave: () => { state.hover = null; highlight(); detail(); },
+  keep: el => { state.pinned = el ? { node: el.dataset.node } : null; highlight(); detail();
+    SHELL.say('breaks', el ? el.getAttribute('aria-label') + ': kept open in the panel.' : 'Closed.'); },
+});
 addEventListener('resize', () => { if (M) { layout(M); render(false); } else nothing(); });
 const FOOT = () => 'A band is as thick as the number of files on it. Dashed band: files that only fetch a file from the provider. Dotted band: a region the repository itself names. ' +
   'Dashed line: deployed on it, where no file calls it. ' + (WS.workspaces.length ? 'Hollow bar with a broken outline, when one workspace is shown: a repository in another workspace, on a call that crosses between them. ' : '') + (READS.length ? `Double line: not in the code. A hostname in a connected account (read ${READS.join(', ')}) leads to an app the repository deploys; ` +
@@ -1169,6 +1232,8 @@ function build() {
   }
   nodes.sort((a, b) => a.service.localeCompare(b.service));
 }
+// what a pin is called when it is reached by keyboard: the dependency, where the code says it runs, and for how many projects
+const said = n => `${n.service}, ${n.located ? 'runs in ' + n.code + (n.place ? ', ' + n.place : '') : 'no region in the code'}, ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}`;
 function nodeClass(n, lens = state.lens) {
   if (lens === 'runs') return n.located ? cls(D.places[n.place].country) : 'unk';
   if (!n.direct) return 'unk';
@@ -1222,6 +1287,7 @@ function layout() {
   return shelf;
 }
 function render(animate) {
+  const held = rove.held();
   const g = $('#w-land'), v = state.view;
   g.setAttribute('transform', `translate(${v.tx},${v.ty}) scale(${v.k})`);
   const shelf = layout();
@@ -1288,7 +1354,7 @@ function render(animate) {
   for (const n of nodes) {
     const c = nodeClass(n), r = n.located ? radius(n) : radius(n) - 1.2;
     const hop = state.lens === 'controls' ? n.through.map(t => cls(ctrlCountry(t.top))).find(x => x !== c && x !== 'unk') : null;
-    pins += `<g class="pin ${c} ${n.located ? (n.sure ? '' : 'guess') : (state.lens === 'runs' ? 'nowhere' : '')}" data-node="${esc(n.id)}">` +
+    pins += `<g class="pin ${c} ${n.located ? (n.sure ? '' : 'guess') : (state.lens === 'runs' ? 'nowhere' : '')}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}">` +
       (hop ? `<circle class="ring" style="--c2:var(--${hop})" cx="${n.x}" cy="${n.y}" r="${r + 4}"/>` : '') +
       `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/><circle class="hit" cx="${n.x}" cy="${n.y}" r="${r + 7}"/>`;
     if (n.located && close) {
@@ -1341,7 +1407,7 @@ function render(animate) {
     lines.forEach((t, i) => {
       const y = y0 + i * 15;
       who += `<circle class="key" style="fill:var(--${cls(t.country)})" cx="${x + (left ? 4 : -4)}" cy="${y}" r="3" data-target="${esc(t.key)}"/>` +
-             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}">${esc(t.name)}${elsewhere(t) ? `<tspan class="aside"> · incorporated in ${esc(t.country)}</tspan>` : ''}</text>`;
+             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}" data-rove role="button">${esc(t.name)}${elsewhere(t) ? `<tspan class="aside"> · incorporated in ${esc(t.country)}</tspan>` : ''}</text>`;
     });
     if (lines.length) {
       const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
@@ -1352,7 +1418,7 @@ function render(animate) {
   }
   $('#w-who').innerHTML = who;
   drawn = { arcs: all, targets };
-  highlight();
+  highlight(); rove(held);
 }
 
 // ---- hover, click and the panel
@@ -1536,19 +1602,33 @@ const pick = e => { const g = e.target.closest('[data-node],[data-target]'); ret
 svg.addEventListener('mousemove', e => { if (drag) return; const a = pick(e), same = JSON.stringify(a) === JSON.stringify(state.hover); if (!same) { state.hover = a; highlight(); detail(); } });
 svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
 svg.addEventListener('click', e => { if (moved) return; state.pinned = pick(e); highlight(); detail(); });
+// by keyboard: reaching a pin or a company points at it, Enter keeps it open; plus and minus zoom on the middle
+const whose = el => el.dataset.node ? { node: el.dataset.node } : { target: el.dataset.target };
+const rove = SHELL.rove(svg, '[data-rove]', {
+  reach: el => { state.hover = whose(el); highlight(); detail(); },
+  leave: () => { state.hover = null; highlight(); detail(); },
+  keep: el => { state.pinned = el ? whose(el) : null; highlight(); detail();
+    SHELL.say('where', el ? (el.getAttribute('aria-label') || el.textContent) + ': kept open in the panel.' : 'Closed.'); },
+});
+svg.addEventListener('keydown', e => {
+  const f = { '+': 1.25, '=': 1.25, '-': 0.8 }[e.key]; if (!f || !state.view) return;
+  e.preventDefault(); const v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k, cx = (W - PANEL) / 2, cy = H / 2;
+  state.view = { k, tx: cx - (cx - v.tx) * s, ty: cy - (cy - v.ty) * s }; render(false);
+});
 
 // drag to pan, wheel to zoom
 let drag = null, moved = false;
-svg.addEventListener('pointerdown', e => { if (!state.view) return; drag = { x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty }; moved = false; });
+// one pointer moves the map: a second finger or pointer landing mid-drag is ignored until the first lets go
+svg.addEventListener('pointerdown', e => { if (!state.view || drag) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty }; moved = false; });
 addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag || e.pointerId !== drag.id) return;
   // A button released outside the window never reports pointerup; without this the map follows the pointer for good.
   if (!e.buttons) { drag = null; svg.classList.remove('dragging'); return; }
   if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { moved = true; svg.classList.add('dragging'); }
   if (moved) { state.view = { ...state.view, tx: drag.tx + e.clientX - drag.x, ty: drag.ty + e.clientY - drag.y }; render(false); }
 });
-const drop = () => { drag = null; svg.classList.remove('dragging'); };
-addEventListener('pointerup', drop); addEventListener('pointercancel', drop);
+const drop = e => { if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.id)) return; drag = null; svg.classList.remove('dragging'); };
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop); addEventListener('blur', () => drop());
 svg.addEventListener('wheel', e => {
   e.preventDefault(); if (!state.view) return;
   const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k, top = SHELL.below('where');
