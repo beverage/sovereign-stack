@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What breaks if it goes dark</title>
+<script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<style>
+  /* ==== The shell: one header, two views. Each view keeps its own styles below, scoped to its section. */
+  :root {
+    color-scheme: dark; --top: 44px;
+    --surface: #191919; --panel: rgba(30, 30, 30, .92); --line: #3a3a3a;
+    --text: #efefef; --text-2: #9c9c9c;
+    --land: #363636; --land-eu: #27405f; --coast: #191919;
+    --eu: #338ced; --out: #e76624; --unk: #8d8d8d;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --surface: #ffffff; --panel: rgba(250, 250, 250, .94); --line: #d9d9d9;
+    --text: #191919; --text-2: #666666;
+    --land: #e8e8e8; --land-eu: #d3e4f8; --coast: #ffffff;
+    --eu: #257de0; --out: #f47230; --unk: #8c8c8c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--surface); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #top { position: fixed; top: 0; left: 0; right: 0; height: var(--top); z-index: 10; display: flex; align-items: stretch; gap: 22px;
+         padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 13px; }
+  #top .brand { align-self: center; font-weight: 650; letter-spacing: .01em; }
+  #top nav { display: flex; gap: 2px; }
+  #top nav a { display: flex; align-items: center; padding: 0 10px; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  #top nav a:hover { color: var(--text); }
+  #top nav a[aria-current="page"] { color: var(--text); border-bottom-color: var(--text); font-weight: 600; }
+  #top .grow { flex: 1; }
+  #top .live { align-self: center; margin: 0; min-width: 0; color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #top .live b { color: var(--text); font-weight: 600; }
+  body[data-view="breaks"] #live-where, body[data-view="where"] #live-breaks { display: none; }
+  #theme { align-self: center; flex: none; font: inherit; font-size: 12.5px; color: var(--text-2); background: transparent;
+           border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  #theme[aria-pressed="true"] { color: var(--text); }
+  #top nav a:focus-visible, #theme:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
+  .view[inert] { visibility: hidden; }
+  /* read out, not shown */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  /* an item of a picture reached by keyboard: the same ring as every other control */
+  .view svg:focus, .view [data-rove]:focus { outline: none; }  /* an SVG with hidden overflow is a tab stop of its own in Chrome: tabindex="-1" takes it out */
+  .view [data-rove]:focus-visible { outline: 2px solid var(--eu); outline-offset: 3px; }
+  /* Colour by: one choice, shown in both panels */
+  .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 4px 0 0; }
+  .seg button { all: unset; cursor: pointer; text-align: center; padding: 8px 2px; font-size: 12.5px; color: var(--text-2); border-left: 1px solid var(--line); white-space: nowrap; }
+  .seg button:first-child { border-left: 0; }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); font-weight: 600; }
+  .seg button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  /* what can be pressed answers the pointer */
+  .seg button:not([aria-pressed="true"]):hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+  #v-breaks select:hover, #v-breaks .ghost:hover, #v-where select:hover, #v-where .ghost:hover, #theme:hover { border-color: var(--text-2); color: var(--text); }
+  .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 8px; }
+  /* every lens's note in one place, only the chosen one seen: the note takes the longest one's height, and the key under it stays put */
+  #b-lensnote, #w-note { display: grid; }
+  #b-lensnote > span, #w-note > span { grid-area: 1 / 1; }
+  #b-lensnote > span:not(.is), #w-note > span:not(.is) { visibility: hidden; }
+  /* the lens's colour in a table cell, as in the key */
+  .view td .sw { margin-right: 6px; }
+  /* a chain and a lens's words read on one or two lines, not one word to a line beside a long file path */
+  #b-table td:nth-child(4) { min-width: 10em; }
+  #b-table td.lens { min-width: 11em; }
+  #b-table td:last-child { min-width: 16em; }
+  /* a long path or name breaks where it must, so the table fits beside the panel; words elsewhere stay whole */
+  #b-table td:is(:nth-child(2), :nth-child(3), :last-child) { overflow-wrap: anywhere; }
+  #b-table td:first-child { min-width: 8em; }
+  #b-table td:nth-child(2) { min-width: 13em; }
+  #b-table td:nth-child(3) { min-width: 11em; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); margin: 0 0 14px; }
+  .key span { display: inline-flex; gap: 6px; align-items: baseline; }
+  .seg.two { grid-template-columns: 1fr 1fr; margin: 0 0 14px; }
+  /* The table is a peer of the picture: it takes the picture's place, the panel stays */
+  .view .sheet { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; right: 330px; bottom: 0; overflow: auto; padding: 14px 28px 28px;
+                 background: var(--surface); font-size: 12.5px; }
+  body:not([data-show="table"]) .view .sheet { display: none; }
+  body[data-show="table"] #b-wrap, body[data-show="table"] #w-map { visibility: hidden; }
+  /* a way across to the other view, from what is chosen in this one */
+  .go { margin: 10px 0 4px; } .go a { color: var(--text); font-weight: 600; text-underline-offset: 2px; }
+  .go a:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  .sw { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; transform: translateY(1px); }
+  /* The answer first: each view's question, one sentence and its numbers, above the picture and the table.
+     The panel beside it holds only the choices and the detail. --lede is the strip's height, set by SHELL.below. */
+  .view { --lede: 0px; --key: 0px; }
+  .view .lede { position: fixed; top: var(--top); left: 0; right: 330px; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+                gap: 6px 36px; align-items: start; padding: 18px 28px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .lede h1 { grid-column: 1 / -1; font-size: 20px; line-height: 1.25; margin: 0; font-weight: 650; }
+  .lede .answer { grid-column: 1; margin: 2px 0 0; max-width: 66ch; color: var(--text); }
+  .lede .answer b { font-weight: 600; }
+  .lede .answer a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
+  .lede .answer a:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  /* The panel's detail: one line to start from, then each section folded behind its name and count */
+  .told .start { margin: 0 0 10px; color: var(--text-2); }
+  .told details { border-top: 1px solid var(--line); }
+  .told details:last-of-type { border-bottom: 1px solid var(--line); }
+  .told summary { display: flex; align-items: center; gap: 8px; padding: 9px 0; cursor: pointer; list-style: none; font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .told summary::-webkit-details-marker { display: none; }
+  .told summary .n { margin-left: auto; font-weight: 400; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .told summary::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 3px 2px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2);
+                         transform: rotate(45deg); transition: transform .15s ease-out; }
+  .told details[open] > summary::after { transform: translateY(3px) rotate(225deg); }
+  .told summary:hover::after { border-color: var(--text); }
+  .told summary:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  .told .fold { padding: 0 0 12px; }
+  .told .qid { color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .told .fold > :first-child { margin-top: 0; }
+  .told .light { margin: 0 0 8px; }
+  #v-breaks #b-detail .light[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
+  #v-breaks .about .foot { margin: 0 0 8px; }
+  .told .about summary::after { margin-left: auto; }
+  /* with the table on screen there is no graph to point at or to light */
+  body[data-show="table"] #b-detail .start, body[data-show="table"] #b-detail .light { display: none; }
+  @media (prefers-reduced-motion: reduce) { .told summary::after { transition: none; } }
+  /* the browser's own surfaces, in the page's colours */
+  .view :is(p, li, td, .note, .hint, summary) { text-wrap: pretty; }
+  .lede h1 { text-wrap: balance; }
+  ::selection { background: color-mix(in srgb, var(--eu) 32%, transparent); }
+  html { scrollbar-color: var(--line) transparent; accent-color: var(--eu); }
+  .view table { font-variant-numeric: tabular-nums; }
+  /* the numbers keep one width whatever the colour choice, so the picture under them does not move when it changes */
+  .lede .stats { grid-column: 2; display: flex; flex-direction: column; gap: 12px; }
+  .lede .grp { display: grid; grid-template-columns: repeat(3, 140px); gap: 2px 20px; align-items: start; }
+  .lede .cap { grid-column: 1 / -1; margin: 0 0 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+  .lede .stat b { display: block; font-size: 28px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .lede .stat span { display: flex; gap: 6px; align-items: baseline; min-height: 2.6em; font-size: 12px; color: var(--text-2); line-height: 1.3; }
+  /* How to read the picture: each mark it draws, drawn small, with a few words; only the marks on screen.
+     A key along the picture's foot: the answer above stays the first thing read. --key is its height, set by SHELL.below. */
+  .view .legend { position: fixed; left: 0; right: 330px; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 10px 28px 12px;
+                  list-style: none; background: var(--surface); border-top: 1px solid var(--line); font-size: 12px; line-height: 1.3; color: var(--text-2); }
+  .view .legend li { display: inline-flex; align-items: center; gap: 7px; }
+  .view .legend svg { flex: none; overflow: visible; color: var(--text-2); }
+  .view .legend[hidden], body[data-show="table"] .view .legend { display: none; }
+  @media (max-width: 1239px) { .view .lede { grid-template-columns: minmax(0, 1fr); } .lede .stats { grid-column: 1; margin-top: 8px; } }
+  /* ==== What breaks */
+  #v-breaks .eu { --c: var(--eu); }
+  #v-breaks .out { --c: var(--out); }
+  #v-breaks .unk { --c: var(--unk); }
+  #v-breaks #b-wrap { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; bottom: var(--key); right: 330px; overflow: auto; }
+  #v-breaks #b-g { display: block; }
+  #v-breaks .band { fill: var(--c); opacity: .34; transition: opacity .5s var(--d, 0s); cursor: pointer; }
+  #v-breaks .band.fetch { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 4 3; stroke-opacity: 1; }
+  #v-breaks .band.found { opacity: .13; stroke: var(--c); stroke-width: 1.2; stroke-dasharray: 1.5 3; }
+  #v-breaks .band.cand { fill-opacity: .3; stroke: var(--c); stroke-width: 1.4; stroke-dasharray: 8 3 1.5 3; }
+  #v-breaks .wire { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-dasharray: 6 4; opacity: .85; transition: opacity .5s var(--d, 0s); cursor: pointer; }
+  #v-breaks .wire.calls { stroke: var(--text-2); stroke-dasharray: 3 4; stroke-width: 1.3; }
+  #v-breaks .rail { opacity: .92; transition: opacity .5s var(--d, 0s); cursor: pointer; }
+  #v-breaks .rail path { fill: none; }
+  #v-breaks .rail .o { stroke: var(--c); stroke-width: 4.2; }
+  #v-breaks .rail .i { stroke: var(--surface); stroke-width: 1.6; }
+  #v-breaks .rail.named .o { stroke-dasharray: 5 5; }
+  #v-breaks .hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+  #v-breaks .bar { fill: var(--c); stroke: var(--surface); stroke-width: 2; cursor: pointer; transition: opacity .5s var(--d, 0s); }
+  #v-breaks .bar.repo, #v-breaks .bar.feature { fill: var(--text); }
+  #v-breaks .bar.hollow { fill: var(--surface); stroke: var(--text-2); stroke-width: 1.5; }
+  #v-breaks .bar.elsewhere { stroke-dasharray: 3 2; }
+  #v-breaks .bar.region { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; stroke-dasharray: 2 2; }
+  #v-breaks .bar.host { fill: var(--surface); stroke: var(--c); stroke-width: 1.5; }
+  #v-breaks .bar.host.through { fill: var(--c); }
+  #v-breaks .dot { fill: var(--text-2); transition: opacity .6s var(--d, 0s); }
+  #v-breaks .label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3.5px; stroke-linejoin: round; pointer-events: none; }
+  #v-breaks .label.strong { font-weight: 650; }
+  #v-breaks .label.quiet, #v-breaks .label .n { fill: var(--text-2); font-size: 11px; font-weight: 400; }
+  #v-breaks .head { fill: var(--text-2); font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; }
+  #v-breaks .mark circle { fill: var(--surface); stroke: var(--text); stroke-width: 1.3; }
+  #v-breaks .mark text { fill: var(--text); font-size: 10px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+  #v-breaks .pre .band, #v-breaks .pre .wire, #v-breaks .pre .rail, #v-breaks .pre .dot { opacity: 0; }
+  #v-breaks .pre .bar.ripple { opacity: 0; }
+  #v-breaks .dim .band, #v-breaks .dim .wire, #v-breaks .dim .rail, #v-breaks .dim .bar, #v-breaks .dim .dot, #v-breaks .dim .label, #v-breaks .dim .mark { opacity: .1; transition: opacity .15s; }
+  #v-breaks .dim .band.on { opacity: .62; }
+  #v-breaks .dim .band.fetch.on, #v-breaks .dim .band.found.on { opacity: .3; }
+  #v-breaks .dim .wire.on, #v-breaks .dim .rail.on, #v-breaks .dim .bar.on, #v-breaks .dim .label.on, #v-breaks .dim .mark.on { opacity: 1; }
+  #v-breaks .dim .dot.on { opacity: .7; }
+  @media (prefers-reduced-motion: reduce) { #v-breaks .band, #v-breaks .wire, #v-breaks .rail, #v-breaks .bar, #v-breaks .dot { transition: none; } }
+  #v-breaks #b-panel { position: fixed; top: var(--top); right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
+           border-left: 1px solid var(--line); overflow-y: auto; }
+  #v-breaks .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; }
+  #v-breaks .nav a { color: var(--text-2); }
+  #v-breaks .nav b { font-weight: 600; }
+  #v-breaks .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  #v-breaks .row[hidden] { display: none; }
+  #v-breaks select, #v-breaks .ghost { font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
+  #v-breaks select { flex: 1; min-width: 0; }
+  #v-breaks .ghost { cursor: pointer; }
+  #v-breaks select:disabled, #v-breaks select:disabled:hover { opacity: .55; cursor: default; border-color: var(--line); color: var(--text-2); }
+  #v-breaks select:focus-visible, #v-breaks .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  #v-breaks .note { color: var(--text-2); font-size: 12px; margin: 6px 0 14px; }
+  #v-breaks #b-scope { margin: 2px 0 10px; }
+  #v-breaks #b-scope b { color: var(--text); font-weight: 600; }
+  #v-breaks #b-detail { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
+  #v-breaks #b-detail h2 { font-size: 14px; margin: 0 0 2px; }
+  #v-breaks #b-detail h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 3px; font-weight: 600; }
+  #v-breaks #b-detail p { margin: 0 0 4px; }
+  #v-breaks #b-detail ul, #v-breaks #b-detail ol { margin: 0; padding-left: 16px; }
+  #v-breaks #b-detail li { margin-bottom: 4px; }
+  #v-breaks #b-detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
+  #v-breaks .hint { color: var(--text-2); }
+  #v-breaks table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  #v-breaks th, #v-breaks td { text-align: left; padding: 3px 8px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+  #v-breaks th { color: var(--text-2); font-weight: 600; font-size: 11.5px; }
+  #v-breaks .foot { color: var(--text-2); font-size: 12px; margin: 12px 0 0; }
+  #v-breaks .foot + .foot { margin-top: 6px; }
+  #v-breaks #b-moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; }
+  #v-breaks #b-moves[hidden] { display: none; }
+  #v-breaks #b-moves h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 0 0 4px; font-weight: 600; }
+  #v-breaks #b-moves ul { margin: 0; padding: 0; list-style: none; }
+  #v-breaks #b-moves li { margin-bottom: 6px; }
+  #v-breaks #b-moves p { margin: 4px 0 0; }
+  #v-breaks #b-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
+  /* ==== Where it runs */
+  #v-where #w-map { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; width: 100%; height: calc(100% - var(--top) - var(--lede) - var(--key)); display: block; cursor: grab; touch-action: none; }
+  #v-where #w-map.dragging { cursor: grabbing; }
+  #v-where .land { fill: var(--land); stroke: var(--coast); stroke-width: .6; vector-effect: non-scaling-stroke; }
+  #v-where .land.eu { fill: var(--land-eu); }
+  #v-where .eu { --c: var(--eu); }
+  #v-where .out { --c: var(--out); }
+  #v-where .unk { --c: var(--unk); }
+  #v-where .arc { fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; opacity: .9; }
+  #v-where .arc.through { stroke-width: 1.1; opacity: .55; }
+  #v-where .arc.solid { stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 1.15s cubic-bezier(.45, 0, .2, 1); }
+  #v-where .pre .arc.solid { stroke-dashoffset: 1; }
+  /* from a dependency with no region: faint until it is pointed at, so what is least known is not drawn loudest */
+  #v-where .arc.loose { stroke-dasharray: 2 5; opacity: .18; transition: opacity .9s .25s; }
+  #v-where .arc.loose.through { opacity: .12; }
+  #v-where .pre .arc.loose { opacity: 0; }
+  #v-where .pin circle.dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+  #v-where .pin.guess circle.dot { stroke-dasharray: 2.5 2; stroke: var(--text); stroke-width: 1.2; }
+  #v-where .pin.nowhere circle.dot { fill: var(--surface); stroke: var(--c); stroke-width: 2; }
+  #v-where .pin circle.ring { fill: none; stroke: var(--c2); stroke-width: 2; }
+  #v-where .pin circle.hit, #v-where .who rect.hit { fill: transparent; cursor: pointer; }
+  #v-where .label { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+  #v-where .label.quiet { fill: var(--text-2); font-size: 11px; }
+  #v-where .label.small { font-size: 10px; }
+  #v-where .who text.name tspan.via { fill: var(--text-2); }
+  #v-where #w-more { margin: 0 0 12px; } #v-where #w-more p { margin: 0 0 6px; }
+  #v-where #w-detail .dns { color: var(--text-2); font-size: 12px; margin-top: 2px; }
+  #v-where .who rect.mark { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
+  #v-where .who.way rect.mark { fill: var(--surface); stroke: var(--c); stroke-width: 1.6; }
+  #v-where .who text { fill: var(--text); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; }
+  #v-where .who text.place { fill: var(--text-2); font-size: 11.5px; }
+  #v-where .who text tspan.aside { fill: var(--text-2); }
+  #v-where .who circle.key { fill: var(--c); }
+  #v-where .who line.lead { stroke: var(--text-2); stroke-width: .8; opacity: .7; }
+  #v-where .dim .arc, #v-where .dim .pin, #v-where .dim .who text.name, #v-where .dim .who circle.key, #v-where .dim .who line.lead { opacity: .12; }
+  #v-where .dim .who:not(:has(.name.on)) :is(text.place, rect.mark) { opacity: .12; }  /* a city and a marker fade with the companies they belong to */
+  #v-where .dim .arc.on { opacity: 1; stroke-width: 2.2; }
+  #v-where .dim .pin.on, #v-where .dim .who text.name.on, #v-where .dim .who circle.key.on { opacity: 1; }
+  #v-where #w-panel { position: fixed; top: var(--top); right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
+           border-left: 1px solid var(--line); overflow-y: auto; backdrop-filter: blur(6px); }
+  #v-where .nav { display: flex; gap: 14px; font-size: 12px; margin: 0 0 14px; }
+  #v-where .nav a { color: var(--text-2); }
+  #v-where .nav b { font-weight: 600; }
+  #v-where select:focus-visible, #v-where .ghost:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  #v-where .sw.hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+  #v-where .row { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+  #v-where .row[hidden] { display: none; }
+  #v-where #w-wsrow { margin-bottom: 8px; }
+  #v-where #w-scope { min-height: 0; margin: 0 0 10px; font-size: 12px; }
+  #v-where #w-scope b { color: var(--text); font-weight: 600; }
+  #v-where select, #v-where .ghost { font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
+  #v-where select { flex: 1; min-width: 0; }
+  #v-where .ghost { cursor: pointer; }
+  #v-where #w-detail { border-top: 1px solid var(--line); padding-top: 12px; font-size: 12.5px; }
+  #v-where #w-detail h2 { font-size: 14px; margin: 0 0 2px; }
+  #v-where #w-detail h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 12px 0 3px; font-weight: 600; }
+  #v-where #w-detail p { margin: 0 0 4px; }
+  #v-where #w-detail .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
+  #v-where #w-detail a { color: inherit; }
+  #v-where #w-detail ul { margin: 0; padding-left: 16px; }
+  #v-where #w-detail li { margin-bottom: 3px; }
+  #v-where .hint { color: var(--text-2); }
+  #v-where table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  #v-where th, #v-where td { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+  #v-where th { color: var(--text-2); font-weight: 600; font-size: 11.5px; }
+  #v-where .foot { color: var(--text-2); font-size: 12px; margin-top: 12px; }
+  #v-where #w-moves { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; font-size: 12.5px; }
+  #v-where #w-moves[hidden] { display: none; }
+  #v-where #w-moves h3 { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin: 0 0 4px; font-weight: 600; }
+  #v-where #w-moves ul { margin: 0; padding: 0; list-style: none; }
+  #v-where #w-moves li { margin-bottom: 6px; }
+  #v-where #w-moves p { margin: 4px 0 0; }
+  #v-where #w-moves .ev { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
+  /* ==== A narrow screen: one column that scrolls. The answer, then the choices, then the table or the picture, then the
+     detail of what is chosen in it. Nothing is laid over anything else; the header stays at the top. */
+  @media (max-width: 899px) {
+    html, body { height: auto; min-height: 100%; }
+    html { scroll-padding-top: 72px; }  /* what the keyboard reaches is never left under the header */
+    body { overflow: visible; }
+    #top { position: sticky; height: auto; flex-wrap: wrap; gap: 0 12px; padding: 0 14px; }
+    #top nav a { min-height: 44px; padding: 0 8px; }
+    #top .live { order: 9; flex-basis: 100%; margin: -4px 0 8px; }
+    #theme { min-height: 34px; }
+    .view[inert] { display: none; }
+    .view { display: flex; flex-direction: column; }
+    .view .lede, .view .sheet, #v-breaks #b-wrap, #v-where #w-map, .view .legend { position: static; }
+    #v-breaks #b-panel, #v-where #w-panel { display: contents; }
+    /* the answer strip's parts take their own places: the answer first, then the choices, the picture and its key */
+    .view .lede { display: contents; }
+    .lede h1 { order: 1; padding: 16px 16px 0; }
+    .lede .answer { order: 1; margin: 0; padding: 6px 16px 0; }
+    .lede .stats { order: 1; margin: 0; padding: 12px 16px 14px; border-bottom: 1px solid var(--line); }
+    .view .legend { order: 3; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+    .lede .grp { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 14px; }
+    .lede .stat b { font-size: 24px; }
+    .view .choices { order: 2; padding: 14px 16px 2px; border-bottom: 1px solid var(--line); }
+    #v-breaks #b-wrap { order: 3; height: min(72vh, 640px); min-height: 400px; }
+    #v-where #w-map { order: 3; height: 62vh; min-height: 360px; touch-action: pan-y; }
+    .view .sheet { order: 3; padding: 12px 16px 20px; overflow-x: auto; }
+    body[data-show="table"] #v-breaks #b-wrap, body[data-show="table"] #v-where #w-map { display: none; }
+    .view .told { order: 4; padding: 14px 16px 32px; }
+    /* in one column nothing sits beside the note to keep still: it takes only its own lines */
+    #b-lensnote > span:not(.is), #w-note > span:not(.is) { display: none; }
+    /* a table too wide for the screen becomes one card a row, each value under its column's name */
+    #v-breaks .sheet :is(table, tbody, tr, td), #v-where .sheet :is(table, tbody, tr, td) { display: block; }
+    #v-breaks .sheet tr:has(th), #v-where .sheet tr:has(th) { display: none; }
+    #v-breaks .sheet tr, #v-where .sheet tr { padding: 9px 0; border-bottom: 1px solid var(--line); }
+    #v-breaks .sheet td, #v-where .sheet td { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 1px 0; border: 0; overflow-wrap: anywhere; }
+    #v-breaks .sheet td::before, #v-where .sheet td::before { content: attr(data-label); color: var(--text-2); font-size: 11.5px; padding-top: 1px; }
+    #v-breaks .sheet td:first-child, #v-where .sheet td:first-child { font-weight: 600; }
+    /* a finger needs more than a pointer */
+    .seg button { padding: 12px 4px; }
+    #v-breaks select, #v-breaks .ghost, #v-where select, #v-where .ghost { min-height: 42px; font-size: 14px; }
+  }
+  @media (max-width: 599px) { #top .brand { display: none; } }
+</style>
+</head>
+<body>
+<header id="top">
+  <span class="brand">sovereign-stack</span>
+  <nav aria-label="Views">
+    <a data-view="breaks" href="#view=breaks">What breaks</a>
+    <a data-view="where" href="#view=where">Where it runs</a>
+  </nav>
+  <span class="grow"></span>
+  <p class="live" id="live-breaks" hidden></p>
+  <p class="live" id="live-where" hidden></p>
+  <button id="theme" aria-pressed="true">Dark theme</button>
+  <p class="sr-only" id="said" aria-live="polite"></p>
+</header>
+<main>
+<section class="view" id="v-breaks" data-view="breaks" aria-label="What breaks">
+<header class="lede" id="b-lede">
+  <h1 id="b-h1">What breaks if it goes dark</h1>
+  <p class="answer" id="b-answer"></p>
+  <div class="stats" id="b-stats"></div>
+</header>
+<div id="b-wrap"><svg id="b-g" tabindex="-1" role="group" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why" aria-describedby="b-howto"></svg></div>
+<ul class="legend" id="b-legend" aria-label="How to read the graph" hidden></ul>
+<p class="sr-only" id="b-howto">Left and right arrows move between columns, up and down through the bars in one. Each one's detail is in the panel. Enter keeps it open, Escape lets it go.</p>
+<div class="sheet" role="region" tabindex="0" id="b-table" aria-label="Every file on the path, as a table"></div>
+
+<aside id="b-panel" aria-label="Choices and detail">
+  <div class="choices">
+  <div class="row"><select id="b-ws" aria-label="Workspace"></select></div>
+  <p class="note" id="b-scope" hidden></p>
+  <div class="row"><select id="b-org" aria-label="Organisation"></select></div>
+  <p class="note" id="b-unreached" hidden></p>
+  <div class="row">
+    <select id="b-repo" aria-label="Project"></select>
+    <button class="ghost" id="b-replay" title="Play the drawing again" aria-label="Play the drawing again">↻</button>
+  </div>
+  <div class="seg" role="group" aria-label="Colour by">
+    <button data-lens="runs" aria-pressed="false">Runs in</button>
+    <button data-lens="signs" aria-pressed="false">Sign with</button>
+    <button data-lens="controls" aria-pressed="true">Controlled by</button>
+  </div>
+  <p class="lens-note" id="b-lensnote"></p>
+  <div class="key" id="b-key"></div>
+  <div class="seg two" role="group" aria-label="Show as" data-show-switch>
+    <button data-show="picture" aria-pressed="true">Graph</button>
+    <button data-show="table" aria-pressed="false">Table</button>
+  </div>
+  </div>
+  <div class="told">
+  <h2 class="sr-only">Detail</h2>
+  <div id="b-detail"></div>
+  <div id="b-moves" hidden></div>
+  <details class="about"><summary>About these numbers</summary><div class="fold">
+  <p class="foot" id="b-note"></p>
+  <p class="foot" id="b-foot"></p>
+  </div></details>
+  </div>
+</aside>
+</section>
+<section class="view" id="v-where" data-view="where" aria-label="Where it runs">
+<header class="lede" id="w-lede">
+  <h1>Where it runs, who you sign with, who controls it</h1>
+  <p class="answer" id="w-sub"></p>
+  <div class="stats"><div class="grp" id="w-stats"></div></div>
+</header>
+<svg id="w-map" tabindex="-1" role="group" aria-label="Map of where each dependency runs and which company controls it" aria-describedby="w-howto">
+  <g id="w-land"></g>
+  <g id="w-arcs"></g>
+  <g id="w-dock"></g>
+  <g id="w-pins"></g>
+  <g id="w-who"></g>
+</svg>
+<ul class="legend" id="w-legend" aria-label="How to read the map" hidden></ul>
+
+<p class="sr-only" id="w-howto">Arrow keys move to the nearest dependency or company that way on the map. Each one's detail is in the panel. Enter keeps it open, Escape lets it go. Plus and minus zoom.</p>
+<div class="sheet" role="region" tabindex="0" id="w-table" aria-label="Every dependency, as a table"></div>
+<aside id="w-panel" aria-label="Choices and detail">
+  <div class="choices">
+  <div class="row" id="w-wsrow"><select id="w-ws" aria-label="Workspace"></select></div>
+  <p class="lens-note" id="w-scope" hidden></p>
+  <div class="row">
+    <select id="w-repo" aria-label="Project"></select>
+    <button class="ghost" id="w-zoom" title="Switch between Europe and the world">Show Europe</button>
+  </div>
+  <div class="seg" role="group" aria-label="Colour by">
+    <button data-lens="runs" aria-pressed="false">Runs in</button>
+    <button data-lens="signs" aria-pressed="false">Sign with</button>
+    <button data-lens="controls" aria-pressed="true">Controlled by</button>
+  </div>
+  <p class="lens-note" id="w-note"></p>
+  <div class="key" id="w-key"></div>
+  <div class="lens-note" id="w-more" hidden></div>
+  <div class="seg two" role="group" aria-label="Show as" data-show-switch>
+    <button data-show="picture" aria-pressed="true">Map</button>
+    <button data-show="table" aria-pressed="false">Table</button>
+  </div>
+  </div>
+  <div class="told">
+  <h2 class="sr-only">Detail</h2>
+  <div id="w-detail"></div>
+  <div id="w-moves" hidden></div>
+  <p class="foot" id="w-foot"></p>
+  </div>
+</aside>
+</section>
+</main>
+
+<script>
+// The shell. Both views are drawn and kept up to date all the time; only one is shown. What the reader has
+// chosen lives in one link (#view=…&ws=…&repo=…&org=…), so it survives a switch between the views and can be
+// passed on. Each view writes its own choices into the link through SHELL.link and reads the link back as before.
+const SHELL = (() => {
+  const VIEWS = { breaks: 'What breaks if it goes dark', where: 'Where it runs, who you sign with, who controls it' };
+  const ORDER = ['view', 'ws', 'repo', 'org', 'lens', 'show'];
+  const read = () => new URLSearchParams(location.hash.slice(1));
+  const viewOf = h => VIEWS[h.get('view')] ? h.get('view') : 'breaks';
+  // A narrow screen opens on the table, a wide one on the picture; a choice the reader makes is kept in the link
+  const narrow = matchMedia('(max-width: 899px)');
+  const showOf = h => ['table', 'picture'].includes(h.get('show')) ? h.get('show') : narrow.matches ? 'table' : 'picture';
+  const tidy = h => { const out = new URLSearchParams();
+    ORDER.concat([...h.keys()].filter(k => !ORDER.includes(k))).forEach(k => { if (h.get(k)) out.set(k, h.get(k)); });
+    return out; };
+  const shell = { top: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top')) || 44, view: viewOf(read()), show: showOf(read()), narrow,
+    touch: matchMedia('(hover: none) and (pointer: coarse)') };  // a finger, with nothing to point: the hints say tap
+  // A view or a picture that was not shown may have no size, and the legend comes and goes with the picture:
+  // once shown, the views are laid out again. The map keeps where it was looking unless its box changed size.
+  const relayout = () => requestAnimationFrame(() => dispatchEvent(new Event('resize')));
+  // the tabs link to the other view with every other choice kept
+  const tabs = () => document.querySelectorAll('#top nav a').forEach(a => {
+    const h = read(); h.set('view', a.dataset.view);
+    a.href = '#' + tidy(h);
+    if (a.dataset.view === shell.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  const show = () => {
+    document.querySelectorAll('.view').forEach(v => { v.inert = v.dataset.view !== shell.view; });
+    document.body.dataset.view = shell.view; document.title = VIEWS[shell.view]; tabs(); reflect();
+    shell.say(shell.view, answer(shell.view));
+  };
+  // Picture or table: one choice for both views, kept in the link
+  const reflect = () => {
+    document.body.dataset.show = shell.show;
+    document.querySelectorAll('[data-show-switch] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.show === shell.show));
+  };
+  document.querySelectorAll('[data-show-switch] button').forEach(b => b.addEventListener('click', () => {
+    shell.show = b.dataset.show; shell.link({ show: shell.show === (narrow.matches ? 'table' : 'picture') ? '' : shell.show }); reflect(); relayout();
+  }));
+  narrow.addEventListener('change', () => { shell.show = showOf(read()); reflect(); });
+  // a link to the other view, with every choice kept but the ones given
+  shell.href = patch => { const h = read(); for (const [k, v] of Object.entries(patch)) if (v) h.set(k, v); else h.delete(k); return '#' + tidy(h); };
+  shell.link = patch => {
+    const h = read(); h.set('view', shell.view);
+    for (const [k, v] of Object.entries(patch)) if (v) h.set(k, v); else h.delete(k);
+    // a document with no address of its own (a preview) cannot have one written: the page draws all the same
+    try { history.replaceState(null, '', '#' + tidy(h)); } catch (e) {}
+    tabs();
+  };
+  // Served by serve.py, the view on screen asks for its data first and the other a moment later, unless the view
+  // on screen needs it: What breaks colours by where a dependency runs, or who you sign with, from the map's data.
+  const needs = view => view === 'where' && shell.view === 'breaks' && ['runs', 'signs'].includes(read().get('lens'));
+  shell.start = (view, ask) => view === shell.view || needs(view) ? ask() : setTimeout(ask, 1500);
+  // What one view has read and the other can use: the map's data, for What breaks.
+  shell.data = {};
+  shell.share = (name, data) => { shell.data[name] = data; dispatchEvent(new Event('shell:data')); };
+  // Where a view's picture starts: under the header and under the view's answer. The answer's height is read once
+  // it is written, and handed to the styles, so the picture and the table sit right under it.
+  // Fade a picture in: drawn in its 'pre' state, then let go once the browser has shown a frame. A page that shows
+  // no frames (a hidden tab, some screenshot tools) is let go by a timer instead, so the picture is never left blank.
+  // Only the latest fade of an element lets it go: an earlier one's timer does not cut a later one short.
+  const fades = new WeakMap();
+  shell.fadeIn = el => {
+    const turn = (fades.get(el) || 0) + 1, go = () => { if (fades.get(el) === turn) el.classList.remove('pre'); };
+    fades.set(el, turn); el.classList.add('pre'); el.getBoundingClientRect();
+    requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 400);
+  };
+  // A short sentence for screen readers when what is on screen changes: the new answer, or what was kept open.
+  // Said only when it differs from the last, and only for the view on screen.
+  let said = '', pending = 0;
+  shell.say = (view, text) => { if (view !== shell.view || !text) return; clearTimeout(pending);
+    pending = setTimeout(() => { if (text === said) return; said = text; document.getElementById('said').textContent = text; }, 150); };
+  // the answer above the picture is said whenever it changes, and when its view comes on screen
+  const answer = view => { const l = document.querySelector(`#v-${view} .lede`);
+    return l ? [l.querySelector('h1'), l.querySelector('.answer')].map(x => x ? x.textContent.trim() : '').filter(Boolean).join('. ') : ''; };
+  document.querySelectorAll('.view').forEach(v => new MutationObserver(() => shell.say(v.dataset.view, answer(v.dataset.view)))
+    .observe(v.querySelector('.lede'), { subtree: true, childList: true, characterData: true }));
+  // A picture is one stop in the tab order. Tab reaches it; the arrows go through what is drawn in it, left to
+  // right and then top to bottom, among the items in view; Enter or Space keeps one open, Escape lets it go.
+  // Reaching an item does what pointing at it does. Call the returned function's held() before a drawing and
+  // the function itself, with what held() said, after it.
+  shell.rove = (svg, sel, on, how = {}) => {
+    let last = null;
+    const id = el => el.dataset.node || el.dataset.target || el.dataset.link;
+    const items = () => { const box = svg.getBoundingClientRect();
+      return [...svg.querySelectorAll(sel)].map(el => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom)
+        .sort((a, b) => Math.round(a.r.left / 24) - Math.round(b.r.left / 24) || a.r.top - b.r.top).map(x => x.el); };
+    // after a drawing: one item is the tab stop, the one reached last if it is still there; and if the keyboard
+    // was in the picture when it was drawn again, it is put back on that item rather than lost to the page
+    const mark = held => { const all = items(), same = el => id(el) === last, keep = all.find(same) || [...svg.querySelectorAll(sel)].find(same) || all[0];
+      svg.querySelectorAll('[data-rove]').forEach(el => el.setAttribute('tabindex', el === keep ? '0' : '-1'));
+      if (held && keep) keep.focus({ preventScroll: true });
+    };
+    mark.held = () => svg.contains(document.activeElement) && document.activeElement !== svg;
+    // the item an arrow leads to. In columns: up and down stay in the column, left and right go to the next column's
+    // item nearest in height. Otherwise: the nearest item that lies more that way than across.
+    const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, Math.round(r.left / 24)]; };
+    const toward = (all, el, [dx, dy]) => {
+      const [x, y, col] = mid(el);
+      if (how.columns) {
+        const at = all.map(e => [e, ...mid(e)]);
+        if (dy) return (dy > 0 ? at.filter(a => a[3] === col && a[2] > y + 1).sort((a, b) => a[2] - b[2]) : at.filter(a => a[3] === col && a[2] < y - 1).sort((a, b) => b[2] - a[2])).map(a => a[0])[0];
+        const cols = [...new Set(at.map(a => a[3]))].sort((a, b) => a - b), next = cols[cols.indexOf(col) + dx];
+        return next === undefined ? null : at.filter(a => a[3] === next).sort((a, b) => Math.abs(a[2] - y) - Math.abs(b[2] - y))[0][0];
+      }
+      let best = null, score = Infinity;
+      for (const e of all) { if (e === el) continue; const [ex, ey] = mid(e), along = (ex - x) * dx + (ey - y) * dy, across = Math.abs((ex - x) * dy) + Math.abs((ey - y) * dx);
+        if (along > 1 && along >= across * 0.5 && along + across * 2 < score) { best = e; score = along + across * 2; } }
+      return best;
+    };
+    svg.addEventListener('focusin', e => { const el = e.target.closest(sel); if (!el) return; last = id(el); mark(); on.reach(el); });
+    svg.addEventListener('focusout', e => { if (!svg.contains(e.relatedTarget)) on.leave(); });
+    svg.addEventListener('keydown', e => {
+      const el = e.target.closest(sel); if (!el) return;
+      const all = items(), step = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
+      if (step) { e.preventDefault(); const t = toward(all, el, step); if (t) t.focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const t = all[e.key === 'Home' ? 0 : all.length - 1]; if (t) t.focus(); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); on.keep(el); }
+      // Escape lets go of what was kept and of what is reached: the picture lights fully again and the panel shows the whole
+      else if (e.key === 'Escape') { on.keep(null); on.leave(); }
+    });
+    return mark;
+  };
+  // Each table cell carries its column's name, for a narrow screen that shows a row as a card. The roles keep it
+  // read as a table there, where a table laid out as blocks would otherwise be read as plain text.
+  document.querySelectorAll('.view .sheet').forEach(sheet => new MutationObserver(() => sheet.querySelectorAll('table').forEach(t => {
+    t.setAttribute('role', 'table'); const names = [...t.querySelectorAll('tr:first-child th')].map(th => th.textContent);
+    t.querySelectorAll('tr').forEach(tr => { tr.setAttribute('role', 'row');
+      [...tr.children].forEach((c, i) => { c.setAttribute('role', c.tagName === 'TH' ? 'columnheader' : 'cell'); if (c.tagName === 'TD') c.dataset.label = names[i] || ''; }); });
+  })).observe(sheet, { childList: true }));
+  // A legend: [glyph, words] pairs, the glyph an SVG fragment in a 28 by 14 box, drawn in the secondary text colour
+  shell.legend = (view, items) => { const el = document.getElementById(view[0] + '-legend'); el.hidden = !items.length;
+    el.innerHTML = items.map(([glyph, words]) => `<li><svg width="28" height="14" viewBox="0 0 28 14" aria-hidden="true">${glyph}</svg>${words}</li>`).join(''); };
+  // the glyphs both views share
+  shell.glyph = {
+    ribbon: (extra = '') => `<path d="M0,3C12,3 16,6 28,6L28,11C16,11 12,8 0,8Z" fill="currentColor" ${extra}/>`,
+    line: (extra = '') => `<path d="M0,7H28" fill="none" stroke="currentColor" ${extra}/>`,
+    mark: c => `<circle cx="7" cy="7" r="6.5" fill="var(--surface)" stroke="var(--text)" stroke-width="1.3"/><text x="7" y="10.5" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text)">${c}</text>`,
+  };
+  shell.below = view => { const s = document.getElementById('v-' + view), h = s.querySelector('.lede').offsetHeight, k = s.querySelector('.legend');
+    s.style.setProperty('--lede', h + 'px'); s.style.setProperty('--key', (k && getComputedStyle(k).position === 'fixed' && getComputedStyle(k).display !== 'none' ? k.offsetHeight : 0) + 'px'); return shell.top + h; };
+  addEventListener('hashchange', () => { shell.view = viewOf(read()); shell.show = showOf(read()); show(); relayout(); });
+  addEventListener('DOMContentLoaded', show);
+  const theme = document.getElementById('theme');
+  const paint = () => theme.setAttribute('aria-pressed', document.documentElement.dataset.theme === 'dark');
+  theme.addEventListener('click', () => {
+    const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; paint();
+    try { localStorage.setItem('theme', r.dataset.theme); } catch (e) {}
+  });
+  paint();
+  return shell;
+})();
+
+// ==== What breaks
+(function () {
+// The data: baked in by pages.py. serve.py serves this page with none, and the view then asks for it (see the end).
+const BAKED = /*DATA:breaks*/null;
+let D, EU, WS, READS;
+// The moves an agent has made in a grown store, from serve.py; a baked page has none. A grown store holds no
+// workspaces, so a constructed example is known there by the move that read it from under fixtures/.
+let MOVES = [], FIXED = new Map();
+function take(data, moves = []) {
+  D = data; EU = new Set(D.eu); MOVES = moves;
+  FIXED = new Map(MOVES.filter(m => (m.path || '').startsWith('fixtures/')).map(m => [m.path.split('/').pop(), m.path]));
+  // Workspaces: one store, read through a mapping the graph holds. With one chosen, only its repositories are
+  // counted; a call that leaves it, or comes in from another, is kept and named after the other workspace.
+  WS = D.workspaces || { workspaces: [], of: { Repo: {} }, crossings: [] };
+  READS = [...new Set(Object.values(D.answers).flatMap(a => a.fronts.map(f => f.read)))].sort();
+}
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const svg = $('#b-g'), LEFT = 200, RIGHT = 170, LABEL = 140, TOP = 64, BOTTOM = 40, BAR = 10, GAP = 20, MINH = 12, PITCH = 6, HOSTW = 170;
+const state = { org: null, ws: '', repo: '', lens: 'controls', hover: null, pinned: null };
+// Colour by: the same three choices as Where it runs. Controlled by is the organisation this page is about, so one
+// colour; the other two are read band by band, for the dependency the code names, from Where it runs' data.
+const LENSES = {
+  runs: { note: () => 'Each band by where the dependency the code names runs, taken only from a region the code or its deploy config writes down. Grey: no region written down, or more than one.',
+          labels: ['runs in the EU', 'runs outside the EU', 'no region in the code, or several'] },
+  signs: { note: () => 'Each band by the company an EU customer signs the contract with for the dependency the code names, at the address its own terms or a public register give. Grey: not stated, or more than one.',
+           labels: ['sign with an EU entity', 'sign with one outside the EU', 'not stated, or several'] },
+  controls: { note: () => `Every band leads to ${state.org || 'the organisation'}, so one colour: where it is incorporated.`,
+              labels: ['incorporated in the EU', 'incorporated outside the EU', 'incorporation not stated'] },
+};
+let M = null;  // the model on screen
+
+const wsOf = repo => WS.of.Repo[repo] || null;
+const wsLabel = key => (WS.workspaces.find(w => w.key === key) || { label: 'no workspace' }).label;  // a constructed example says so in its label
+const where = repo => wsLabel(wsOf(repo));
+const inWs = repo => !state.ws || wsOf(repo) === state.ws;
+// a repository of a workspace marked as a constructed example: said by name wherever all workspaces are read together
+const built = repo => (WS.workspaces.find(w => w.key === wsOf(repo)) || {}).constructed === true || FIXED.has(repo);
+const origin = repo => wsOf(repo) || !FIXED.has(repo) ? `In ${esc(where(repo))}.` : `A constructed example, read from ${esc(FIXED.get(repo))}.`;
+const mark = repo => !state.ws && built(repo) ? ' · constructed example' : '';
+const named = repo => esc(repo) + (state.ws && !inWs(repo) ? ' (in ' + esc(where(repo)) + ')' : '');
+const onward = x => x.onward || [];
+const inView = repo => inWs(repo) && (!state.repo || repo === state.repo);
+
+const orgClass = name => { const o = D.orgs[name], c = o && o.incorporated_in !== 'unknown' ? o.incorporated_in : null; return c ? (EU.has(c) ? 'eu' : 'out') : 'unk'; };
+// One repository's use of one named dependency, coloured under the lens from Where it runs' data. A bar or band
+// that several put there takes their colour when they agree, and grey when they do not or when nothing is stated.
+const euClass = country => country ? (EU.has(country) ? 'eu' : 'out') : 'unk';
+function originClass([repo, service, place], W) {
+  if (state.lens === 'runs') {
+    if (place !== undefined) return euClass(place && W.places[place] ? W.places[place].country : null);
+    const found = W.assets.filter(a => a.repo === repo && a.service === service).map(a => euClass(a.place && W.places[a.place] ? W.places[a.place].country : null));
+    return new Set(found).size === 1 ? found[0] : 'unk';
+  }
+  const direct = (W.services[service] || []).find(c => c.hops === 0), o = direct && W.orgs[direct.op];
+  return euClass(o ? (o.eu_in || o.default_in || (o.incorporated_in !== 'unknown' ? o.incorporated_in : null) || o.located_in) : null);
+}
+function tint(x) {
+  if (state.lens === 'controls') return orgClass(state.org);
+  const W = SHELL.data.where; if (!W) return 'unk';
+  const seen = new Set([...x.origins].map(o => originClass(o.split('|'), W)));
+  return seen.size === 1 ? [...seen][0] : 'unk';
+}
+function lensPanel() {
+  const L = LENSES[state.lens], waiting = state.lens !== 'controls' && !SHELL.data.where;
+  $('#b-lensnote').innerHTML = Object.entries(LENSES).map(([k, x]) => `<span${k === state.lens ? ' class="is"' : ' aria-hidden="true"'}>${esc(x.note() + (k === state.lens && waiting ? ' Reading where each dependency runs; grey until then.' : ''))}</span>`).join('');
+  $('#b-key').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<span class="${c}"><i class="sw"></i>${L.labels[i]}</span>`).join('');
+  document.querySelectorAll('#b-panel [data-lens]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
+}
+// A lens changes only colour: what is drawn stays, and what was kept open stays open
+function recolour() {
+  const swap = (el, c) => { el.classList.remove('eu', 'out', 'unk'); el.classList.add(c); };
+  const flat = new Set(['repo', 'feature', 'caller', 'elsewhere']);
+  svg.querySelectorAll('.band[data-link], .rail[data-link], .wire[data-link]:not(.calls)').forEach(el => { const l = M.links.find(x => x.id === el.dataset.link); if (l) swap(el, tint(l)); });
+  svg.querySelectorAll('rect.bar[data-node]').forEach(el => { const n = M.byId.get(el.dataset.node); if (n && !flat.has(n.kind)) swap(el, tint(n)); });
+}
+function setLens(lens) { if (!LENSES[lens]) return; state.lens = lens; SHELL.link({ lens }); lensPanel(); if (M) { recolour(); table(); detail(); } }
+const fileCount = a => new Set(a.rows.filter(r => inWs(r.repo)).map(r => r.repo + '|' + r.file)).size;
+// What an account read found in front: one entry per repository and hostname, whatever chain it is on.
+const frontsOf = (a, keep = inView) => { const seen = new Set(); return a.fronts.filter(f => keep(f.repo) && !seen.has(f.repo + '|' + f.host) && seen.add(f.repo + '|' + f.host)); };
+const through = f => f.mode === 'proxied';
+const how = f => through(f) ? 'requests pass through it' : 'it answers the name only';
+const pen = document.createElement('canvas').getContext('2d');
+const textWidth = (text, px, weight = 400) => { pen.font = `${weight} ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`; return pen.measureText(text).width; };
+
+// ---- the model: nodes and links for one organisation, optionally one repository
+function build() {
+  const A = D.answers[state.org];
+  const nodes = new Map(), links = new Map();
+  const node = (id, kind, label, dist) => {
+    let n = nodes.get(id);
+    if (!n) nodes.set(id, n = { id, kind, label, dist: 0, files: new Set(), hosts: new Set(), fronts: [], ext: 0, q: [], dots: [], in: [], out: [], origins: new Set() });
+    if (dist != null) n.dist = Math.max(n.dist, dist);
+    return n;
+  };
+  const link = (a, b, kind) => {
+    const id = a.id + '>' + b.id + '|' + kind;
+    let l = links.get(id);
+    if (!l) { links.set(id, l = { id, a, b, kind, files: new Set(), calls: new Set(), sure: new Set(), ext: 0, rows: [], meta: [], origins: new Set() }); a.out.push(l); b.in.push(l); }
+    return l;
+  };
+  // the provider chain as nodes: services, then the organisation, then whoever acquired it
+  const chainNodes = chain => {
+    const names = chain.slice();
+    if (names[names.length - 1] !== state.org) names.push(state.org);
+    const firstOrg = chain.length - 1;
+    return names.map((name, i) => node((i < firstOrg ? 'S:' : 'O:') + name, i < firstOrg ? 'service' : 'org', name, names.length - 1 - i));
+  };
+  const hopMeta = (row, i, a, b) => {
+    if (row.rels && i < row.rels.length) return { rel: row.rels[i], source: row.sources[i], date: row.dates[i], note: row.notes[i], role: row.rels[i] === 'OPERATED_BY' ? row.role : null };
+    const acq = D.acquired.find(q => q.org === a.label && q.by === b.label) || {};
+    return { rel: 'ACQUIRED_BY', source: acq.source, date: acq.date };
+  };
+  const reaches = new Set();  // "repo|service" for every service on a chain that repository's code is on
+
+  for (const row of A.rows) {
+    if (!inView(row.repo)) continue;
+    const fk = row.repo + '|' + row.file;
+    const path = [node('R:' + row.repo, 'repo', row.repo), node('F:' + row.repo + '|' + row.feature, 'feature', row.feature), ...chainNodes(row.chain)];
+    path.forEach(n => n.files.add(fk));
+    const from = row.repo + '|' + row.chain[0]; path.slice(2).forEach(n => n.origins.add(from));
+    row.chain.slice(0, -1).forEach(s => reaches.add(row.repo + '|' + s));
+    for (let i = 0; i + 1 < path.length; i++) {
+      const l = link(path[i], path[i + 1], i < 2 ? 'use' : 'hop');
+      l.files.add(fk); l.rows.push(row); l.origins.add(from);
+      if (row.mode === 'call') l.calls.add(fk);
+      if (!row.candidate) l.sure.add(fk);  // a use the code confirms; a candidate only the documents name
+      if (i >= 2 && !l.meta.length) l.meta.push(hopMeta(row, i - 2, path[i], path[i + 1]));
+    }
+  }
+  for (const d of A.deploys) {
+    if (!inView(d.repo)) continue;
+    const path = [node('R:' + d.repo, 'repo', d.repo), ...chainNodes(d.chain)];
+    const from = d.repo + '|' + d.chain[0]; path.slice(1).forEach(n => n.origins.add(from));
+    const dl = link(path[0], path[1], 'deploy'); dl.meta.push(d); dl.origins.add(from);
+    for (let i = 1; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'hop'); l.origins.add(from); if (!l.meta.length) l.meta.push(hopMeta(d, i - 1, path[i], path[i + 1])); }
+  }
+  // What an account read found in front of a repository: repository -> hostname -> the provider's chain.
+  // Not in the code, so it adds hostnames to a bar and never files.
+  for (const f of A.fronts) {
+    if (!inView(f.repo)) continue;
+    const host = node('H:' + f.host, 'host', f.host), path = [node('R:' + f.repo, 'repo', f.repo), host, ...chainNodes(f.chain)];
+    host.through = host.through || through(f);
+    const from = f.repo + '|' + f.service; path.slice(1).forEach(n => n.origins.add(from));
+    path.forEach(n => { n.hosts.add(f.host); if (!n.fronts.some(x => x.repo === f.repo && x.host === f.host)) n.fronts.push(f); });
+    for (let i = 0; i + 1 < path.length; i++) {
+      const l = link(path[i], path[i + 1], i < 2 ? 'front' : 'hop'); l.origins.add(from);
+      if (i >= 2) { if (!l.meta.length) l.meta.push(hopMeta(f, i - 2, path[i], path[i + 1])); continue; }
+      if (!l.meta.some(x => x.repo === f.repo && x.host === f.host)) l.meta.push(f);
+      l.through = l.through || through(f);
+    }
+  }
+  for (const g of A.regions) {
+    if (!inView(g.repo)) continue;
+    const from = g.repo + '|' + g.service + '|' + (g.place || '');  // a region the repository names: where it runs is stated
+    const path = [node('R:' + g.repo, 'repo', g.repo), node('S:' + g.service, 'service', g.service, 2),
+                  node('G:' + g.code, 'region', g.code + (g.place ? ' · ' + g.place : ''), 1), node('O:' + state.org, 'org', state.org, 0)];
+    for (let i = 0; i + 1 < path.length; i++) { const l = link(path[i], path[i + 1], 'region'); l.ext += g.files; l.meta.push(g); l.origins.add(from); }
+    path.forEach(n => { n.ext += g.files; n.origins.add(from); });
+  }
+  for (const b of A.behind) { const n = nodes.get('R:' + b.repo); if (n) n.dots.push({ hops: b.hops, n: b.files }); }
+  // A call can lead on: every call on the way is a row of its own, and a repository that only passes one on is drawn
+  // like any other caller, with no files. Nearest the organisation first, so its bar is there before its own callers arrive.
+  for (const x of [...A.across].sort((a, b) => onward(a).length - onward(b).length)) {
+    let callee = nodes.get('R:' + x.callee);
+    // a crossing out: the file that calls is in this workspace, the app it calls is deployed from another.
+    // The call is kept; the other repository is drawn as a bar of its own, with no files, under its workspace's name.
+    if (!callee && state.ws && inView(x.caller) && !inWs(x.callee)) callee = node('X:' + x.callee, 'elsewhere', x.callee);
+    if (!callee) continue;
+    let caller = nodes.get('R:' + x.caller);
+    if (!caller) {
+      caller = node('R:' + x.caller, 'caller', x.caller);
+      caller.elsewhere = !inWs(x.caller);  // a crossing in: its files are another workspace's and are not counted here
+      if (x.behind && !caller.elsewhere) caller.dots.push({ hops: 0, n: x.behind });
+    }
+    link(caller, callee, 'calls').meta.push(x);
+  }
+  for (const q of D.questions) {
+    if (q.status !== 'open') continue;
+    let n = null;
+    if (q.about === 'Org' && q.name === state.org) n = nodes.get('O:' + q.name);
+    else if (q.about === 'Service') n = nodes.get('S:' + q.name);
+    else if (q.about === 'Asset' && reaches.has(q.repo + '|' + q.name)) n = nodes.get('S:' + q.name);
+    else if (q.about === 'Repo' && q.kind === 'operator') { const r = nodes.get('R:' + q.name); if (r && r.kind === 'repo') r.settings = (r.settings || []).concat(q); }
+    if (n && n.kind !== 'region') n.q.push(q);
+  }
+  return { A, nodes: [...nodes.values()], links: [...links.values()], byId: nodes };
+}
+
+// ---- the legend under the graph: each kind of mark the drawing holds, in a few words. Colour is the lens's, in the panel.
+function marks(m) {
+  const G = SHELL.glyph, links = k => m.links.filter(l => l.kind === k), bands = m.links.filter(l => !['calls', 'front', 'deploy', 'region'].includes(l.kind));
+  const fronts = links('front'), items = [];
+  if (bands.some(l => !(l.files.size && !l.calls.size))) items.push([G.ribbon('opacity=".45"'), 'files that call it, as thick as their number']);
+  if (bands.some(l => l.files.size && !l.calls.size)) items.push([G.ribbon('fill-opacity=".13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3"'), 'files that only fetch a file from it']);
+  if (bands.some(l => l.files.size && l.calls.size && !l.sure.size)) items.push([G.ribbon('fill-opacity=".3" stroke="currentColor" stroke-width="1.4" stroke-dasharray="8 3 1.5 3"'), 'a candidate: only the documents name it']);
+  if (links('region').length) items.push([G.ribbon('fill-opacity=".13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.5 3"'), 'a region the repository names, not counted']);
+  if (links('deploy').length) items.push([G.line('stroke-width="1.6" stroke-dasharray="6 4"'), 'deployed on it, where no file calls it']);
+  if (links('calls').length) items.push([G.line('stroke-width="1.3" stroke-dasharray="3 4"') + '<path d="M23,3L28,7L23,11" fill="none" stroke="currentColor" stroke-width="1.3"/>', 'a call from another workspace']);
+  if (m.nodes.some(n => n.kind === 'elsewhere' || n.elsewhere)) items.push(['<rect x="9" y="1" width="10" height="12" rx="2" fill="var(--surface)" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/>', 'a repository in another workspace']);
+  const rail = dash => G.line(`stroke-width="4.2"${dash}`) + '<path d="M0,7H28" stroke="var(--surface)" stroke-width="1.6"/>';
+  if (fronts.some(l => l.through)) items.push([rail(''), 'a hostname an account read: requests pass through it']);
+  if (fronts.some(l => !l.through)) items.push([rail(' stroke-dasharray="5 5"'), 'a hostname an account read: it answers the name only']);
+  if (m.nodes.some(n => (n.dots || []).some(d => d.n))) items.push([[[4, 4, .9], [10, 4, .7], [4, 10, .9], [10, 10, .5], [16, 7, .35]].map(([x, y, o]) => `<circle cx="${x}" cy="${y}" r="2" fill="currentColor" opacity="${o}"/>`).join(''),
+    '+N files that import their way in, fainter further off']);
+  if (m.nodes.some(n => n.q.length || n.settings)) items.push([G.mark('?'), 'not known: an open question']);
+  if (m.nodes.some(n => n.kind === 'region')) items.push([G.mark('✓'), 'found by the agent, checked in the file']);
+  SHELL.legend('breaks', items);
+}
+
+// ---- layout: columns by distance from the organisation, heights by number of files
+function layout(m) {
+  const left = new Set(['repo', 'caller', 'elsewhere', 'feature', 'host']), hasHosts = m.nodes.some(n => n.kind === 'host');
+  const maxDist = Math.max(1, ...m.nodes.filter(n => !left.has(n.kind)).map(n => n.dist));
+  // a hostname is a long label: with hostnames on screen the columns keep room for one, and the page scrolls sideways if it must
+  SHELL.below('breaks');
+  const box = $('#b-wrap'), nCols = 3 + maxDist, H = Math.max(360, box.clientHeight);
+  m.links.forEach(l => l.w = Math.max(l.files.size, l.ext));
+  m.nodes.forEach(n => {
+    n.col = n.kind === 'repo' || n.kind === 'caller' || n.kind === 'elsewhere' ? 0 : n.kind === 'feature' || n.kind === 'host' ? 1 : 2 + maxDist - n.dist;
+    n.v = n.files.size + n.ext;  // a file on two chains is one file: its bands overlap on the bar rather than stack
+    n.dotN = n.dots.reduce((s, d) => s + d.n, 0);
+    n.dotRows = n.dotN ? Math.min(n.dotN, Math.max(4, Math.min(12, Math.ceil(n.dotN / 20)))) : 0;
+    n.dotCols = n.dotN ? Math.ceil(n.dotN / n.dotRows) : 0;
+  });
+  // Each column takes the room its own labels need, not an equal share: a repository's name is longer than a folder's.
+  // What is left over is shared out evenly; with too little, the columns give up to 15% and the longest labels
+  // are shortened. Past that the graph scrolls sideways rather than print one label over another.
+  const strong = n => n.kind === 'repo' || n.kind === 'org';
+  const wants = n => n.kind === 'host' ? HOSTW : textWidth(n.label, 12, strong(n) ? 650 : 400) + (n.v ? textWidth(' · ' + n.v, 11) : 0);
+  // a folder is the least of a path: its column gives up its room first
+  const need = Array.from({ length: nCols - 1 }, (_, c) => BAR + 22 + Math.min(c === 1 && !hasHosts ? 90 : LABEL, Math.max(40, ...m.nodes.filter(n => n.col === c).map(wants))));
+  const org = m.nodes.find(n => n.col === nCols - 1);
+  const right = org ? Math.min(RIGHT, BAR + 14 + Math.max(textWidth(org.label, 12, 650), org.ext ? textWidth(`${org.files.size}, and ${org.ext} more by region`, 11) : textWidth(' · ' + org.v, 11) + textWidth(org.label, 12, 650))) : RIGHT;
+  const lx = m.nodes.some(n => n.dotN) ? LEFT : 90, sum = need.reduce((a, b) => a + b, 0);
+  const W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + sum * .85)), span = W - lx - right;
+  const gaps = need.map(g => span >= sum ? g + (span - sum) / (nCols - 1) : g * span / sum);
+  m.colX = [lx]; gaps.forEach(g => m.colX.push(m.colX[m.colX.length - 1] + g));
+  const x0 = lx, x1 = m.colX[nCols - 1];
+  m.nodes.forEach(n => n.x = m.colX[n.col]);
+  const cols = Array.from({ length: nCols }, (_, c) => m.nodes.filter(n => n.col === c));
+  const avail = H - TOP - BOTTOM;
+  const first = Math.max(2, Math.min(32, ...cols.filter(c => c.length).map(c => (avail - (c.length - 1) * GAP) / Math.max(1, c.reduce((s, n) => s + n.v, 0)))));
+  const size = u => {
+    m.links.forEach(l => l.t = l.kind === 'deploy' || l.kind === 'calls' || l.kind === 'front' ? 0 : Math.max(1.5, l.w * u));
+    m.nodes.forEach(n => {
+      n.h = Math.max(MINH, n.v * u);
+      n.slot = Math.max(n.h, n.dotRows * PITCH, n.kind === 'host' ? 32 : 0);  // a hostname's label has two lines, one each side of its line
+    });
+    return Math.max(...cols.map(c => c.reduce((s, n) => s + n.slot, 0) + Math.max(0, c.length - 1) * GAP));
+  };
+  let unit = first;
+  for (let i = 0; i < 6 && size(unit) > avail && unit > 1.2; i++) unit = Math.max(1.2, unit * Math.min(.97, avail / size(unit)));
+  m.unit = unit;
+  const order = { repo: 0, caller: 1, elsewhere: 2 };
+  cols[0].sort((a, b) => order[a.kind] - order[b.kind] || a.label.localeCompare(b.label));
+  let tallest = 0, mid = 0;
+  cols.forEach((col, c) => {
+    if (c === 1) col.sort((a, b) => a.in[0].a.y - b.in[0].a.y || a.label.localeCompare(b.label));
+    if (c > 1) {
+      const centre = n => { const ls = n.in.filter(l => l.a.col < c); return ls.length ? ls.reduce((s, l) => s + (l.a.y + l.a.h / 2) * Math.max(1, l.w), 0) / ls.reduce((s, l) => s + Math.max(1, l.w), 0) : 1e9; };
+      col.forEach(n => n.pull = centre(n));
+      col.sort((a, b) => a.pull - b.pull || a.label.localeCompare(b.label));
+    }
+    const total = col.reduce((s, n) => s + n.slot, 0) + Math.max(0, col.length - 1) * GAP;
+    tallest = Math.max(tallest, total);
+    let y = c ? Math.max(TOP, Math.min(mid - total / 2, TOP + avail - total)) : TOP + Math.max(0, (avail - total) / 2);
+    col.forEach(n => { n.top = y; n.y = y + (n.slot - n.h) / 2; y += n.slot + GAP; });
+    if (!c) { const own = col.filter(n => n.kind === 'repo'); mid = own.length ? (own[0].top + own[own.length - 1].top + own[own.length - 1].slot) / 2 : TOP + avail / 2; }
+  });
+  // where each band leaves and enters a bar: stacked in the order of what it leads to
+  m.nodes.forEach(n => {
+    for (const [side, far] of [['out', 'b'], ['in', 'a']]) {
+      const ls = n[side].filter(l => l.t).sort((p, q) => (p[far].y + p[far].h / 2) - (q[far].y + q[far].h / 2));
+      const sum = ls.reduce((s, l) => s + l.t, 0), last = ls.length ? ls[ls.length - 1].t : 0;
+      const squeeze = sum > n.h + .5 ? Math.max(0, (n.h - last) / (sum - last)) : 1;
+      let y = Math.max(0, (n.h - sum) / 2);
+      ls.forEach(l => { l[side === 'out' ? 'ya' : 'yb'] = n.y + Math.max(0, Math.min(y * squeeze, n.h - l.t)); y += l.t; });
+      // the lines an account read adds have no thickness: they spread along the bar
+      const fs = n[side].filter(l => l.kind === 'front').sort((p, q) => (p[far].y + p[far].h / 2) - (q[far].y + q[far].h / 2));
+      fs.forEach((l, i) => l[side === 'out' ? 'ya' : 'yb'] = n.y + n.h * (i + 1) / (fs.length + 1));
+    }
+  });
+  m.W = W; m.H = Math.max(H, TOP + tallest + BOTTOM); m.nCols = nCols; m.maxDist = maxDist; m.x0 = x0; m.x1 = x1;
+}
+
+// ---- drawing
+function ribbon(l) {
+  const xa = l.a.x + BAR, xb = l.b.x, mx = (xa + xb) / 2;
+  return `M${xa},${l.ya}C${mx},${l.ya} ${mx},${l.yb} ${xb},${l.yb}L${xb},${l.yb + l.t}C${mx},${l.yb + l.t} ${mx},${l.ya + l.t} ${xa},${l.ya + l.t}Z`;
+}
+const dotsLeft = n => n.x - 8 - n.dotCols * PITCH;
+const arcX = n => dotsLeft(n) - (n.dotN ? 40 : 8);
+// what a bar is called when it is reached by keyboard: its name, what it is, and how many files are on it
+const KINDS = { repo: 'repository', caller: 'repository that calls one that reaches it', elsewhere: 'repository in another workspace', feature: 'folder',
+  host: 'hostname', service: 'service', org: 'organisation', region: 'region a repository names' };
+const said = n => [n.label, KINDS[n.kind], n.files.size ? plural(n.files.size, 'file', 'files') : ''].filter(Boolean).join(', ');
+function render(animate) {
+  const held = rove.held();
+  const m = M, c = orgClass(state.org), lc = tint;
+  svg.setAttribute('width', m.W); svg.setAttribute('height', m.H); svg.setAttribute('viewBox', `0 0 ${m.W} ${m.H}`);
+  const delay = col => `--d:${((m.nCols - 1 - col) * 0.16).toFixed(2)}s`;
+  let h = '';
+  // column heads
+  const head = (x, text, anchor = 'start') => `<text class="head" x="${x}" y="${TOP - 34}" text-anchor="${anchor}">${text}</text>`;
+  const colX = col => m.colX[col];
+  if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, 'files that import them', 'end');
+  const hosts = m.nodes.some(n => n.kind === 'host'), features = m.nodes.some(n => n.kind === 'feature');
+  const named = m.nodes.filter(n => n.col === 2), inCode = named.some(n => n.in.some(l => l.kind !== 'front')), inFront = named.some(n => n.in.some(l => l.kind === 'front'));
+  h += head(colX(0), 'repository') + head(colX(1), hosts ? (features ? 'folder · hostname' : colX(1) - colX(0) > 210 ? 'hostname, by an account' : 'hostname') : 'folder') +
+       head(colX(2), inFront ? (inCode ? 'named in the code · in front' : 'in front of it') : m.nCols < 5 ? 'named in the code' : colX(m.nCols - 1) - colX(2) > 340 ? 'named in the code, then what stands behind it' : 'provider chain') + head(colX(m.nCols - 1), 'organisation');
+  // what a label may take before it meets the next column
+  const roomAt = c => c < m.nCols - 1 ? colX(c + 1) - colX(c) - BAR - 16 : m.W - colX(c) - BAR - 10, room = roomAt(0);
+  const fit = (text, px, weight, w) => { if (textWidth(text, px, weight) <= w) return text; let t = text; while (t.length > 3 && textWidth(t + '…', px, weight) > w) t = t.slice(0, -1); return t + '…'; };
+  // a line an account read adds runs level past the labels of its column before it turns, so it crosses no text
+  const lead = col => Math.min((colX(1) - colX(0) - BAR) * .72, 14 + Math.max(0, ...m.nodes.filter(n => n.col === col && n.out.some(l => l.kind === 'front'))
+    .map(n => n.kind === 'host' ? Math.max(textWidth(n.label, 12), textWidth(n.through ? 'requests pass through it' : 'it answers the name only', 11)) : textWidth(n.label, 12, 650) + 30)));
+  const leads = [lead(0), lead(1)];
+
+  for (const l of m.links) {
+    if (l.kind === 'calls') {
+      const xa = arcX(l.a), xb = arcX(l.b), ya = l.a.top + l.a.slot / 2, yb = l.b.top + l.b.slot / 2, bow = Math.min(xa, xb) - 26 - Math.min(40, Math.abs(ya - yb) / 6);
+      const d = `M${xa},${ya}C${bow},${ya} ${bow},${yb} ${xb},${yb}`;
+      h += `<path class="wire calls" data-link="${esc(l.id)}" style="${delay(0)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>` +
+           `<path class="wire calls" data-link="${esc(l.id)}" style="stroke-dasharray:none" d="M${xb - 5},${yb - 4}L${xb},${yb}L${xb - 5},${yb + 4}"/>`;
+    } else if (l.kind === 'front') {
+      const xa = l.a.x + BAR, xb = l.b.x, xs = xa + leads[l.a.col], mx = (xs + xb) / 2, d = `M${xa},${l.ya}L${xs},${l.ya}C${mx},${l.ya} ${mx},${l.yb} ${xb},${l.yb}`;
+      h += `<g class="rail ${lc(l)}${l.through ? '' : ' named'}" data-link="${esc(l.id)}" style="${delay(l.b.col)}"><path class="o" d="${d}"/><path class="i" d="${d}"/></g><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
+    } else if (l.kind === 'deploy') {
+      if ([...l.b.files].some(f => f.startsWith(l.a.label + '|'))) continue;
+      const xa = l.a.x + BAR, xb = l.b.x, ya = l.a.y + l.a.h + 5, yb = l.b.y + l.b.h + 5, mx = (xa + xb) / 2;
+      const d = `M${xa - BAR / 2},${l.a.y + l.a.h}L${xa - BAR / 2},${ya}C${mx},${ya} ${mx},${yb} ${xb + BAR / 2},${yb}L${xb + BAR / 2},${l.b.y + l.b.h}`;
+      h += `<path class="wire ${lc(l)}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${d}"/><path class="hit" data-link="${esc(l.id)}" d="${d}"/>`;
+    } else {
+      const kind = l.kind === 'region' ? ' found' : (l.files.size && !l.calls.size ? ' fetch' : l.files.size && !l.sure.size ? ' cand' : '');
+      h += `<path class="band ${lc(l)}${kind}" data-link="${esc(l.id)}" style="${delay(l.b.col)}" d="${ribbon(l)}"/>`;
+    }
+  }
+  for (const n of m.nodes) {
+    // one dot per file that imports its way to a file on the path; nearest first, fainter with distance
+    if (n.dotN) {
+      const depth = n.dots.slice().sort((a, b) => a.hops - b.hops).flatMap(d => Array(d.n).fill(d.hops));
+      const y0 = n.top + (n.slot - n.dotRows * PITCH) / 2;
+      depth.forEach((hops, i) => {
+        const cx = n.x - 8 - Math.floor(i / n.dotRows) * PITCH - PITCH / 2, cy = y0 + (i % n.dotRows) * PITCH + PITCH / 2;
+        h += `<circle class="dot" data-node="${esc(n.id)}" cx="${cx}" cy="${cy}" r="2" style="opacity:${hops ? Math.max(.25, .95 - hops * .2) : .5};--d:${(m.nCols * 0.16 + (hops || 1) * 0.18).toFixed(2)}s"/>`;
+      });
+      h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
+    }
+    const kind = n.kind === 'elsewhere' || n.elsewhere ? 'hollow elsewhere' : n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
+    h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : lc(n)}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
+    const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
+    if (n.kind === 'host') {  // the name above its line and, below it in plain words, what the provider does for it
+      let name = n.label; const words = n.through ? 'requests pass through it' : 'it answers the name only';
+      while (name.length > 4 && textWidth(name, 12) > roomAt(1)) name = name.slice(0, -2).replace(/.$/, '…');
+      h += `<text class="label" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 - 7}"><title>${esc(n.label)}</title>${esc(name)}` +
+           (textWidth(words, 11) <= roomAt(1) ? `<tspan class="n" x="${n.x + BAR + 6}" dy="21">${words}</tspan>` : '') + `</text>`;
+      continue;
+    }
+    let count = n.kind === 'elsewhere' ? ` · in ${esc(where(n.label))}`
+      : n.kind === 'caller' ? ` · calls ${esc([...new Set(n.out.map(l => l.b.label))].join(', '))}` + (n.elsewhere ? ` · from ${esc(where(n.label))}` : '')
+      : n.files.size ? ` · ${n.files.size}` + (n.ext && n.kind === 'org' ? `, and ${n.ext} more by region` : '') + (n.out.some(l => l.kind === 'deploy') ? ', deployed on it' : '')
+      : n.ext ? ` · ${n.ext}` : n.out.some(l => l.kind === 'deploy') ? ' · deployed on it' : '';
+    // hostnames are named as hostnames, beside any count of files and never added to it; a repository's own are drawn next to it
+    if (n.hosts.size && n.kind !== 'repo') count += (count ? ', ' : ' · ') + plural(n.hosts.size, 'hostname', 'hostnames');
+    // a constructed example is named on its bar where the words fit before the next column; its detail says so either way
+    if (n.kind === 'caller' || n.kind === 'repo' && textWidth(n.label, 12, 650) + textWidth(count + mark(n.label), 11) <= room) count += mark(n.label);
+    // the organisation stands in the last column, by the right edge: what does not fit beside its name goes under it
+    const under = n.kind === 'org' && count && textWidth(n.label, 12, 650) + textWidth(count, 11) > m.W - n.x - BAR - 14;
+    // a label stays in its own column: the count goes first (the panel and the table keep it), then the name is shortened
+    let name = n.label;
+    if (n.kind !== 'org') {
+      const r = roomAt(n.col), weight = strong ? 650 : 400;
+      if (textWidth(name, 12, weight) + textWidth(count, 11) > r) count = '';
+      name = fit(name, 12, weight, r);
+    }
+    h += `<text class="label${strong}" data-label="${esc(n.id)}" x="${n.x + BAR + 6}" y="${n.y + n.h / 2 + 4}">${name !== n.label ? `<title>${esc(n.label)}</title>` : ''}${esc(name)}` +
+         (under ? `<tspan class="n" x="${n.x + BAR + 6}" dy="15">${count.replace(/^ · /, '')}</tspan>` : `<tspan class="n">${count}</tspan>`) + `</text>`;
+    const marks = [];
+    if (n.q.length) marks.push(['?', plural(n.q.length, 'open question', 'open questions')]);
+    if (n.settings) marks.push(['?', plural(n.settings.length, 'setting', 'settings') + ' with nobody evidenced behind']);
+    if (n.kind === 'region') marks.push(['✓', 'found by the agent, quote checked against the file']);
+    marks.forEach(([glyph, title], i) => {
+      h += `<g class="mark" data-node="${esc(n.id)}" data-mark="${esc(n.id)}" transform="translate(${n.x + BAR / 2 + i * 15},${n.y - 9})"><title>${esc(title)}</title><circle r="6.5"/><text y="3.5">${glyph}</text></g>`;
+    });
+  }
+  if (!m.nodes.length) h = `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2}" text-anchor="middle">Nothing in ${state.ws ? esc(wsLabel(state.ws)) : 'the scanned code'} reaches ${esc(state.org)}.</text>`;
+  svg.innerHTML = h;
+  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    SHELL.fadeIn(svg);
+  }
+  highlight(); rove(held);
+}
+
+// what a hovered bar or band is connected to: everything upstream of it and everything downstream
+function connected(sel) {
+  const on = { nodes: new Set(), links: new Set() };
+  const walk = (n, side, far) => { if (on.nodes.has(side + n.id)) return; on.nodes.add(side + n.id); on.nodes.add(n.id); n[side].forEach(l => { on.links.add(l.id); walk(l[far], side, far); }); };
+  if (sel.node) { const n = M.byId.get(sel.node); if (n) { walk(n, 'in', 'a'); walk(n, 'out', 'b'); } }
+  if (sel.link) { const l = M.links.find(l => l.id === sel.link); if (l) { on.links.add(l.id); walk(l.a, 'in', 'a'); walk(l.b, 'out', 'b'); } }
+  if (sel.chain) { const x = longest(); if (x) { const fk = last(x) + '|' + x.file, names = new Set(onChain(x));
+    M.links.forEach(l => { if (l.files.has(fk) || (l.kind === 'calls' && names.has(l.a.label) && names.has(l.b.label))) { on.links.add(l.id); on.nodes.add(l.a.id); on.nodes.add(l.b.id); } }); } }
+  return on;
+}
+function highlight() {
+  const sel = state.hover || state.pinned;
+  svg.classList.toggle('dim', !!sel);
+  if (!sel) return;
+  const on = connected(sel);
+  svg.querySelectorAll('[data-link]').forEach(el => el.classList.toggle('on', on.links.has(el.dataset.link)));
+  svg.querySelectorAll('[data-node]').forEach(el => el.classList.toggle('on', on.nodes.has(el.dataset.node)));
+  svg.querySelectorAll('[data-label]').forEach(el => el.classList.toggle('on', on.nodes.has(el.dataset.label)));
+}
+
+// ---- the panel
+// One entry per file, with each piece of evidence found in it under its name: a file is named once, as it is counted once.
+const reason = b => { const i = (b || '').indexOf(': '); return i < 0 ? [b || '', ''] : [b.slice(0, i), b.slice(i + 2)]; };
+const evidence = (rs, shared) => { const r = rs[0];
+  return `<li><b>${state.repo ? '' : esc(r.repo) + '/'}${esc(r.file)}</b>${rs.every(x => x.mode === 'download') ? ' <span class="hint">(fetches a file, does not call)</span>' : ''}` +
+    rs.map(x => `<div class="ev">${esc(x.evidence)} (${esc(x.via)})<br>${shared && reason(x.basis)[0] === shared ? 'confirmed at ' + esc(reason(x.basis)[1]) : 'because ' + esc(x.basis)}<br>${esc(x.confidence)} confidence` +
+      (x.alt_local ? `<br>local alternative documented: ${esc(x.alt_local)}` : '') + (x.candidate ? `<br><b>a candidate</b>, ${esc(x.candidate)}` : '') + '</div>').join('') + '</li>'; };
+function rowsList(rows, limit = 6) {
+  const seen = new Set(), files = new Map();
+  for (const r of rows) { const k = r.repo + '|' + r.file + '|' + r.via; if (seen.has(k)) continue; seen.add(k);
+    const f = r.repo + '|' + r.file; files.set(f, [...(files.get(f) || []), r]); }
+  // the reason most lines give, with the line that confirms it: said once, above them; each line keeps where
+  const list = [...files.values()], tally = new Map();
+  list.slice(0, limit).flat().forEach(x => { const [k, at] = reason(x.basis); if (at) tally.set(k, (tally.get(k) || 0) + 1); });
+  const [shared, times] = [...tally].sort((a, b) => b[1] - a[1])[0] || ['', 0];
+  return (times > 1 ? `<p class="hint">Where a line says “confirmed at”: because ${esc(shared)}, at that line.</p>` : '') + `<ul>${list.slice(0, limit).map(rs => evidence(rs, times > 1 ? shared : '')).join('')}</ul>` + (list.length > limit ? `<p class="hint">and ${plural(list.length - limit, 'more file', 'more files')}; the table lists every one.</p>` : '');
+}
+// Questions often give the same reason after the question ("No region is written …"): it is said once, after them.
+function questionList(qs) {
+  const split = q => { const i = q.text.indexOf('? '); return i < 0 ? [q.text, ''] : [q.text.slice(0, i + 1), q.text.slice(i + 2)]; };
+  const by = new Map(); qs.forEach(q => { const why = split(q)[1]; if (why) by.set(why, [...(by.get(why) || []), q.id]); });
+  const shared = new Map([...by].filter(([, ids]) => ids.length > 1));
+  const and = ids => ids.length > 1 ? ids.slice(0, -1).join(', ') + ' and ' + ids[ids.length - 1] : ids[0];
+  return `<ul>${qs.map(q => `<li><span class="qid">${esc(q.id)}</span> ${esc(shared.has(split(q)[1]) ? split(q)[0] : q.text)}${q.looks ? ` <span class="hint">(searched ${q.looks}×, nothing found)</span>` : ''}</li>`).join('')}</ul>` +
+    [...shared].map(([why, ids]) => `<p class="hint">${ids.length === qs.length ? 'For each' : 'For ' + esc(and(ids))}: ${esc(why)}</p>`).join('');
+}
+function orgFacts(name) {
+  const o = D.orgs[name]; if (!o) return '';
+  const where = o.incorporated_in !== 'unknown' ? `incorporated in ${esc(o.incorporated_in)}` : 'incorporated in a place its sources do not state' + (o.located_in ? `; address given: ${esc(o.located_in)}` : '');
+  return `<p><b>${esc(o.entity || o.name)}</b>: ${where}.</p>` +
+    (o.eu_entity ? `<p>EU customers contract with ${esc(o.eu_entity)} (${esc(o.eu_in || '')}${o.eu_law ? ', ' + esc(o.eu_law) + ' law' : ''}).</p>` : '') +
+    `<p class="ev">${esc(o.source)}, read ${esc(o.as_of)}</p>`;
+}
+// what an account read found in front: each hostname, what the provider does for it, the app it leads to, and the evidence
+function frontList(fs, limit = 8) {
+  return `<ul>${fs.slice(0, limit).map(f => `<li><b>${esc(f.host)}</b> → app ${esc(f.app)}${state.repo ? '' : ' (' + esc(f.repo) + ')'}: ${how(f)}` +
+    `<div class="ev">${esc(f.evidence)}${f.basis ? '<br>leads to the app because ' + esc(f.basis) : ''}</div></li>`).join('')}</ul>` +
+    (fs.length > limit ? `<p class="hint">and ${fs.length - limit} more; the table lists every one.</p>` : '');
+}
+const frontNote = fs => `<p class="hint">Not in the code: a hostname in a connected account leads to an app the repository deploys. Account read ${esc([...new Set(fs.map(f => f.read))].sort().join(', '))}; it may have changed since.</p>`;
+const hopText = (l, x) => {
+  const verb = { ROUTES_TO: 'routes to', SERVES: 'serves', HOSTED_ON: 'is hosted on', OPERATED_BY: x.role && x.role !== 'operator' ? `is made by (${x.role})` : 'is operated by', ACQUIRED_BY: 'was acquired by' }[x.rel] || x.rel;
+  const src = x.rel === 'OPERATED_BY' ? 'from the seed table; see the organisation for its source' : x.source ? `${x.source}, ${x.rel === 'ACQUIRED_BY' ? 'on' : 'read'} ${x.date || 'an unrecorded date'}` : 'no source on record for this hop';
+  return `<p>${esc(l.a.label)} <b>${verb}</b> ${esc(l.b.label)}.</p>${x.note ? `<p class="hint">${esc(x.note)}</p>` : ''}<p class="ev">${esc(src)}</p>`;
+};
+// Lines of the project's own prose the agent recorded about a service, for the repositories these rows are in.
+function docsFor(rows, services) {
+  const repos = new Set(rows.map(r => r.repo));
+  const docs = (D.documents || []).filter(d => repos.has(d.repo) && (d.names || []).some(x => services.includes(x)));
+  return docs.length ? '<h3>The project\'s documents say</h3><ul>' + docs.map(d => `<li><span class="ev">${esc(d.evidence)}</span>: “${esc(d.quote)}”` +
+    `${d.setting ? ' (on ' + esc(d.setting) + ')' : ''}</li>`).join('') + '</ul><p class="hint">Recorded by the agent and checked against the file. They change nothing the code shows.</p>' : '';
+}
+function linkDetail(l) {
+  if (l.kind === 'calls') { const x = l.meta[0];
+    return `<h2>${esc(x.caller)} calls ${esc(x.callee)}</h2><p>${plural(x.files, 'file names', 'files name')} the address of an app that ${esc(x.callee)} deploys (${esc(x.apps.join(', '))})` +
+      (x.behind ? `; ${plural(x.behind, 'more file imports', 'more files import')} them, up to ${x.deepest} imports away` : '') + `.</p><p class="ev">${esc(x.example)}</p>` +
+      (onward(x).length ? `<p>${esc(x.callee)} does not reach ${esc(state.org)} itself; it calls on: ${[x.callee, ...onward(x)].map(named).join(' → ')}, which does.</p>` : '') +
+      (state.ws && wsOf(x.caller) !== wsOf(x.callee) ? `<p><b>Crosses from ${esc(where(x.caller))} into ${esc(where(x.callee))}.</b> Files outside ${esc(wsLabel(state.ws))} are not counted here.</p>` : '') +
+      `<p class="hint">The call reaches whatever ${esc(x.callee)}'s code reaches. Which request needs which provider is not modelled.</p>`; }
+  if (l.kind === 'front') { const host = l.a.kind === 'host' ? l.a : l.b, s = l.meta[0].service;
+    return `<h2>${esc(s)} is in front of ${esc(host.label)}</h2><p>${host.through ? `Requests for this name pass through ${esc(s)}` : `${esc(s)} answers this name only`}.</p>` + frontNote(l.meta) + frontList(l.meta); }
+  if (l.kind === 'deploy') return `<h2>${esc(l.a.label)} is deployed on ${esc(l.b.label)}</h2>` +
+    `<ul>${l.meta.map(d => `<li class="ev">${esc(d.evidence)}${d.detail ? ' (' + esc(d.detail) + ')' : ''}</li>`).join('')}</ul>` +
+    `<p class="hint">A deploy config in the repository. Whether that deployment is live today is not in the code.</p>`;
+  if (l.kind === 'region') { const g = l.meta[0];
+    return `<h2>${esc(g.service)} runs in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}</h2><p>By the repository's own account, for ${esc(g.repo)}: ${plural(g.files, 'file', 'files')}. ` +
+      `The provider's own chain does not lead to ${esc(state.org)}; the region does.</p><p class="ev">${esc(g.evidence)}: "${esc(g.text)}"</p>` +
+      `<p class="hint">${g.confidence === 'agent' ? 'Found by the agent; the quoted line was checked against the file before the graph changed.' : esc(g.confidence) + ' confidence'}</p>`; }
+  const head = `<h2>${esc(l.a.label)} → ${esc(l.b.label)}</h2>`;
+  const fetch = l.files.size - l.calls.size;
+  const unsure = l.files.size - l.sure.size;
+  const count = `<p>${plural(l.files.size, 'file', 'files')}` + (fetch ? (l.calls.size ? `; ${fetch} of them only fetch files from it` : ': fetched from, never called') : '') +
+    (unsure ? `; ${unsure === l.files.size ? (unsure === 1 ? 'it reaches' : 'all of them reach') : unsure + ' of them reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms` : '') + `.</p>`;
+  const names = [...l.a.hosts].filter(x => l.b.hosts.has(x)).length;  // hostnames an account read puts on this hop: said beside the files, never added to them
+  const front = names ? `<p>${l.files.size ? 'Also on it, not in the code' : 'Not in the code'}: ${plural(names, 'hostname', 'hostnames')} from an account read.</p>` : '';
+  return head + (l.kind === 'hop' ? l.meta.map(x => hopText(l, x)).join('') : '') + (names && !l.files.size ? '' : count) + front + (l.rows.length ? '<h3>Evidence</h3>' + rowsList(l.rows) : '') +
+    docsFor(l.rows, [l.a.label, l.b.label]);
+}
+function nodeDetail(n) {
+  let h = `<h2>${esc(n.label)}</h2>`;
+  const rows = [...new Set(n.in.concat(n.out).flatMap(l => l.rows))];
+  if ((n.kind === 'repo' || n.kind === 'caller') && mark(n.label)) h += `<p class="hint">${origin(n.label)}</p>`;
+  if (n.kind === 'org') h += orgFacts(n.label);
+  if (n.kind === 'service') { const s = D.services[n.label] || {}; h += `<p>${esc(s.kind || '')} service${s.operators && s.operators.length ? ', ' + esc(s.operators.join('; ').replace(/\.$/, '')) : ''}.</p>`;
+    if (n.col === 2 && n.in.some(l => l.kind === 'use')) h += `<p class="go"><a href="${SHELL.href({ view: 'where', dep: n.label })}">Where ${esc(n.label)} runs, who you sign with →</a></p>`; }
+  if (n.kind === 'region') return linkDetail(n.in[0]);
+  if (n.kind === 'host') return linkDetail(n.out[0]);
+  if (n.kind === 'elsewhere') return h + `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}. Its code reaches ${esc(state.org)}; its files are not counted here.</p>` + n.in.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
+  if (n.kind === 'caller') return h + (n.elsewhere ? `<p>In ${esc(where(n.label))}, not in ${esc(wsLabel(state.ws))}: its files are not counted here.</p>` : '') + `<p>Does not reach ${esc(state.org)} itself. ${n.out.some(l => onward(l.meta[0]).length) ? 'It calls an app whose repository calls on to one that does.' : 'It calls a repository that does.'}</p>` + n.out.map(l => linkDetail(l).replace(/<h2>.*?<\/h2>/, '')).join('');
+  if (n.files.size) h += `<p>${plural(n.files.size, 'file', 'files')} on the path to ${esc(state.org)}.</p>`;
+  if (n.kind === 'service') h += docsFor(rows, [n.label]);
+  if (n.kind === 'repo') {
+    if (n.dotN) h += `<p>${plural(n.dotN, 'more file sits', 'more files sit')} behind them through imports: ${n.dots.slice().sort((a, b) => a.hops - b.hops).map(d => `${d.n} at ${d.hops}`).join(', ')} imports away.</p>`;
+    n.out.filter(l => l.kind === 'deploy').forEach(l => h += `<p>Deployed on ${esc(l.b.label)}: <span class="ev">${esc(l.meta.map(d => d.evidence).join('; '))}</span></p>`);
+    n.in.filter(l => l.kind === 'calls').forEach(l => h += `<p>Called by ${esc(l.a.label)}.</p>`);
+    if (n.settings) h += fold('settings', 'Settings with nobody evidenced behind', n.settings.length, `<p class="hint">So possibly further paths.</p>` + questionList(n.settings));
+  }
+  if (n.q.length) h += fold('nq', 'Not evidenced', n.q.length, questionList(n.q));
+  if (rows.length && n.kind !== 'org') h += '<h3>Evidence</h3>' + rowsList(rows, 4);
+  if (n.fronts.length) { const pass = n.fronts.filter(through).length;
+    h += `<h3>In front of it</h3><p>${plural(n.fronts.length, 'hostname', 'hostnames')}: ${pass} with requests passing through ${esc(n.fronts[0].service)}, ${n.fronts.length - pass} where it answers the name only.</p>` + frontNote(n.fronts) + frontList(n.fronts, 6); }
+  return h;
+}
+// The view's answer, above the picture: the question for the organisation chosen, one sentence, and its numbers.
+// With all workspaces read together, the count includes repositories written for this project: the sentence says how many.
+const made = (files, n) => { if (state.ws || state.repo || !files) return '';
+  const k = [...files.files].filter(fk => built(fk.split('|')[0])).length;
+  return !k ? '' : k === n ? ` ${n === 1 ? 'It is' : 'All of them are'} in constructed examples.` : ` ${k} of the ${n} ${k === 1 ? 'is in a constructed example' : 'are in constructed examples'}.`; };
+function lede() {
+  const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
+  const n = files ? files.files.size : 0, unsure = files ? [...files.files].filter(f => !m.links.some(l => l.sure.has(f))).length : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
+  const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
+  $('#b-h1').textContent = `What breaks if ${state.org} goes dark`;
+  const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
+  const none = !m.nodes.length;  // nothing reaches it: no path, so nothing on one to count
+  // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
+  $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length ? '<p class="cap">In the code</p>' : '') +
+    [[n, n === 1 ? 'file reaches it' : 'files reach it'], [none ? '—' : behind, behind === 1 ? 'more file imports its way to them' : 'more files import their way to them'], [none ? '—' : questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') + '</div>' +
+    (fronts.length ? `<div class="grp"><p class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</p>` +
+      [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') + '</div>' : '');
+  // the sentence: how many files, in what, and the first company on their way to it, most files first
+  const fetchOnly = files && [...files.files].every(f => !m.links.some(l => l.calls.has(f)));
+  const scope = state.repo ? `<b>${esc(state.repo)}</b>` : state.ws ? `the workspace <b>${esc(wsLabel(state.ws))}</b>` : 'the scanned code';
+  const first = new Map();
+  m.links.filter(l => l.kind === 'use' && l.a.kind === 'feature').forEach(l => first.set(l.b, new Set([...(first.get(l.b) || []), ...l.files])));
+  const named = [...first].sort((a, b) => b[1].size - a[1].size || a[0].label.localeCompare(b[0].label)).map(([s]) => s.kind === 'org' ? 'directly' : esc(s.label));
+  const list = named.length > 4 ? named.slice(0, 3).join(', ') + ` and ${named.length - 3} more` : named.length > 1 ? named.slice(0, -1).join(', ') + ' and ' + named[named.length - 1] : named[0];
+  const elsewhere = state.ws && reach(A) === NOTHING ? reachedFrom(A) : null;
+  $('#b-answer').innerHTML = elsewhere
+    ? `No code in the workspace <b>${esc(wsLabel(state.ws))}</b> reaches ${esc(state.org)}. ` + (elsewhere.length
+      ? `Code in ${elsewhere.map(w => `<a href="${SHELL.href({ view: 'breaks', ws: w.key, repo: '' })}">${esc(w.label)}</a>`).join(' and ')} does.`
+      : 'No code in any workspace does: the store knows it as a provider only.')
+    : !n
+    ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
+    : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` + made(files, n) +
+      (unsure ? ` ${unsure === n ? (n === 1 ? 'It reaches' : 'All of them reach') : unsure + ' of the ' + n + ' reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms.` : '') +
+      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
+}
+// The longest chain on screen: imports up to the file that calls, each further call from the called app's repository,
+// then the file that reaches the provider. The panel lists it; the graph can light its path.
+const last = x => x.reaches_from || x.callee, onChain = x => [x.caller, x.callee, ...(x.onward_repos || []), last(x)];
+const longest = () => { const A = M.A;
+  return (state.ws ? (A.longest_in || {})[state.ws] || [] : A.longest).find(x => (state.ws || M.byId.has('R:' + last(x))) && (!state.repo || onChain(x).includes(state.repo))); };
+// What is open in the panel stays open as the detail is drawn again
+const opened = new Set();
+const fold = (k, name, count, body) => `<details data-k="${k}"${opened.has(k) ? ' open' : ''}><summary>${name}<span class="n">${count}</span></summary><div class="fold">${body}</div></details>`;
+function overview() {
+  const m = M, A = m.A, questions = new Map(m.nodes.flatMap(x => x.q).map(q => [q.id, q]));
+  const fronts = frontsOf(A);
+  let h = !m.nodes.length ? '' : `<p class="start">${SHELL.touch.matches ? 'Tap a bar or a band to see the evidence behind it.' : 'Point at a bar or a band to see the evidence behind it. Click to keep it open.'}</p>`;
+  const regions = A.regions.filter(g => inView(g.repo));
+  if (regions.length) h += fold('regions', 'Regions the repositories name', regions.length, regions.map(g => `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
+    `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`).join(''));
+  if (fronts.length) h += fold('fronts', 'In front of it', fronts.length, frontNote(fronts) + frontList(fronts));
+  if (questions.size) h += fold('questions', 'Not evidenced, on this path', questions.size, questionList([...questions.values()]));
+  // one workspace: the calls that leave it and the calls that come in, each named after the other workspace
+  if (state.ws) {
+    const out = A.across.filter(x => inView(x.caller) && !inWs(x.callee));
+    const outAside = A.aside.filter(a => a.callee && inView(a.repo) && !inWs(a.callee));
+    const into = A.across.filter(x => !inWs(x.caller) && inView(x.callee)).map(x => ({ repo: x.caller, callee: x.callee, files: x.files, example: x.example, script: false }))
+      .concat(A.aside.filter(a => a.callee && !inWs(a.repo) && inView(a.callee)).map(a => ({ ...a, script: true })));
+    if (out.length || outAside.length) h += fold('out', 'Crosses into another workspace', out.length + outAside.length, '<ul class="ev">' +
+      out.map(x => `<li>${esc(x.caller)} calls ${esc(x.callee)}, in ${esc(where(x.callee))}: ${plural(x.files, 'file', 'files')}, e.g. ${esc(x.example)}` +
+        (onward(x).length ? `; ${esc(x.callee)} does not reach it itself, it calls on: ${[x.callee, ...onward(x)].map(named).join(' → ')}` : '') + '</li>').join('') +
+      outAside.map(a => `<li>${esc(a.repo)} calls ${esc(a.callee)}, in ${esc(where(a.callee))}: ${plural(a.files, 'script', 'scripts')} set aside (benchmark, probe or spike), e.g. ${esc(a.example)}</li>`).join('') +
+      `</ul><p class="hint">The call is kept. It reaches ${esc(state.org)} through the other workspace's code, whose files are not counted here.</p>`);
+    if (into.length) h += fold('into', 'Called from another workspace', into.length, '<ul class="ev">' +
+      into.map(a => `<li>${esc(a.repo)}, in ${esc(where(a.repo))}, calls ${esc(a.callee)}: ${plural(a.files, a.script ? 'script' : 'file', a.script ? 'scripts' : 'files')}${a.script ? ' set aside (benchmark, probe or spike)' : ''}, e.g. ${esc(a.example)}</li>`).join('') +
+      '</ul><p class="hint">Their files are another workspace\'s and are not counted here.</p>');
+  }
+  const chain = longest();
+  if (chain) {
+    const crossing = repo => state.ws && !inWs(repo) ? ', crossing into ' + esc(where(repo)) : '';
+    const further = (chain.onward_files || []).map((f, i) => `<li>${esc(f)} calls the app ${esc(chain.onward_apps[i])}${crossing(chain.onward_repos[i])}</li>`).join('');
+    const lit = !!(state.pinned && state.pinned.chain), steps = chain.imports.length + (chain.onward_files || []).length + 1;
+    h += fold('chain', 'The longest chain, end to end', plural(steps, 'file', 'files'), `<button class="ghost light" data-chain aria-pressed="${lit}">${lit ? 'Lit on the graph' : 'Light it on the graph'}</button>` +
+      (!state.ws && built(chain.caller) ? `<p class="hint">${origin(chain.caller)}</p>` : '') +
+      '<ol class="ev">' + chain.imports.slice(0, -1).map(s => `<li>${esc(chain.caller)}/${esc(s)} imports</li>`).join('') +
+      `<li>${esc(chain.caller)}/${esc(chain.imports[chain.imports.length - 1])} calls the app ${esc(chain.app)}${crossing(chain.callee)}</li>` + further +
+      `<li>${esc(last(chain))}/${esc(chain.file)} reaches ${esc(chain.chain[0])} (${esc(chain.via)})</li><li>${esc(chain.chain.join(' → '))}</li></ol>` +
+      (further ? '<p class="hint">From one call to the next the link is the repository the app is deployed from, not a path through its code.</p>' : ''));
+  }
+  const aside = A.aside.filter(a => inView(a.repo));
+  if (aside.length) h += fold('aside', 'Set aside, not counted', aside.length, '<p class="hint">Benchmark, probe and spike scripts, recognised by their path.</p><ul class="ev">' +
+    aside.map(a => `<li>${esc(a.repo)}: ${plural(a.files, 'script', 'scripts')} ${a.callee ? 'calling ' + esc(a.callee) + (state.ws && !inWs(a.callee) ? ', crossing into ' + esc(where(a.callee)) : '') : 'reaching it'}, e.g. ${esc(a.example)}</li>`).join('') + '</ul>');
+  return h;
+}
+function detail() {
+  if (!M) return;
+  const sel = state.hover || state.pinned;
+  const n = sel && sel.node && M.byId.get(sel.node), l = sel && sel.link && M.links.find(l => l.id === sel.link);
+  $('#b-detail').innerHTML = n ? nodeDetail(n) : l ? linkDetail(l) : overview();
+}
+function table() {
+  const rows = M.A.rows.filter(r => inView(r.repo));
+  const L = LENSES[state.lens], lensName = $(`#b-panel [data-lens="${state.lens}"]`).textContent.trim();
+  const lensCell = r => { const c = tint({ origins: new Set([r.repo + '|' + r.chain[0]]) }); return `<td class="lens ${c}"><span><i class="sw"></i>${esc(L.labels[['eu', 'out', 'unk'].indexOf(c)])}</span></td>`; };
+  $('#b-table').innerHTML = `<table><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>${esc(lensName)}</th><th>How</th><th>Evidence</th></tr>` +
+    rows.map(r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td>${lensCell(r)}<td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`).join('') + '</table>' +
+    (rows.length ? '' : '<p class="hint">No file calls it.</p>');
+  const fronts = frontsOf(M.A);
+  if (fronts.length) $('#b-table').innerHTML += '<p class="hint" style="margin:14px 0 0">In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys).</p>' +
+    '<table><tr><th>Repository</th><th>Hostname</th><th>Leads to the app</th><th>Chain</th><th>How</th><th>Evidence</th></tr>' +
+    fronts.map(f => `<tr><td>${esc(f.repo)}</td><td>${esc(f.host)}</td><td>${esc(f.app)}</td><td>${esc(f.chain.join(' → '))}</td><td>${how(f)}</td><td>${esc(f.evidence)}${f.basis ? '; leads to the app because ' + esc(f.basis) : ''}</td></tr>`).join('') + '</table>';
+}
+
+// ---- controls
+// A document with no address of its own (a preview) cannot have one written: the page draws all the same.
+const remember = link => { try { history.replaceState(null, '', link); } catch (e) {} };
+// Nothing leads to an organisation: an empty store, one with provider knowledge only, or one not read yet. Said in words.
+function nothing() {
+  M = null; state.pinned = state.hover = null; SHELL.legend('breaks', []);
+  const words = LIVE && !heard ? 'Reading the store' : D.repos.length ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet';
+  $('#b-h1').textContent = 'What breaks if it goes dark'; $('#b-answer').textContent = words + '.'; $('#b-stats').innerHTML = '';
+  SHELL.below('breaks');
+  const w = Math.max(320, $('#b-wrap').clientWidth), h = Math.max(360, $('#b-wrap').clientHeight);
+  svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.classList.remove('dim', 'pre');
+  const read = D.repos.length > 0, waiting = LIVE && !heard;  // waiting: the first answer is not back, so nothing is known either way
+  svg.innerHTML = `<text class="label quiet" x="${w / 2}" y="${h / 2}" text-anchor="middle">${waiting ? 'Reading the store' : read ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet'}</text>`;
+  $('#b-org').innerHTML = '<option value="">No organisation reached yet</option>';
+  $('#b-repo').innerHTML = `<option value="">All projects (${D.repos.length})</option>`;
+  $('#b-note').textContent = ''; $('#b-scope').hidden = true;
+  $('#b-table').innerHTML = '<p class="hint">No file calls anything yet.</p>';
+  $('#b-detail').innerHTML = waiting ? '<h2>Reading the store</h2><p class="hint">The first read has not come back yet. A large store takes a few seconds.</p>' : read
+    ? `<h2>Nothing read so far leads to an organisation</h2><p>Read so far: ${D.repos.map(r => esc(r) + mark(r)).join(', ')}.</p>` +
+      '<p class="hint">No file, deployment or hostname read from there has been followed to an organisation this store knows. That is what has been looked at, not all there is.</p>'
+    : '<h2>Nothing has been read yet</h2><p>' + (LIVE && !have ? 'The store could not be read: see the line under the title.' : Object.keys(D.orgs).length
+        ? 'This store holds what is known about providers, and no repository. Nobody has looked at any code yet, so nothing leads to an organisation.'
+        : 'This store holds no provider knowledge and no repository.') + '</p>' +
+      (LIVE ? '<p class="hint">This page asks again every few seconds and draws what it finds.</p>' : '');
+}
+function refresh(animate) {
+  const A = D.answers[state.org];
+  if (!A) return nothing();
+  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].filter(inWs).sort();
+  if (state.repo && !repos.includes(state.repo)) state.repo = '';
+  // only the projects whose code reaches the organisation: with none, there is nothing to choose
+  $('#b-repo').disabled = !repos.length;
+  $('#b-repo').innerHTML = `<option value="">All projects that reach it (${repos.length})</option>` + repos.map(r => `<option value="${esc(r)}"${r === state.repo ? ' selected' : ''}>${esc(r)}${mark(r)}</option>`).join('');
+  $('#b-org').value = state.org;
+  $('#b-note').textContent = `Ownership as of ${D.as_of}. Tests, benchmarks and spikes are left out. Fallbacks are not subtracted: a documented local alternative is noted in the evidence.`;
+  const chosen = WS.workspaces.find(w => w.key === state.ws);
+  const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
+  $('#b-ws').value = state.ws; $('#b-scope').hidden = !chosen && !examples.length;
+  if (!chosen && examples.length) $('#b-scope').innerHTML = `All workspaces together, with ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')}: ` +
+    `${plural(examples.reduce((n, w) => n + w.repos.length, 0), 'repository', 'repositories')} written for this project.`;
+  if (chosen) $('#b-scope').innerHTML = `Only the files of <b>${esc(chosen.label)}</b> are counted: ${plural(chosen.repos.length, 'repository', 'repositories')}. ` +
+    'A call into or out of another workspace is kept, named after that workspace.';
+  const fixed = D.repos.filter(r => !wsOf(r) && FIXED.has(r));  // a grown store: no workspace says so, the move that read it does
+  if (!chosen && !examples.length && fixed.length) { $('#b-scope').hidden = false;
+    $('#b-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Counted with the rest.`; }
+  SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, lens: state.lens });
+  M = build(); lede(); marks(M); layout(M);
+  // what was pointed at or kept open may be gone from a store read again
+  const there = sel => !sel || (sel.chain ? !!longest() : sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
+  if (!there(state.pinned)) state.pinned = null;
+  if (!there(state.hover)) state.hover = null;
+  lensPanel(); render(animate); detail(); table();
+}
+// what the organisation list says beside each name: counted for the workspace on screen, or for all of them
+const reach = a => { const deployed = new Set(a.deploys.filter(d => inWs(d.repo)).map(d => d.repo)).size, fronts = frontsOf(a, inWs).length;
+  return [fileCount(a) ? plural(fileCount(a), 'file', 'files') : deployed ? plural(deployed, 'deployment', 'deployments') : '',
+    fronts ? plural(fronts, 'hostname', 'hostnames') + ' by an account' : ''].filter(Boolean).join(', ') || (a.regions.some(g => inWs(g.repo)) ? 'a region a repository names' : a.across.some(x => inWs(x.caller) && !inWs(x.callee)) ? 'through a call into another workspace' : 'nothing in this workspace'); };
+// An organisation the workspace on screen does not reach is left out of the list, and named in a sentence under it.
+// The one chosen stays, so a link that asks for it still shows it, and says why there is nothing to draw.
+const NOTHING = 'nothing in this workspace';
+function orgOptions() {
+  const all = Object.keys(D.answers).sort((a, b) => fileCount(D.answers[b]) - fileCount(D.answers[a]) || a.localeCompare(b));
+  const out = state.ws ? all.filter(n => reach(D.answers[n]) === NOTHING) : [];
+  const names = all.filter(n => !out.includes(n) || n === state.org || n === want.org);
+  $('#b-org').innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} · ${reach(D.answers[n])}</option>`).join('');
+  const left = out.filter(n => !names.includes(n)), say = left.length > 6 ? left.slice(0, 5).join(', ') + ` and ${left.length - 5} more` : left.length > 1 ? left.slice(0, -1).join(', ') + ' and ' + left[left.length - 1] : left[0];
+  $('#b-unreached').hidden = !left.length;
+  if (left.length) $('#b-unreached').innerHTML = `Not listed: ${esc(say)}. The store knows ${left.length === 1 ? 'it' : 'them'}, and no code in <b>${esc(wsLabel(state.ws))}</b> reaches ${left.length === 1 ? 'it' : 'them'}.`;
+  return names;
+}
+// the other workspaces whose code reaches an organisation, for one this workspace does not reach
+const reachedFrom = a => [...new Set([...a.rows, ...a.deploys, ...a.fronts, ...a.regions].map(x => wsOf(x.repo)).filter(w => w && w !== state.ws))]
+  .map(key => WS.workspaces.find(w => w.key === key)).filter(Boolean);
+// What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
+// (served by serve.py, it grows) shows the same workspace, organisation and project, or shows them once they are there.
+const want = { ws: '', org: '', repo: '' };
+const choose = () => {
+  state.ws = WS.workspaces.some(w => w.key === want.ws) ? want.ws : '';
+  const names = orgOptions();
+  state.org = D.answers[want.org] ? want.org : (D.answers.Amazon ? 'Amazon' : names[0] || null);
+  state.repo = want.repo || ''; };
+// the choice lives in the link: read on arrival, and again when a link to another view is opened on this page
+const fromLink = () => { const hash = new URLSearchParams(location.hash.slice(1));
+  Object.assign(want, { ws: hash.get('ws') || '', org: hash.get('org') || '', repo: hash.get('repo') || '' });
+  state.lens = LENSES[hash.get('lens')] ? hash.get('lens') : 'controls';
+  choose(); state.pinned = state.hover = null; };
+// everything on the page that comes from the data and from no choice: done once for a baked page, and again for each read
+function settle() {
+  $('#b-ws').innerHTML = '<option value="">All workspaces</option>' + WS.workspaces.map(w => `<option value="${esc(w.key)}">${esc(w.label)} · ${plural(w.repos.length, 'repository', 'repositories')}</option>`).join('');
+  $('#b-ws').parentElement.hidden = !WS.workspaces.length;  // a store built before workspaces existed: nothing to choose
+  $('#b-foot').textContent = FOOT(); trail();
+}
+// The moves made so far in the store on screen, read from the graph: which lead, which move, what it found.
+function trail() {
+  const el = $('#b-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
+  const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
+  const item = m => {
+    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : esc(m.lead_kind || '')} ${esc(m.target)}`
+      : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
+    const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
+    return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
+      (m.why ? `<div class="ev">${esc(m.why)}</div>` : '') + (found ? `<div>${found}</div>` : '') + '</li>';
+  };
+  el.innerHTML = `<h3>Moves so far in this store</h3><ul>${MOVES.map(item).join('')}</ul>` +
+    '<p class="hint">Read from the graph: each move, the move it followed, and what it found. A search that found nothing says where somebody looked, not that nothing is there.</p>';
+}
+addEventListener('hashchange', () => { fromLink(); refresh(true); });
+$('#b-ws').addEventListener('change', e => { state.ws = want.ws = e.target.value; state.pinned = state.hover = null; orgOptions(); refresh(true); });
+$('#b-org').addEventListener('change', e => { state.org = want.org = e.target.value; state.pinned = state.hover = null; orgOptions(); refresh(true); });
+$('#b-repo').addEventListener('change', e => { state.repo = want.repo = e.target.value; state.pinned = state.hover = null; refresh(true); });
+$('#b-replay').addEventListener('click', () => { if (M) render(true); });
+$('#b-detail').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k) e.target.open ? opened.add(k) : opened.delete(k); }, true);
+$('#b-detail').addEventListener('click', e => { if (!e.target.closest('[data-chain]') || !M) return;
+  const lit = !(state.pinned && state.pinned.chain); state.pinned = lit ? { chain: true } : null; highlight(); detail();
+  SHELL.say('breaks', lit ? 'The longest chain is lit on the graph.' : 'The graph shows every chain again.');
+  const b = $('#b-detail [data-chain]'); if (b) b.focus(); });
+document.querySelectorAll('#b-panel [data-lens]').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
+addEventListener('keydown', e => { if (SHELL.view !== 'breaks') return;
+  if (e.key === 'Escape' && state.pinned && state.pinned.chain) { state.pinned = null; highlight(); detail(); SHELL.say('breaks', 'The graph shows every chain again.'); return; }
+  const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
+// Where it runs has read the store: the bands it colours can now be coloured
+SHELL.touch.addEventListener('change', () => { if (M) detail(); });  // a tablet docked or undocked: point, or tap
+addEventListener('shell:data', () => { if (!M) return; lensPanel(); if (state.lens !== 'controls') { recolour(); table(); } });
+const pick = e => { const g = e.target.closest('[data-node],[data-link]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { link: g.dataset.link }) : null; };
+svg.addEventListener('mousemove', e => { const a = pick(e); if (JSON.stringify(a) !== JSON.stringify(state.hover)) { state.hover = a; highlight(); detail(); } });
+svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
+svg.addEventListener('click', e => { state.pinned = pick(e); highlight(); detail(); });
+// by keyboard: reaching a bar points at it, Enter keeps it open
+const rove = SHELL.rove(svg, '[data-rove]', {
+  reach: el => { state.hover = { node: el.dataset.node }; highlight(); detail(); },
+  leave: () => { state.hover = null; highlight(); detail(); },
+  keep: el => { state.pinned = el ? { node: el.dataset.node } : null; highlight(); detail();
+    SHELL.say('breaks', el ? el.getAttribute('aria-label') + ': kept open in the panel.' : 'Nothing kept open. The panel shows the whole graph again.'); },
+}, { columns: true });
+addEventListener('resize', () => { if (M) { layout(M); render(false); } else nothing(); });
+// the legend under the graph says what each mark is; this says only what no mark can
+const FOOT = () => 'A file on two chains is one file: its bands overlap on the bar rather than stack.' + (READS.length ? ` Hostnames are not in the code: a connected account (read ${READS.join(', ')}) shows a hostname leading to an app the repository deploys. They are counted as hostnames, never as files, and their bars have no size.` : '');
+
+// ---- a baked page draws once. Served by serve.py, the page asks for its data, and asks again every few seconds:
+// it redraws only when what the store holds has changed, and keeps what it has while the store cannot be read.
+const LIVE = !BAKED, EVERY = 3000;
+let have = null, heard = false;
+const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false });
+  return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
+function say(r) {
+  const el = $('#live-breaks'); el.hidden = false;
+  if (!r) { el.textContent = 'The local server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
+  el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
+    (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
+}
+async function ask() {
+  let r = null;
+  try { r = await (await fetch('blast.json?have=' + (have || ''), { cache: 'no-store' })).json(); } catch (e) {}
+  try {
+    const first = !have, was = heard; heard = heard || !!r;
+    if (r && r.data && r.version !== have) { have = r.version; take(r.data, r.moves || []); SHELL.share('breaks', D); settle(); choose(); refresh(first); }
+    else if (heard !== was) refresh(false);  // the first answer, and it carries no data: say what is known now
+    say(r);
+  } catch (e) { console.error(e); $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
+  setTimeout(ask, EVERY);
+}
+take(BAKED || { as_of: '', eu: [], answers: {}, orgs: {}, acquired: [], services: {}, questions: [], repos: [], workspaces: null });
+if (BAKED) SHELL.share('breaks', D);
+settle(); fromLink(); refresh(true);
+if (LIVE) { $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'Asking the local server for the store.'; SHELL.start('breaks', ask); }
+})();
+// ==== Where it runs
+(function () {
+// The data: baked in by pages.py. serve.py serves this page with none, and the view then asks for it (see the end).
+const BAKED = /*DATA:where*/null;
+let D, EU, WS;
+// The moves an agent has made in a grown store, from serve.py; a baked page has none. A grown store holds no
+// workspaces, so a constructed example is known there by the move that read it from under fixtures/.
+let MOVES = [], FIXED = new Map();
+function take(data, moves = []) {
+  D = data; EU = new Set(D.eu); MOVES = moves;
+  FIXED = new Map(MOVES.filter(m => (m.path || '').startsWith('fixtures/')).map(m => [m.path.split('/').pop(), m.path]));
+  // Workspaces: one store, read through a mapping the graph holds. With one chosen, only its repositories are drawn.
+  WS = D.workspaces || { workspaces: [], of: { Repo: {} }, crossings: [] };
+}
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const svg = $('#w-map'), RAD = Math.PI / 180, L0 = -10;
+// The map fills its own box. On a wide screen the panel lies over its right side, and nothing is put under it.
+let PANEL = 330;
+const size = () => { const top = SHELL.below('where'); PANEL = SHELL.narrow.matches ? 0 : 330;
+  W = svg.clientWidth || innerWidth; H = svg.clientHeight || innerHeight - top; };
+const LENS = {
+  runs: {
+    note: 'Where each dependency runs, taken only from a region the code or its deploy config writes down. Nothing is placed by guess: the rest sit on the shelf below the map.',
+    labels: ['runs in the EU', 'runs outside the EU', 'no region in the code'], view: 'europe',
+    // under a number the verb agrees with it: 1 runs, 0 and 6 run
+    counted: [n => (n === 1 ? 'runs' : 'run') + ' in the EU', n => (n === 1 ? 'runs' : 'run') + ' outside the EU', () => 'no region in the code'],
+    known: (k, t, scope) => `A region is written in the code for ${k} of ${t} in ${scope}`,
+    rest: n => `${n} ${n === 1 ? 'has none and is' : 'have none and are'} not placed on the map.` },
+  signs: {
+    note: 'The company an EU customer signs the contract with, at the address its own terms or a public register give. A lens you choose, not a verdict.',
+    labels: ['sign with an EU entity', 'sign with one outside the EU', 'entity or address not stated'], view: 'world',
+    known: (k, t, scope) => `The company you sign with is stated for ${k} of ${t} in ${scope}`,
+    rest: n => `For ${n}, it is not.` },
+  controls: {
+    note: 'The group parent behind that company, pinned at its head office and coloured by where it is incorporated. Thin lines are hidden hops, not control: what the dependency runs on, or whose model it serves. A company reached only that way is labelled so.',
+    labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world',
+    known: (k, t, scope) => `Where the group parent is incorporated is stated for ${k} of ${t} in ${scope}`,
+    rest: n => `For ${n}, it is not.` },
+};
+const state = { lens: 'controls', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
+const wsOf = repo => WS.of.Repo[repo] || null;
+const wsLabel = key => (WS.workspaces.find(w => w.key === key) || { label: 'no workspace' }).label;  // a constructed example says so in its label
+const inWs = repo => !state.ws || wsOf(repo) === state.ws;
+let W = 0, H = 0, nodes = [], drawn = { arcs: [], targets: new Map() };
+
+// Natural Earth projection (the polynomial of Šavrič et al.), centred on the Atlantic.
+function proj(lon, lat) {
+  const l = ((lon - L0 + 540) % 360 - 180) * RAD, p = lat * RAD, p2 = p * p, p4 = p2 * p2;
+  return [l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))),
+          -p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)))];
+}
+const screen = ([x, y]) => [x * state.view.k + state.view.tx, y * state.view.k + state.view.ty];
+const at = place => screen(proj(D.places[place].lon, D.places[place].lat));
+
+function greatCircle(a, b, n = 40) {
+  const v = p => { const lo = p.lon * RAD, la = p.lat * RAD; return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)]; };
+  const A = v(a), B = v(b), w = Math.acos(Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]));
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, s = Math.sin(w) || 1, f = w ? Math.sin((1 - t) * w) / s : 1 - t, g = w ? Math.sin(t * w) / s : t;
+    const x = f * A[0] + g * B[0], y = f * A[1] + g * B[1], z = f * A[2] + g * B[2];
+    out.push(screen(proj(Math.atan2(y, x) / RAD, Math.atan2(z, Math.hypot(x, y)) / RAD)));
+  }
+  return out;
+}
+
+// ---- the view: fit a box of longitudes and latitudes into the space the panel leaves free
+function fit(box, pad) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
+    const [x, y] = proj(box[0] + (box[2] - box[0]) * i / 20, box[1] + (box[3] - box[1]) * j / 20);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const w = Math.max(1, W - pad.l - pad.r), h = Math.max(1, H - pad.t - pad.b), k = Math.min(w / (x1 - x0), h / (y1 - y0));
+  return { k, tx: pad.l + (w - k * (x1 - x0)) / 2 - k * x0, ty: pad.t + (h - k * (y1 - y0)) / 2 - k * y0 };
+}
+// Beside the panel, margins for the company names, smaller as the room left of the panel shrinks. Across a narrow
+// page, no margin: the names run over the land instead.
+const margin = (most, part) => Math.min(most, (W - PANEL) * part);
+const namePen = document.createElement('canvas').getContext('2d');  // a name, measured as it will be drawn
+const measure = (text, px) => { namePen.font = `${px}px system-ui, -apple-system, "Segoe UI", sans-serif`; return namePen.measureText(text).width; };
+const VIEWS = {
+  // the companies of the US west coast are named to its left: the world keeps room for a column of names there
+  world: () => fit([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
+  europe: () => fit([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
+};
+// Only the latest flight moves the map: one begun while another is under way stops it.
+let flight = 0;
+function flyTo(name, done) {
+  state.zoom = name; $('#w-zoom').textContent = name === 'europe' ? 'Show the world' : 'Show Europe';
+  const from = state.view, to = VIEWS[name](), start = performance.now(), ms = from ? 900 : 0, turn = ++flight;
+  let landed = false;
+  const step = now => {
+    if (turn !== flight || landed) return;
+    const t = ms ? Math.min(1, (now - start) / ms) : 1, e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    // zoom along the logarithm of the scale, so the motion reads as steady
+    const k = from ? Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e) : to.k;
+    state.view = from ? { k, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e } : to;
+    render(false);
+    if (t < 1) requestAnimationFrame(step); else { landed = true; if (done) done(); }
+  };
+  requestAnimationFrame(step);
+  // a page that shows no frames (a hidden tab, some screenshot tools) lands by a timer instead, where it was going
+  setTimeout(() => step(start + ms), ms + 400);
+}
+
+// ---- the model: one node per service and region, with the companies behind it
+const cls = country => country ? (EU.has(country) ? 'eu' : 'out') : 'unk';
+const signCountry = org => { const o = D.orgs[org]; return o ? (o.eu_in || o.default_in || (o.incorporated_in !== 'unknown' ? o.incorporated_in : null) || o.located_in) : null; };
+const ctrlCountry = org => { const o = D.orgs[org]; return o && o.incorporated_in !== 'unknown' ? o.incorporated_in : null; };
+function signTarget(org) {
+  const o = D.orgs[org], office = o.offices.eu || o.offices.default || o.offices.head, name = o.eu_entity || o.default_entity || o.entity || org;
+  return { key: 'e:' + name, name, org, place: office && office.place, country: signCountry(org), role: 'sign' };
+}
+function ctrlTarget(org) {
+  const o = D.orgs[org];
+  return { key: 'o:' + org, name: o.entity || org, org, place: o.offices.head && o.offices.head.place, country: ctrlCountry(org), role: 'control' };
+}
+function build() {
+  const by = new Map();
+  for (const a of D.assets) {
+    if (!inWs(a.repo) || (state.repo && a.repo !== state.repo)) continue;
+    const id = a.service + '|' + (a.code ? a.cloud + ':' + a.code : '');
+    if (!by.has(id)) by.set(id, { id, service: a.service, code: a.code, label: a.label, place: a.place, regionSource: a.region_source, assets: [], repos: [] });
+    const n = by.get(id); n.assets.push(a); if (!n.repos.includes(a.repo)) n.repos.push(a.repo);
+  }
+  nodes = [...by.values()];
+  for (const n of nodes) {
+    const chains = D.services[n.service] || [];
+    n.located = !!(n.place && D.places[n.place]);
+    n.sure = n.assets.some(a => a.confidence === 'high');
+    n.direct = chains.find(c => c.hops === 0) || null;
+    n.through = chains.filter(c => c.hops > 0);
+  }
+  nodes.sort((a, b) => a.service.localeCompare(b.service));
+}
+// what a pin is called when it is reached by keyboard: the dependency, where the code says it runs, and for how many projects
+const said = n => `${n.service}, ${n.located ? 'runs in ' + n.code + (n.place ? ', ' + n.place : '') : 'no region in the code'}, ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}`;
+function nodeClass(n, lens = state.lens) {
+  if (lens === 'runs') return n.located ? cls(D.places[n.place].country) : 'unk';
+  if (!n.direct) return 'unk';
+  return lens === 'signs' ? cls(signCountry(n.direct.op)) : cls(ctrlCountry(n.direct.top));
+}
+// The lines to draw for a node: where each goes, and the places it passes on the way.
+function routes(n) {
+  if (state.lens === 'runs' || !n.direct) return [];
+  const sign = signTarget(n.direct.op);
+  if (state.lens === 'signs') return sign.place ? [{ node: n, target: sign, stops: [sign.place], kind: 'direct' }] : [];
+  const out = [], top = ctrlTarget(n.direct.top), opHead = D.orgs[n.direct.op].offices.head;
+  if (top.place) {
+    const stops = [sign.place, n.direct.op !== n.direct.top && opHead ? opHead.place : null, top.place].filter(Boolean);
+    out.push({ node: n, target: top, stops: stops.filter((p, i) => p !== stops[i - 1]), ways: [sign], kind: 'direct' });
+  }
+  const seen = new Set([top.key]);
+  for (const c of n.through) {
+    const t = ctrlTarget(c.top);
+    if (t.place && !seen.has(t.key)) { seen.add(t.key); out.push({ node: n, target: t, stops: [t.place], kind: 'through', chain: c }); }
+  }
+  return out;
+}
+// Who decides where a dependency runs (seed/providers.toml, region_set): what would settle a region the code
+// does not write down. The shelf is grouped by it, in this order.
+const SETS = {
+  customer: { tag: 'customer picks', short: 'the customer picks', said: 'The customer picks a region for each project. Nothing read so far says which; a config, an account read or the host name could.' },
+  provider: { tag: 'provider decides', short: 'the provider decides', said: 'The provider decides, for every customer. One fact from the provider would settle it for every project.' },
+  'off-path': { tag: 'off the request path', short: 'off the request path', said: 'Not on the path of a request the code makes, so where it runs does not decide whether a request is served.' },
+  none: { tag: 'not classified', short: 'not classified yet', said: 'Who decides where it runs is not classified yet.' },
+};
+const setOf = service => (D.region_set && D.region_set[service] && D.region_set[service].set) || 'none';
+const SET_ORDER = ['customer', 'provider', 'off-path', 'none'];
+// What public DNS showed for a hostname a project's code writes (resolve/, saved reads). It is shown as DNS
+// evidence with its date and places nothing: a DNS region is one asker's answer on one day, a front says who
+// fronts the name, a registry's holder says whose address it is.
+const CLOUDS = { aws: 'AWS', gcp: 'Google Cloud', azure: 'Azure' };
+const dnsOf = n => n.repos.flatMap(r => ((D.dns || {})[r + '|' + n.service] || []).map(d => ({ ...d, repo: r })));
+const dnsRegion = g => `${CLOUDS[g.cloud] || g.cloud} ${g.code}${g.label ? ', ' + g.label : ''}`;
+function dnsSaid(d, n) {
+  if (d.regions.length) {
+    const same = n.code && d.regions.some(g => g.code === n.code);
+    return `answered in ${d.regions.map(dnsRegion).join('; ')}. ` + (n.code ? (same ? 'The same region the code writes.' : `Not the ${n.code} the code writes.`) :
+      'One asker\'s answer on that day, not what the code states, so it is not placed on the map.');
+  }
+  if (d.fronts.length) return `fronted by ${d.fronts.join(', ')}. That says who fronts the name, not where the service behind it runs.`;
+  if (d.holders.length) return `answers from an address ${d.holders.join(', ')} holds, per the registry. That says whose address it is, not where the machine stands.`;
+  return 'gave no answer that names a provider.';
+}
+// Every project reaches it only through a candidate: a provider only the documents name for a setting.
+const onlyCandidate = n => n.repos.every(r => { const u = D.uses[r + '|' + n.service]; return u && u.confirmed === 0; });
+// A region is written for the route where the code calls a service itself. The same service can also be
+// reached behind another one (a gateway in front of a model host), and that route's region is not written.
+// A hop read from the very line the region was read from is the same route, not another one.
+const sameLine = (c, n) => (c.sources || []).some(src => n.assets.some(a => a.evidence && src.endsWith(a.repo + ' ' + a.evidence)));
+const behindOthers = n => nodes.filter(m => m !== n && m.repos.some(r => n.repos.includes(r)) && m.through.some(c => c.via.includes(n.service) && !sameLine(c, n)));
+// A hidden hop is not control. On the map its company is labelled with what the hop is, and in a sentence it is said in full.
+const hopTag = c => c.role === 'model maker' ? 'model by' : 'runs on';
+const hopWords = c => c.role === 'model maker' ? 'serves a model made by' : 'runs on';
+// What this lens cannot draw: a company with no office on record has nowhere on the map to stand. Each is
+// listed in the panel instead, so that a line left off is never read as a link that is not there.
+function undrawn() {
+  if (state.lens === 'runs') return [];
+  const groups = new Map();
+  const add = (n, t, how) => {
+    if (t.place) return;
+    const k = n.service + '|' + how, g = groups.get(k) || groups.set(k, { service: n.service, how, to: new Map() }).get(k);
+    g.to.set(t.key, t);
+  };
+  for (const n of nodes) {
+    if (!n.direct) continue;
+    if (state.lens === 'signs') { add(n, signTarget(n.direct.op), 'sign'); continue; }
+    add(n, ctrlTarget(n.direct.top), 'is controlled by');
+    for (const c of n.through) add(n, ctrlTarget(c.top), hopWords(c));
+  }
+  return [...groups.values()];
+}
+
+// ---- the legend under the map: each kind of mark it draws under this lens, in a few words
+function marks() {
+  const G = SHELL.glyph, lens = state.lens, rs = nodes.flatMap(routes), items = [];
+  const pin = extra => `<circle cx="14" cy="7" r="5" fill="currentColor" stroke="var(--surface)" stroke-width="2" ${extra}/>`;
+  if (nodes.some(n => n.located && n.sure)) items.push([pin(''), 'a dependency, where its code puts it']);
+  if (nodes.some(n => n.located && !n.sure)) items.push([pin('style="stroke:var(--text);stroke-width:1.2;stroke-dasharray:2.5 2"'), 'placed from a default, or the docs']);
+  if (lens === 'controls' && nodes.some(n => n.through.some(t => cls(ctrlCountry(t.top)) !== nodeClass(n) && cls(ctrlCountry(t.top)) !== 'unk')))
+    items.push([pin('') + '<circle cx="14" cy="7" r="8.5" fill="none" stroke="currentColor" stroke-width="2" opacity=".6"/>', 'ring: a hidden hop in the other colour']);
+  const diamond = fill => `<rect x="9.5" y="2.5" width="9" height="9" transform="rotate(45 14 7)" fill="${fill}" stroke="${fill === 'currentColor' ? 'var(--surface)' : 'currentColor'}" stroke-width="1.6"/>`;
+  if (rs.length) items.push([diamond('currentColor'), lens === 'signs' ? 'the company you sign with' : 'the group parent, at its head office']);
+  if (rs.some(r => r.ways && r.ways.some(w => w.place && w.key !== r.target.key))) items.push([diamond('var(--surface)'), 'the company you sign with, on the way']);
+  const arc = extra => `<path d="M1,12C8,1 20,1 27,12" fill="none" stroke="currentColor" stroke-linecap="round" ${extra}/>`;
+  if (rs.some(r => r.node.located && r.kind === 'direct')) items.push([arc('stroke-width="1.7"'), 'from a dependency to its company']);
+  if (rs.some(r => !r.node.located)) items.push([arc('stroke-width="1.7" stroke-dasharray="2 5" opacity=".7"'), 'from a dependency with no region']);
+  if (rs.some(r => r.kind === 'through')) items.push([arc('stroke-width="1.1" opacity=".6"'), 'thin: what it runs on, or whose model it serves']);
+  SHELL.legend('where', items);
+  // the legend keeps the tallest height it has had at this width, so the map under it does not move as the lens changes
+  const el = $('#w-legend'); el.style.minHeight = ''; tallest[innerWidth] = Math.max(tallest[innerWidth] || 0, el.offsetHeight); el.style.minHeight = tallest[innerWidth] + 'px';
+}
+const tallest = {};
+
+// ---- drawing
+function drawLand() {
+  const path = rings => rings.map(r => {
+    let d = '', prev = null;
+    for (let i = 0; i < r.length; i += 2) {
+      const [x, y] = proj(r[i], r[i + 1]);
+      d += (prev === null || Math.abs(x - prev) > 2 ? 'M' : 'L') + x.toFixed(4) + ',' + y.toFixed(4);
+      prev = x;
+    }
+    return d;
+  }).join('');
+  $('#w-land').innerHTML = `<path class="land" d="${path(D.world.other)}"/><path class="land eu" d="${path(D.world.eu)}"/>`;
+}
+const radius = n => 4.6 + 1.7 * Math.sqrt(n.repos.length);
+function layout() {
+  // located nodes sit on their place, stacked downwards when several share it; the rest sit on the shelf
+  const groups = new Map(), shelf = [];
+  for (const n of nodes) n.located ? (groups.get(n.place) || groups.set(n.place, []).get(n.place)).push(n) : shelf.push(n);
+  for (const [place, group] of groups) {
+    const [x, y] = at(place), gap = state.view.k > 900 ? 24 : 13;
+    group.sort((a, b) => b.repos.length - a.repos.length || a.service.localeCompare(b.service));
+    group.forEach((n, i) => { n.x = x; n.y = y + i * gap; n.first = i === 0; });
+  }
+  const order = { out: 0, unk: 1, eu: 2 };
+  shelf.sort((a, b) => SET_ORDER.indexOf(setOf(a.service)) - SET_ORDER.indexOf(setOf(b.service)) ||
+    order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
+  const sets = SET_ORDER.map(k => shelf.filter(n => setOf(n.service) === k)).filter(g => g.length);
+  // between groups, room for their labels: at least 96px, however tightly the dots are packed
+  const gaps = Math.max(0, sets.length - 1), room = W - PANEL - 120, steps = Math.max(1, shelf.length - sets.length);
+  const pitch = Math.max(4, Math.min(26, (room - 96 * gaps) / steps)), gap = Math.max(4 * pitch, 96);
+  const width = pitch * (shelf.length - sets.length) + gap * gaps;
+  let x = (W - PANEL) / 2 - width / 2;
+  shelf.groups = sets.map(g => {
+    const xa = x;
+    g.forEach((n, i) => { n.x = x; n.y = H - 58; if (i < g.length - 1) x += pitch; });
+    const xb = x; x += gap;
+    return { set: setOf(g[0].service), xa, xb, n: g.length };
+  });
+  return shelf;
+}
+function render(animate) {
+  const held = rove.held();
+  const g = $('#w-land'), v = state.view;
+  g.setAttribute('transform', `translate(${v.tx},${v.ty}) scale(${v.k})`);
+  const shelf = layout();
+
+  // who the lines go to, gathered into one marker where offices crowd together
+  const all = nodes.flatMap(routes), targets = new Map();
+  for (const r of all) {
+    for (const t of [r.target, ...(r.ways || [])]) {
+      if (!t.place) continue;
+      const e = targets.get(t.key) || targets.set(t.key, { ...t, n: 0, way: true, pos: at(t.place), direct: false, hops: new Set() }).get(t.key);
+      // a company some line ends at is either what the lens asks about, or only the far end of a hidden hop
+      if (t === r.target) { e.n++; e.way = false; if (r.kind === 'through') e.hops.add(hopTag(r.chain)); else e.direct = true; }
+    }
+  }
+  const clusters = [];
+  for (const t of [...targets.values()].sort((a, b) => a.pos[0] - b.pos[0])) {
+    const c = clusters.find(c => Math.hypot(c.x - t.pos[0], c.y - t.pos[1]) < 20);
+    if (c) { c.items.push(t); c.x = c.items.reduce((s, i) => s + i.pos[0], 0) / c.items.length; c.y = c.items.reduce((s, i) => s + i.pos[1], 0) / c.items.length; }
+    else clusters.push({ x: t.pos[0], y: t.pos[1], items: [t] });
+  }
+  for (const c of clusters) for (const t of c.items) { t.cx = c.x; t.cy = c.y; }
+
+  // lines
+  let arcs = '';
+  all.forEach((r, i) => {
+    const n = r.node, end = targets.get(r.target.key);
+    let pts = [[n.x, n.y]], d;
+    if (n.located) {
+      let from = D.places[n.place];
+      for (const stop of r.stops) { pts = pts.concat(greatCircle(from, D.places[stop]).slice(1)); from = D.places[stop]; }
+      // ease the ends onto the pin and the marker, which may sit a little off their true place
+      const first = at(n.place), last = at(r.stops[r.stops.length - 1]), m = pts.length - 1;
+      pts = pts.map((p, j) => j === 0 ? p : [p[0] + (n.x - first[0]) * (1 - j / m) + (end.cx - last[0]) * (j / m), p[1] + (n.y - first[1]) * (1 - j / m) + (end.cy - last[1]) * (j / m)]);
+      d = 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L');
+    } else {
+      // from the shelf: rise to the first stop, then follow the great circle from stop to stop
+      const first = r.stops.length === 1 ? [end.cx, end.cy] : at(r.stops[0]);
+      const lift = Math.max(60, (n.y - first[1]) * .55);
+      d = `M${n.x.toFixed(1)},${n.y.toFixed(1)}C${n.x.toFixed(1)},${(n.y - lift).toFixed(1)} ${first[0].toFixed(1)},${(first[1] + lift * .6).toFixed(1)} ${first[0].toFixed(1)},${first[1].toFixed(1)}`;
+      for (let s = 1; s < r.stops.length; s++) {
+        const leg = greatCircle(D.places[r.stops[s - 1]], D.places[r.stops[s]]), lastLeg = s === r.stops.length - 1, m = leg.length - 1, tip = leg[m];
+        d += leg.slice(1).map((p, j) => 'L' + (p[0] + (lastLeg ? (end.cx - tip[0]) * ((j + 1) / m) : 0)).toFixed(1) + ',' + (p[1] + (lastLeg ? (end.cy - tip[1]) * ((j + 1) / m) : 0)).toFixed(1)).join('');
+      }
+    }
+    const solid = n.located;
+    arcs += `<path class="arc ${cls(r.target.country)} ${r.kind} ${solid ? 'solid' : 'loose'}" ${solid ? 'pathLength="1"' : ''} d="${d}" data-node="${esc(n.id)}" data-target="${esc(r.target.key)}" style="transition-delay:${animate ? (i * 22) : 0}ms"/>`;
+  });
+  const arcLayer = $('#w-arcs');
+  arcLayer.innerHTML = arcs;
+  if (animate) SHELL.fadeIn(arcLayer);
+  else arcLayer.classList.remove('pre');
+
+  // the shelf: everything the code does not place
+  const close = state.view.k > 900;
+  let dock = '';
+  if (shelf.length) {
+    const xa = shelf[0].x - 16, xb = shelf[shelf.length - 1].x + 16;
+    dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 6}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
+    for (const g of shelf.groups) {
+      dock += `<line x1="${g.xa - 9}" x2="${g.xb + 9}" y1="${H - 40}" y2="${H - 40}" stroke="var(--line)"/>`;
+      dock += `<text class="label quiet small" x="${(g.xa + g.xb) / 2}" y="${H - 26}" text-anchor="middle">${esc(SETS[g.set].tag)}</text>`;
+    }
+  }
+  $('#w-dock').innerHTML = dock;
+
+  // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
+  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`, taken = [];
+  const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+  if (close) for (const n of nodes.filter(n => n.located).sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const r = radius(n), w = measure(n.service, 12) + measure(tail(n), 11), wp = n.first ? measure(n.place, 11) : 0;
+    const boxes = dy => [{ x0: n.x + r + 5, x1: n.x + r + 9 + w, y0: n.y + dy - 9, y1: n.y + dy + 5 }, ...(wp ? [{ x0: n.x - r - 11 - wp, x1: n.x - r - 7, y0: n.y + dy - 9, y1: n.y + dy + 5 }] : [])];
+    let dy = 0; while (dy < 84 && !boxes(dy).every(clear)) dy += 14;
+    n.dy = dy; taken.push(...boxes(dy), { x0: n.x - r, x1: n.x + r, y0: n.y - r, y1: n.y + r });
+  }
+  let pins = '';
+  for (const n of nodes) {
+    const c = nodeClass(n), r = n.located ? radius(n) : radius(n) - 1.2;
+    const hop = state.lens === 'controls' ? n.through.map(t => cls(ctrlCountry(t.top))).find(x => x !== c && x !== 'unk') : null;
+    pins += `<g class="pin ${c} ${n.located ? (n.sure ? '' : 'guess') : (state.lens === 'runs' ? 'nowhere' : '')}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}">` +
+      (hop ? `<circle class="ring" style="--c2:var(--${hop})" cx="${n.x}" cy="${n.y}" r="${r + 4}"/>` : '') +
+      `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/><circle class="hit" cx="${n.x}" cy="${n.y}" r="${r + 7}"/>`;
+    if (n.located && close) {
+      const dy = n.dy || 0;
+      if (dy) pins += `<line class="lead" x1="${n.x + r}" y1="${n.y}" x2="${n.x + r + 5}" y2="${n.y + dy - 2}" stroke="var(--text-2)" stroke-width=".8"/>`;
+      pins += `<text class="label" x="${n.x + r + 7}" y="${n.y + dy + 4}">${esc(n.service)}<tspan class="quiet" fill="var(--text-2)">${esc(tail(n))}</tspan></text>`;
+      if (n.first) pins += `<text class="label quiet" x="${n.x - r - 9}" y="${n.y + dy + 4}" text-anchor="end">${esc(n.place)}</text>`;
+    }
+    pins += '</g>';
+  }
+  $('#w-pins').innerHTML = pins;
+
+  // company markers; their names sit in a column beside each group of markers, so they never run into each other
+  // Under Controlled by a pin is the head office: where that is not the country of incorporation, the label says so
+  const elsewhere = t => t.role === 'control' && t.country && D.places[t.place] && D.places[t.place].country !== t.country;
+  // reached only by hidden hops: the name says which kind, so it is not read as the answer to the lens
+  const via = t => !t.direct && t.hops && t.hops.size ? [...t.hops].sort().join(', ') + ' ' : '';
+  const label = t => via(t) + t.name + (elsewhere(t) ? ' · incorporated in ' + t.country : '');
+  // under a group of names, the place they share: the most named first, and how many others are near it
+  // on two lines when there are others, so the place is never wider than the names above it
+  const placeLine = lines => { const tally = {}; for (const t of lines) tally[t.place] = (tally[t.place] || 0) + 1;
+    const places = Object.keys(tally).sort((a, b) => tally[b] - tally[a]), more = places.length - 1;
+    return [places[0], ...(more ? [`and ${more} ${more === 1 ? 'place' : 'places'} near it`] : [])]; };
+  const nameWidth = text => measure(text, 12) + 4;
+  for (const c of clusters) {
+    c.named = c.items.filter(t => !t.way).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+    const ways = c.items.filter(t => t.way);
+    c.size = c.named.length ? 5 + Math.min(5, c.named.length * .6) : 3.6;
+    c.colour = c.named.length ? cls(c.named[0].country) : cls(ways[0].country);
+    c.lines = c.named.length ? c.named : (close ? ways : []);
+    // names go left of markers on the left of the map, and of any marker whose names would run under the panel
+    const wide = c.lines.length ? Math.max(...c.lines.map(t => nameWidth(label(t))), ...placeLine(c.lines).map(nameWidth)) : 0;
+    // and never off the left edge: a name with no room on the left goes right, over the land if it must
+    c.left = (c.x < (W - PANEL) * .42 || c.x + c.size + 14 + wide > W - PANEL - 12) && c.x - c.size - 14 - wide > 8;
+    c.h = c.lines.length * 15 + 16 + (placeLine(c.lines).length - 1) * 14; c.wide = wide;
+  }
+  for (const left of [true, false]) {
+    const side = clusters.filter(c => c.left === left && c.lines.length).sort((a, b) => a.y - b.y), groups = [];
+    for (const c of side) {
+      const g = groups.find(g => g.some(o => Math.abs(o.x - c.x) < 260 && Math.abs(o.y - c.y) < 12 + (o.h + c.h) / 2));
+      g ? g.push(c) : groups.push([c]);
+    }
+    for (const g of groups) {
+      const total = g.reduce((s, c) => s + c.h, 0) + 8 * (g.length - 1);
+      let top = Math.max(14, Math.min(H - 150 - total, g.reduce((s, c) => s + c.y, 0) / g.length - total / 2));
+      const edge = left ? Math.min(...g.map(c => c.x)) - 26 : Math.max(...g.map(c => c.x)) + 26;
+      for (const c of g) {
+        c.lead = g.length > 1;
+        c.lx = c.lead ? edge : c.x + (left ? -c.size - 10 : c.size + 10);
+        c.ly = c.lead ? top + 9 : c.y - (c.lines.length - 1) * 7.5;
+        top += c.h + 8;
+      }
+    }
+  }
+  // a column of names on one side can still reach one on the other: the lower moves down, on a leader, until they are clear
+  const span = c => ({ x0: c.left ? c.lx - c.wide - 8 : c.lx - 8, x1: c.left ? c.lx + 8 : c.lx + c.wide + 8, y0: c.ly - 12, y1: c.ly + c.h - 8 });
+  const set = [];
+  for (const c of clusters.filter(c => c.lines.length).sort((a, b) => a.ly - b.ly)) {
+    const hits = () => { const b = span(c); return set.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1); };
+    while (hits() && c.ly + c.h < H - 60) { c.ly += 15; c.lead = true; }
+    set.push(span(c));
+  }
+  let who = '';
+  for (const c of clusters) {
+    const left = c.left, x = c.lx, y0 = c.ly, lines = c.lines;
+    who += `<g class="who ${c.named.length ? '' : 'way'} ${c.colour}">`;
+    if (lines.length && c.lead) who += `<line class="lead" x1="${c.x}" y1="${c.y}" x2="${x + (left ? 10 : -10)}" y2="${y0 + (lines.length - 1) * 7.5}"/>`;
+    who += `<rect class="mark" x="${c.x - c.size}" y="${c.y - c.size}" width="${c.size * 2}" height="${c.size * 2}" transform="rotate(45 ${c.x} ${c.y})"/>`;
+    lines.forEach((t, i) => {
+      const y = y0 + i * 15;
+      who += `<circle class="key" style="fill:var(--${cls(t.country)})" cx="${x + (left ? 4 : -4)}" cy="${y}" r="3" data-target="${esc(t.key)}"/>` +
+             `<text class="name" x="${x + (left ? -4 : 4)}" y="${y + 4}" text-anchor="${left ? 'end' : 'start'}" data-target="${esc(t.key)}" data-rove role="button">${via(t) ? `<tspan class="via">${esc(via(t))}</tspan>` : ''}${esc(t.name)}${elsewhere(t) ? `<tspan class="aside"> · incorporated in ${esc(t.country)}</tspan>` : ''}</text>`;
+    });
+    if (lines.length) {
+      const [place, near] = placeLine(lines), px = x + (left ? -4 : 4);
+      who += `<text class="place" x="${px}" y="${y0 + lines.length * 15 + 3}" text-anchor="${left ? 'end' : 'start'}">${esc(place)}${near ? `<tspan x="${px}" dy="14">${esc(near)}</tspan>` : ''}</text>`;
+    }
+    who += '</g>';
+  }
+  $('#w-who').innerHTML = who;
+  drawn = { arcs: all, targets };
+  highlight(); rove(held);
+}
+
+// ---- hover, click and the panel
+function highlight() {
+  const a = state.hover || state.pinned;
+  svg.classList.toggle('dim', !!a);
+  svg.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
+  if (!a) return;
+  const sel = a.node ? `[data-node="${CSS.escape(a.node)}"]` : `[data-target="${CSS.escape(a.target)}"]`;
+  const hit = [...svg.querySelectorAll(sel)];
+  hit.forEach(e => e.classList.add('on'));
+  // the other end of every highlighted line lights up too
+  for (const e of hit) if (e.classList.contains('arc')) {
+    svg.querySelectorAll(a.node ? `.who [data-target="${CSS.escape(e.dataset.target)}"]` : `.pin[data-node="${CSS.escape(e.dataset.node)}"]`).forEach(x => x.classList.add('on'));
+  }
+}
+const country = c => c || 'not stated';
+function orgFacts(name) {
+  const o = D.orgs[name];
+  if (!o) return '';
+  const head = o.offices.head, where = head ? `${esc(head.place)}, ${esc(head.kind || 'address')}` : 'no office address on the pages read';
+  let h = `<p><b>${esc(o.entity || name)}</b>: incorporated in ${esc(o.incorporated_in === 'unknown' ? 'a place its sources do not state' : o.incorporated_in)}; office: ${where}.</p>`;
+  if (o.eu_entity) h += `<p>EU customers sign with ${esc(o.eu_entity)} (${esc(o.eu_in)}).</p>`;
+  if (o.default_entity) h += `<p>Customers sign by default with ${esc(o.default_entity)} (${esc(o.default_in)}).</p>`;
+  h += `<p class="ev">${esc(o.source || 'no source recorded')}${o.as_of ? ', read ' + esc(o.as_of) : ''}</p>`;
+  return h;
+}
+// What breaks answers for an organisation it has read: offered for each that this dependency or company leads to
+const across = orgs => { const B = SHELL.data.breaks; if (!B) return '';
+  return [...new Set(orgs)].filter(o => o && B.answers[o]).map(o => `<p class="go"><a href="${SHELL.href({ view: 'breaks', org: o })}">What breaks if ${esc(o)} goes dark →</a></p>`).join(''); };
+function detail() {
+  const a = state.pinned || state.hover, box = $('#w-detail');
+  if (!a) { box.innerHTML = '<p class="hint">' + (SHELL.touch.matches ? 'Tap a pin, a shelf dot or a company name to see the evidence behind it. Drag sideways to move the map.'
+    : 'Point at a pin, a shelf dot or a company name to see the evidence behind it. Click to keep it open. Keys 1, 2 and 3 switch the lens.') + '</p>'; return; }
+  let h = '';
+  if (a.node) {
+    const n = nodes.find(x => x.id === a.node); if (!n) return;
+    h += `<h2>${esc(n.service)}</h2>`;
+    const rs = D.region_set && D.region_set[n.service], others = behindOthers(n);
+    h += n.code ? `<p>Region <b>${esc(n.code)}</b>${n.label ? ': ' + esc(n.label) : ', a code with no place in the seed table'}.</p>${n.regionSource ? `<p class="ev">${esc(n.regionSource)}</p>` : ''}`
+                : '<p>No region is written in the code or its config, so it is not placed on the map.</p>' +
+                  `<p>${esc(SETS[setOf(n.service)].said)}${rs && rs.note ? ' (' + esc(rs.note) + ')' : ''}</p>` +
+                  (rs ? '<p class="hint">Who decides is our classification of the product, from general knowledge; no source recorded yet.</p>' : '');
+    if (n.code && others.length)
+      h += `<p><b>Direct route only.</b> This region is for the route where the code calls ${esc(n.service)} itself. ` +
+        `${esc(n.service)} is also reached behind ${others.map(m => esc(m.service)).join(' and ')}, and where it runs on that route is not written down.</p>`;
+    const pinnedBehind = new Set(n.through.flatMap(c => nodes.filter(m => m !== n && m.code && c.via.includes(m.service) && m.repos.some(r => n.repos.includes(r)) && !sameLine(c, m))));
+    for (const pinned of pinnedBehind)
+      h += `<p class="hint">Behind ${esc(n.service)}, the region of ${esc(pinned.service)} is not written down. The ${esc(pinned.code)} on the map is for the route where the code calls ${esc(pinned.service)} directly.</p>`;
+    h += '<h3>In these projects</h3><ul>';
+    for (const repo of n.repos) {
+      const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
+      h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` +
+        (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') +
+        (use.confirmed === undefined || use.confirmed === use.files ? '' : `, ${use.confirmed === 0 ? (use.files === 1 ? 'only' : 'all only') : use.files - use.confirmed + ' only'} through a candidate` +
+          (use.candidate ? `<div class="ev">a candidate, ${esc(use.candidate)}</div>` : '')) : '');
+      for (const x of mine) if (x.evidence) h += `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}${x.confidence === 'medium' ? ' (a default; the deployed value is not in the repository)' : x.confidence === 'agent' ? ' (found by the agent in the project\'s documents; the quote was checked against the file' + ((x.basis || '').includes('; it names ') ? '; it names ' + esc(x.basis.split('; it names ')[1]) : '') + ')' : ''}</div>`;
+      if (!mine.some(x => x.evidence) && use) h += `<div class="ev">e.g. ${esc(use.example)}</div>`;
+      for (const d of ((D.documents || {})[repo + '|' + n.service] || []))
+        h += `<div class="dns">The project's documents say, <span class="ev">${esc(d.evidence)}</span>: “${esc(d.quote)}”${d.setting ? ` (on ${esc(d.setting)})` : ''}</div>`;
+      for (const d of dnsOf(n).filter(d => d.repo === repo)) h += `<div class="dns">Public DNS, ${esc(d.read)}: <span class="ev">${esc(d.host)}</span> ${esc(dnsSaid(d, n))}</div>`;
+      h += '</li>';
+    }
+    h += '</ul>';
+    if (n.direct) {
+      h += '<h3>Sign with</h3>' + `<p>${esc(signTarget(n.direct.op).name)} (${esc(country(signCountry(n.direct.op)))})</p>`;
+      h += '<h3>Controlled by</h3>' + orgFacts(n.direct.top);
+      if (n.direct.op !== n.direct.top) h += `<p>Run by ${esc(n.direct.op)}, which ${esc(n.direct.top)} acquired.</p>`;
+      h += across([n.direct.op, n.direct.top]);
+    } else h += '<h3>Controlled by</h3><p>No operator is recorded for it.</p>';
+    for (const c of n.through) h += `<h3>${c.role === 'model maker' ? 'Serves a model made by' : 'Runs on'}</h3><p>${esc([n.service, ...c.via.slice(1), c.top].join(' → '))} (${esc(country(ctrlCountry(c.top)))})</p>`;
+  } else {
+    const t = drawn.targets.get(a.target); if (!t) { box.innerHTML = ''; return; }
+    h += `<h2>${esc(t.name)}</h2>` + orgFacts(t.org) + across([t.org]) + '<h3>Reached from</h3><ul>';
+    for (const r of drawn.arcs.filter(r => r.target.key === a.target))
+      h += `<li>${esc(r.node.service)}${r.node.code ? ' (' + esc(r.node.code) + ')' : ''}: ${r.node.repos.length} ${r.node.repos.length === 1 ? 'project' : 'projects'}${r.kind === 'through' ? ', through ' + esc(r.chain.via.slice(1).join(' → ') || 'a hidden hop') : ''}</li>`;
+    h += '</ul>';
+  }
+  box.innerHTML = h;
+}
+// With all workspaces read together, some dependencies are used only by repositories written for this project: said so.
+const made = total => { if (state.ws || state.repo) return '';
+  const madeUp = name => (WS.workspaces.find(w => w.key === wsOf(name)) || {}).constructed || FIXED.has(name);
+  const k = nodes.filter(n => n.repos.length && n.repos.every(madeUp)).length;
+  return !k ? '' : ` ${k === total ? 'All of them are' : `${k} of the ${total} ${k === 1 ? 'is' : 'are'}`} used only by constructed examples.`; };
+function panel() {
+  const L = LENS[state.lens], count = { eu: 0, out: 0, unk: 0 };
+  for (const n of nodes) count[nodeClass(n)]++;
+  $('#w-note').innerHTML = Object.entries(LENS).map(([k, x]) => `<span${k === state.lens ? ' class="is"' : ' aria-hidden="true"'}>${esc(x.note)}</span>`).join('');
+  const sw = c => `<i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>`;
+  $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${D.repos.length ? count[c] : '—'}</b><span>${sw(c)}${L.counted ? L.counted[i](count[c]) : L.labels[i]}</span></div>`).join('');
+  $('#w-key').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<span class="${c}">${sw(c)}${L.labels[i]}</span>`).join('');
+  document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
+  const more = [];
+  if (state.lens === 'runs' && count.unk) {
+    const by = {}; nodes.filter(n => !n.located).forEach(n => by[setOf(n.service)] = (by[setOf(n.service)] || 0) + 1);
+    more.push(`Of the ${count.unk} with no region: ` + SET_ORDER.filter(k => by[k]).map(k => `${by[k]} ${esc(SETS[k].short)}`).join(', ') + '.');
+    const answered = nodes.filter(n => !n.located && dnsOf(n).some(d => d.regions.length)).map(n => n.service);
+    if (answered.length) more.push(`Public DNS answered in a cloud region for ${answered.map(esc).join(' and ')}. ` +
+      `${answered.length === 1 ? 'It stays' : 'They stay'} on the shelf: a DNS answer is one asker's on one day, not what the code states.`);
+  }
+  const off = undrawn(), list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+  const offSaid = g => { const who = list([...g.to.values()].map(t => `${esc(t.name)} (${esc(country(t.country))})`));
+    return g.how === 'sign' ? `for <b>${esc(g.service)}</b> you sign with ${who}` : `<b>${esc(g.service)}</b> ${g.how} ${who}`; };
+  if (off.length) more.push('Not drawn, because no office is on record for the company: ' + off.map(offSaid).join('; ') + '.');
+  $('#w-more').hidden = !more.length; $('#w-more').innerHTML = more.map(x => `<p>${x}</p>`).join('');
+  const chosen = WS.workspaces.find(w => w.key === state.ws);
+  // the answer: what the lens can say, split inside and outside the EU, and for how many it cannot say anything
+  const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : 'all workspaces');
+  $('#w-sub').textContent = !total ? `No dependency has been read in ${scope}.`
+    : L.known(known, total === 1 ? '1 dependency' : total + ' dependencies', scope) + (known ? `: ${count.eu} in the EU, ${count.out} outside it.` : '.') + (count.unk ? ' ' + L.rest(count.unk) : '') + made(total);
+  // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
+  if (!D.repos.length) $('#w-sub').textContent = LIVE && !heard ? 'Reading the store: the first read has not come back yet.'
+    : 'Nothing has been read yet. ' + (LIVE && !have ? 'The store could not be read: see the next line.'
+    : Object.keys(D.orgs).length ? 'This store holds what is known about providers, and no repository: nobody has looked at any code yet.' : 'This store holds no provider knowledge and no repository.');
+  marks();
+  // the answer above may now take more lines or fewer: the map starts under it
+  size();
+  // all workspaces read together: say so when a constructed example is among them
+  const examples = WS.workspaces.filter(w => w.constructed && w.repos.length);
+  $('#w-scope').hidden = !chosen && !examples.length;
+  if (!chosen && examples.length) $('#w-scope').innerHTML = `All workspaces together, with ${examples.map(w => `<b>${esc(w.label)}</b>`).join(' and ')}: ` +
+    `${(n => n + (n === 1 ? ' repository' : ' repositories'))(examples.reduce((n, w) => n + w.repos.length, 0))} written for this project.`;
+  if (chosen) {
+    // a call that leaves the workspace, or comes in: named, with the other workspace, and not drawn as a dependency of this one
+    const out = WS.crossings.filter(c => c.from === state.ws && (!state.repo || c.caller === state.repo)), into = WS.crossings.filter(c => c.to === state.ws && (!state.repo || c.callee === state.repo));
+    // the same file calling the same app from several repositories (a script copied between them): one line, its callers named together
+    const grouped = (list, side) => {
+      const groups = new Map();
+      for (const c of list) {
+        const k = JSON.stringify([c.app, c.callee, c.file, !!(c.probe || c.test), c[side]]);
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(c);
+      }
+      return [...groups.values()];
+    };
+    const and = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+    const said = g => { const c = g[0], callers = [...new Set(g.map(x => x.caller))];
+      return `${and(callers.map(esc))} ${callers.length === 1 ? 'calls' : 'call'} the app ${esc(c.app)} of ${esc(c.callee)} ` +
+        `(${[...new Set(g.map(x => x.evidence))].map(esc).join(', ')}${c.probe || c.test ? `, ${callers.length === 1 ? 'a script' : 'the same script'} set aside in the counts` : ''})`; };
+    $('#w-scope').innerHTML = `Showing the workspace <b>${esc(chosen.label)}</b>: ${chosen.repos.length} ${chosen.repos.length === 1 ? 'repository' : 'repositories'}. Only its dependencies are drawn.` +
+      (out.length ? ` Crosses into another workspace: ${grouped(out, 'to').map(g => said(g) + ', in ' + esc(wsLabel(g[0].to))).join('; ')}. What that app depends on is on that workspace's map, not this one.` : '') +
+      (into.length ? ` Called from another workspace: ${grouped(into, 'from').map(g => said(g) + ', from ' + esc(wsLabel(g[0].from))).join('; ')}.` : '');
+  }
+  const fixed = D.repos.map(r => r.name).filter(r => !wsOf(r) && FIXED.has(r));  // a grown store: no workspace says so, the move that read it does
+  if (!chosen && !examples.length && fixed.length) { $('#w-scope').hidden = false;
+    $('#w-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Drawn with the rest.`; }
+  const cell = (n, lens) => {
+    if (lens === 'runs') {
+      const dns = [...new Set(dnsOf(n).flatMap(d => d.regions.map(g => `${dnsRegion(g)} (public DNS, ${d.read})`)))];
+      return (n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code') + (dns.length ? '; ' + dns.map(esc).join('; ') : '');
+    }
+    if (!n.direct) return 'not recorded';
+    return lens === 'signs' ? `${esc(signTarget(n.direct.op).name)}, ${esc(country(signCountry(n.direct.op)))}` : `${esc(ctrlTarget(n.direct.top).name)}, ${esc(country(ctrlCountry(n.direct.top)))}`;
+  };
+  $('#w-table').innerHTML = '<table><tr><th>Dependency</th><th>Projects</th><th>Runs in</th><th>Sign with</th><th>Controlled by</th></tr>' +
+    nodes.map(n => `<tr><td>${esc(n.service)}</td><td>${n.repos.length}</td><td>${cell(n, 'runs')}</td><td>${cell(n, 'signs')}</td><td>${cell(n, 'controls')}</td></tr>`).join('') + '</table>';
+  detail();
+}
+function setLens(lens) {
+  // a dependency is on the map under every lens; a company may not be
+  state.lens = lens; if (!(state.pinned && state.pinned.node)) state.pinned = null; state.hover = null; SHELL.link({ lens });
+  panel();
+  if (LENS[lens].view !== state.zoom) { $('#w-arcs').innerHTML = ''; flyTo(LENS[lens].view, () => render(false)); } else render(false);
+}
+
+document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
+SHELL.touch.addEventListener('change', () => detail());  // a tablet docked or undocked: point, or tap
+addEventListener('keydown', e => { if (SHELL.view !== 'where') return; const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
+// What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
+// (served by serve.py, it grows) shows the same workspace and project, or shows them once they are there.
+const want = { ws: '', repo: '' };
+const choose = () => {
+  state.ws = WS.workspaces.some(w => w.key === want.ws) ? want.ws : '';
+  state.repo = D.repos.some(r => r.name === want.repo && inWs(r.name)) ? want.repo : ''; };
+// the choice of workspace and project lives in the link, so a view can be passed on
+const fromLink = () => { const hash = new URLSearchParams(location.hash.slice(1));
+  Object.assign(want, { ws: hash.get('ws') || '', repo: hash.get('repo') || '' }); choose();
+  state.lens = LENS[hash.get('lens')] ? hash.get('lens') : 'controls'; state.pinned = state.hover = null; };
+// A document with no address of its own (a preview) cannot have one written: the page draws all the same.
+const remember = link => { try { history.replaceState(null, '', link); } catch (e) {} };
+function choices() {
+  const repos = D.repos.filter(r => inWs(r.name));
+  if (state.repo && !repos.some(r => r.name === state.repo)) state.repo = '';
+  $('#w-repo').innerHTML = `<option value="">All projects${state.ws ? ' (' + repos.length + ')' : ''}</option>` + repos.map(r => `<option value="${esc(r.name)}"${r.name === state.repo ? ' selected' : ''}>${esc(r.name)}${!state.ws && ((WS.workspaces.find(w => w.key === wsOf(r.name)) || {}).constructed || FIXED.has(r.name)) ? ' · constructed example' : ''}</option>`).join('');
+  $('#w-ws').value = state.ws;
+  const link = new URLSearchParams({ ...(state.ws ? { ws: state.ws } : {}), ...(state.repo ? { repo: state.repo } : {}) }).toString();
+  if (D.repos.length) SHELL.link({ ws: state.ws, repo: state.repo, lens: state.lens });
+}
+// everything on the page that comes from the data and from no choice: done once for a baked page, and again for each read
+function settle() {
+  $('#w-ws').innerHTML = '<option value="">All workspaces</option>' + WS.workspaces.map(w => `<option value="${esc(w.key)}">${esc(w.label)} · ${w.repos.length} ${w.repos.length === 1 ? 'repository' : 'repositories'}</option>`).join('');
+  $('#w-wsrow').hidden = !WS.workspaces.length;  // a store built before workspaces existed: nothing to choose
+  $('#w-foot').textContent = (D.world.missing ? 'Country outlines are missing (' + D.world.missing + '). ' : '') +
+    (D.generated ? `Read from the graph on ${D.generated}. ` : '') + 'Tests, benchmarks and spikes are left out. Blue and orange say inside or outside the EU under the lens above, nothing more.';
+  drawLand(); trail();
+}
+// The moves made so far in the store on screen, read from the graph: which lead, which move, what it found.
+function trail() {
+  const el = $('#w-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
+  const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
+  const item = m => {
+    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : esc(m.lead_kind || '')} ${esc(m.target)}`
+      : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
+    const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
+    return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
+      (m.why ? `<div class="ev">${esc(m.why)}</div>` : '') + (found ? `<div>${found}</div>` : '') + '</li>';
+  };
+  el.innerHTML = `<h3>Moves so far in this store</h3><ul>${MOVES.map(item).join('')}</ul>` +
+    '<p class="hint">Read from the graph: each move, the move it followed, and what it found. A search that found nothing says where somebody looked, not that nothing is there.</p>';
+}
+$('#w-ws').addEventListener('change', e => { state.ws = want.ws = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
+$('#w-repo').addEventListener('change', e => { state.repo = want.repo = e.target.value; state.pinned = state.hover = null; choices(); build(); panel(); render(true); });
+// a link to another view, opened while this page is showing
+addEventListener('hashchange', () => { const was = state.lens; fromLink(); choices(); build(); chooseDep(); panel();
+  if (state.view && state.lens !== was && LENS[state.lens].view !== state.zoom) { $('#w-arcs').innerHTML = ''; flyTo(LENS[state.lens].view, () => render(true)); }
+  else if (state.view) render(true); });
+$('#w-zoom').addEventListener('click', () => { if (state.view) flyTo(state.zoom === 'europe' ? 'world' : 'europe'); });
+const pick = e => { const g = e.target.closest('[data-node],[data-target]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { target: g.dataset.target }) : null; };
+svg.addEventListener('mousemove', e => { if (drag) return; const a = pick(e), same = JSON.stringify(a) === JSON.stringify(state.hover); if (!same) { state.hover = a; highlight(); detail(); } });
+svg.addEventListener('mouseleave', () => { state.hover = null; highlight(); detail(); });
+svg.addEventListener('click', e => { if (moved) return; state.pinned = pick(e); highlight(); detail(); });
+// by keyboard: reaching a pin or a company points at it, Enter keeps it open; plus and minus zoom on the middle
+const whose = el => el.dataset.node ? { node: el.dataset.node } : { target: el.dataset.target };
+const rove = SHELL.rove(svg, '[data-rove]', {
+  reach: el => { state.hover = whose(el); highlight(); detail(); },
+  leave: () => { state.hover = null; highlight(); detail(); },
+  keep: el => { state.pinned = el ? whose(el) : null; highlight(); detail();
+    SHELL.say('where', el ? (el.getAttribute('aria-label') || el.textContent) + ': kept open in the panel.' : 'Nothing kept open. The panel shows the whole map again.'); },
+});
+svg.addEventListener('keydown', e => {
+  const f = { '+': 1.25, '=': 1.25, '-': 0.8 }[e.key]; if (!f || !state.view) return;
+  e.preventDefault(); const v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k, cx = (W - PANEL) / 2, cy = H / 2;
+  state.view = { k, tx: cx - (cx - v.tx) * s, ty: cy - (cy - v.ty) * s }; render(false);
+});
+
+// drag to pan, wheel to zoom
+let drag = null, moved = false;
+// one pointer moves the map: a second finger or pointer landing mid-drag is ignored until the first lets go
+svg.addEventListener('pointerdown', e => { if (!state.view || drag) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty }; moved = false; });
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  // A button released outside the window never reports pointerup; without this the map follows the pointer for good.
+  if (!e.buttons) { drag = null; svg.classList.remove('dragging'); return; }
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3) { moved = true; svg.classList.add('dragging'); }
+  if (moved) { state.view = { ...state.view, tx: drag.tx + e.clientX - drag.x, ty: drag.ty + e.clientY - drag.y }; render(false); }
+});
+const drop = e => { if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.id)) return; drag = null; svg.classList.remove('dragging'); };
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop); addEventListener('blur', () => drop());
+svg.addEventListener('wheel', e => {
+  // on a narrow screen the page scrolls past the map: the wheel zooms it only with a pinch, or with Ctrl or Cmd held
+  if (SHELL.narrow.matches && !e.ctrlKey && !e.metaKey) return;
+  e.preventDefault(); if (!state.view) return;
+  const f = Math.exp(-e.deltaY * .0015), v = state.view, k = Math.max(120, Math.min(9000, v.k * f)), s = k / v.k, r = svg.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  state.view = { k, tx: mx - (mx - v.tx) * s, ty: my - (my - v.ty) * s }; render(false);
+}, { passive: false });
+// fitted again only when the box has changed size, so a look around the map survives a switch between the views
+addEventListener('resize', () => { if (!svg.clientWidth) return; const was = [W, H]; marks(); size();
+  if (!state.view || (W === was[0] && H === was[1])) return; state.view = VIEWS[state.zoom](); render(false); });
+
+// ---- a baked page draws once. Served by serve.py, the page asks for its data, and asks again every few seconds:
+// it redraws only when what the store holds has changed, and keeps what it has while the store cannot be read.
+// The lens, the workspace, the project and where the map is looking are left as they are.
+const LIVE = !BAKED, EVERY = 3000;
+let have = null, heard = false;
+const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false });
+  return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
+function say(r) {
+  const el = $('#live-where'); el.hidden = false;
+  if (!r) { el.textContent = 'The local server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
+  el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
+    (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
+}
+// A link from What breaks names a dependency (dep=…): kept open here, as if clicked. Once the store is read the
+// link forgets it, so a later switch between the views does not choose it again.
+function chooseDep() {
+  const dep = new URLSearchParams(location.hash.slice(1)).get('dep'); if (!dep) return;
+  const n = nodes.find(x => x.service === dep);
+  if (n) state.pinned = { node: n.id };
+  if (n || D.repos.length) SHELL.link({ dep: '' });
+}
+function redraw() {
+  choose(); choices(); build(); chooseDep();
+  const there = sel => !sel || (sel.node ? nodes.some(n => n.id === sel.node) : true);  // what was kept open may be gone from a store read again
+  if (!there(state.pinned)) state.pinned = null;
+  if (!there(state.hover)) state.hover = null;
+  panel(); if (state.view) render(false);
+}
+async function ask() {
+  let r = null;
+  try { r = await (await fetch('map.json?have=' + (have || ''), { cache: 'no-store' })).json(); } catch (e) {}
+  try {
+    const was = heard; heard = heard || !!r;
+    if (r && r.data && r.version !== have) { have = r.version; take(r.data, r.moves || []); SHELL.share('where', D); settle(); redraw(); }
+    else if (heard !== was) panel();  // the first answer, and it carries no data: say what is known now
+    say(r);
+  } catch (e) { console.error(e); $('#live-where').hidden = false; $('#live-where').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
+  setTimeout(ask, EVERY);
+}
+size();
+take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, orgs: {}, services: {}, assets: [], uses: {}, deploys: {}, world: { eu: [], other: [] } });
+if (BAKED) SHELL.share('where', D);
+settle(); fromLink(); choices(); build(); chooseDep(); panel(); flyTo(LENS[state.lens].view, () => render(true));
+if (LIVE) { $('#live-where').hidden = false; $('#live-where').textContent = 'Asking the local server for the store.'; SHELL.start('where', ask); }
+})();
+</script>
+</body>
+</html>

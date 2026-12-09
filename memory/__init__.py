@@ -3,7 +3,9 @@
 Three kinds of thing are remembered, each a node beside the code and provider graph:
 
     (:Question)  something the scan or the agent could not answer, open until a fact closes it
-    (:Fact)      an answer with its evidence: a quoted line in a scanned file, or a quoted sentence on a page
+    (:Fact)      an answer with its evidence: a quoted line in a scanned file, or a quoted sentence on a page;
+                 or (kind 'document') a line of the project's own prose that names a dependency and answers
+                 no question: what the documents say, shown beside what the code shows, changing neither
     (:Look)      a place the agent searched and found nothing, so the next run does not search it again
 
 Everything is first written to memory/journal.jsonl and then applied to the store. A scan rebuilds the
@@ -128,7 +130,7 @@ def sync(conn, seed: Seed, today: str | None = None, journal: Path = JOURNAL) ->
     for e in opened.values():
         # A question the scan no longer raises was settled by the scan itself (a new reader, a new seed row).
         write_question(conn, e, "open" if e["key"] in raised or e["by"] == "agent" else "settled by the scan")
-    counts = {"questions": len(opened), "facts": 0, "looks": 0, "skipped": []}
+    counts = {"questions": len(opened), "facts": 0, "looks": 0, "documents": 0, "skipped": []}
     for e in entries:
         try:
             if e["op"] == "fact":
@@ -137,6 +139,9 @@ def sync(conn, seed: Seed, today: str | None = None, journal: Path = JOURNAL) ->
             elif e["op"] == "look":
                 apply_look(conn, e)
                 counts["looks"] += 1
+            elif e["op"] == "says":
+                apply_says(conn, e)
+                counts["documents"] += 1
         except Refused as why:
             counts["skipped"].append(f"{e['id']}: {why}")
     counts["open"] = next(iter(conn.execute("MATCH (q:Question {status: 'open'}) RETURN count(q) AS n")))["n"]
@@ -147,6 +152,9 @@ def sync(conn, seed: Seed, today: str | None = None, journal: Path = JOURNAL) ->
 
 def _squash(text: str) -> str:
     return " ".join(text.split())
+
+
+COMMENT_LEAD = re.compile(r"^\s*(?://+|#+|--|;+|\*+|/\*+|<!--)\s?")
 
 
 def check_repo_evidence(repo: str, file: str, line: int, quote: str, repos: Path = REPOS) -> str:
@@ -175,9 +183,13 @@ def check_repo_evidence(repo: str, file: str, line: int, quote: str, repos: Path
     if not 1 <= line <= len(lines):
         raise Refused(f"{file} has {len(lines)} lines; there is no line {line}")
     window = _squash(" ".join(lines[line - 1:line + 2]))
-    if _squash(quote) not in window:
-        raise Refused(f"the quote is not on {file}:{line}. That line reads: {_squash(lines[line - 1])[:160]!r}")
-    return window
+    # a sentence that wraps across comment lines is quoted as it reads, without the markers that start each line
+    prose = _squash(" ".join(COMMENT_LEAD.sub("", x) for x in lines[line - 1:line + 2]))
+    if _squash(quote) in window:
+        return window
+    if _squash(quote) in prose:
+        return prose
+    raise Refused(f"the quote is not on {file}:{line}. That line reads: {_squash(lines[line - 1])[:160]!r}")
 
 
 def check(conn, seed: Seed, question: dict, value: dict, evidence: dict, repos: Path = REPOS) -> tuple[dict, bool]:
@@ -201,6 +213,8 @@ def check(conn, seed: Seed, question: dict, value: dict, evidence: dict, repos: 
         if not checked:
             raise Refused("closing a question as moot needs a line from the repository that shows why")
         return {"moot": value["moot"]}, True
+    if kind == "region" and value.get("place") and not value.get("code"):
+        return _region_by_place(seed, question["subject"], value, quote, window), checked
     if kind == "region":
         cloud, code = value.get("cloud"), value.get("code")
         if cloud not in seed.clouds:
@@ -237,6 +251,46 @@ def check(conn, seed: Seed, question: dict, value: dict, evidence: dict, repos: 
     return {"answer": value["answer"]}, checked
 
 
+def _region_by_place(seed: Seed, service: str, value: dict, quote: str, window: str) -> dict:
+    """A line that names a place, not a code ("Supabase in Paris"): accepted when the seed table ties the service
+    to clouds of which exactly one region stands in that place. The code is then the seed's, not the line's."""
+    place = value["place"]
+    if place not in {p["name"] for p in seed.places}:
+        raise Refused(f"{place!r} is not in the seed's place table; a place is accepted only where the seed places a region")
+    if not re.search(rf"\b{re.escape(place)}\b", quote):
+        raise Refused("the quote must name the place itself")
+    if service not in {s.name for s in seed.mentioned(window)}:
+        raise Refused(_not_named(seed, service))
+    reach = {service} | seed.downstream(service)
+    clouds = {seed.services[s].cloud for s in reach if s in seed.services and seed.services[s].cloud}
+    if value.get("cloud"):
+        clouds &= {value["cloud"]}
+    at = [r for r in seed.regions if r["place"] == place and r["cloud"] in clouds]
+    if not at:
+        raise Refused(f"the seed table ties {service} to {', '.join(sorted(clouds)) or 'no cloud'}, and none of them has a region in {place}")
+    if len(at) > 1:
+        raise Refused(f"{place} holds more than one region {service} could run in ({', '.join(r['cloud'] + ' ' + r['code'] for r in at)}): "
+                      "a line that names the code settles it, or give --value cloud=")
+    return {"cloud": at[0]["cloud"], "code": at[0]["code"], "place": place}
+
+
+def check_says(conn, seed: Seed, evidence: dict, setting: str | None = None, repos: Path = REPOS) -> dict:
+    """A line of the project's own prose about its dependencies. It must be on that line, name a provider the seed
+    table knows, at least one of which the repository uses; a setting, when given, must be written there too."""
+    window = check_repo_evidence(evidence["repo"], evidence["file"], int(evidence["line"]), evidence["quote"], repos)
+    names = sorted(s.name for s in seed.mentioned(evidence["quote"]))
+    if not names:
+        raise Refused("the quote names no provider the seed table knows. A document fact names one, in the quoted words themselves")
+    used = {r["name"] for r in conn.execute(
+        "MATCH (f:File {repo: $repo})-[:USES]->(s:Service) WHERE s.name IN $names AND NOT f.test AND NOT f.probe "
+        "RETURN DISTINCT s.name AS name", {"repo": evidence["repo"], "names": names})}
+    if not used:
+        raise Refused(f"{evidence['repo']} uses none of {', '.join(names)} in its code; a document fact is about a dependency the project has")
+    if setting and not re.search(rf"\b{re.escape(setting)}\b", window):
+        raise Refused(f"{setting} is not written on {evidence['file']}:{evidence['line']} or the two lines after it")
+    return {"names": names, "setting": setting}
+
+
 def _not_named(seed: Seed, service: str) -> str:
     svc = seed.services[service]
     known = [m.pattern for m in svc.mentions] + list(svc.hosts)
@@ -270,11 +324,14 @@ def apply_fact(conn, e: dict) -> None:
         return
     basis = f"found by the agent ({e['id']}); the quoted line was checked against the file"
     if q["kind"] == "region":
+        v = e["value"]
+        if v.get("place"):
+            basis += f"; it names {v['place']}, and {v['code']} is the one {v['cloud']} region there in the seed table"
         conn.execute(
             "MATCH (:Question {id: $question})-[:ABOUT]->(a:Asset) "
             "MERGE (g:Region {key: $cloud + ':' + $code}) ON CREATE SET g.cloud = $cloud, g.code = $code "
             "MERGE (a)-[i:IN]->(g) SET i.evidence = $evidence, i.text = $quote, i.basis = $basis, i.confidence = 'agent'",
-            {"question": e["question"], **e["value"], "quote": e["evidence"]["quote"], "basis": basis,
+            {"question": e["question"], "cloud": v["cloud"], "code": v["code"], "quote": e["evidence"]["quote"], "basis": basis,
              "evidence": f"{e['evidence']['file']}:{e['evidence']['line']}"})
     elif q["kind"] == "operator" and e["value"].get("service"):
         conn.execute(
@@ -285,6 +342,36 @@ def apply_fact(conn, e: dict) -> None:
             "DELETE u",
             {"repo": q["repo"], "via": q["subject"], "service": e["value"]["service"],
              "basis": f"{basis}: {e['evidence']['file']}:{e['evidence']['line']}"})
+
+
+def apply_says(conn, e: dict) -> None:
+    """Put a journalled document fact in the graph: the line, the repository, the services it names. Nothing else moves."""
+    ev = e["evidence"]
+    if not next(iter(conn.execute("MATCH (r:Repo {name: $repo}) RETURN count(r) AS n", {"repo": ev["repo"]})))["n"]:
+        raise Refused(f"{ev['repo']} is not scanned in this store")
+    conn.execute(
+        "MERGE (f:Fact {id: $id}) "
+        "SET f.kind = 'document', f.value = $names, f.quote = $quote, f.evidence = $evidence, f.source_kind = 'repo', "
+        "    f.checked = true, f.by = $by, f.as_of = $on, f.learned_in = $repo, f.setting = $setting, f.names = $names_list "
+        "WITH f MATCH (r:Repo {name: $repo}) MERGE (f)-[:ABOUT]->(r) "
+        "WITH f UNWIND $names_list AS name MATCH (s:Service {name: name}) MERGE (f)-[:NAMES]->(s)",
+        {"id": e["id"], "names": ", ".join(e["value"]["names"]), "names_list": e["value"]["names"], "quote": ev["quote"],
+         "evidence": f"{ev['repo']} {ev['file']}:{ev['line']}", "by": e["by"], "on": e["on"], "repo": ev["repo"],
+         "setting": e["value"].get("setting")})
+
+
+def record_says(conn, seed: Seed, evidence: dict, setting: str | None = None, by: str = "agent",
+                today: str | None = None, journal: Path = JOURNAL, repos: Path = REPOS) -> dict:
+    """Record what the project's own prose says about a dependency, checked against the file. Answers no question."""
+    value = check_says(conn, seed, evidence, setting, repos)
+    entries = read_journal(journal)
+    if any(x["op"] == "says" and all(x["evidence"].get(k) == evidence[k] for k in ("repo", "file", "line")) for x in entries):
+        raise Refused(f"{evidence['repo']} {evidence['file']}:{evidence['line']} is already recorded")
+    entry = {"op": "says", "id": _next_id(entries, "says", "d"), "value": value, "evidence": {"kind": "repo", **evidence},
+             "checked": True, "by": by, "on": today or date.today().isoformat()}
+    append(entry, journal)
+    apply_says(conn, entry)
+    return entry
 
 
 def apply_look(conn, e: dict) -> None:

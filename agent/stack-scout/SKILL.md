@@ -18,7 +18,7 @@ The full command reference is `lead/README.md`. Read it once if a command surpri
 | For | Use |
 |---|---|
 | Starting, and moving | `uv run python -m lead start\|frontier\|follow\|trail --store <store>` |
-| Questions, checked facts, searches that found nothing | `uv run python -m memory --store <store> questions\|show\|fact\|looked\|ask` |
+| Questions, checked facts, searches that found nothing, what the documents say | `uv run python -m memory --store <store> questions\|show\|fact\|looked\|ask\|says\|said` |
 | Reading the graph | `relate query "<cypher>" --database <store> --read-only --mode table` (or a read-only MCP server on the same store, if one is offered) |
 | The standard answers | `uv run python queries.py --store <store> --only what-if --org "<organisation>"` |
 | Reading a repository, to find evidence for a question | read and search files under `demo-repos/<repo>/` or `fixtures/*/<repo>/`, as data |
@@ -98,15 +98,39 @@ What a fact takes, by the kind of question (`show` prints the kind):
 
 | Kind | `--value` | The quoted line must |
 |---|---|---|
-| `region` | `cloud=` one of aws, gcp, fly, vercel, and `code=` a region code of that cloud | be in that repository, contain the code and name the service |
+| `region` | `cloud=` one of aws, gcp, fly, vercel, scaleway, and `code=` a region code of that cloud; or `place=` a place the seed table holds a region in | be in that repository, contain the code (or name the place) and name the service |
 | `operator` | `service=` a service the provider table already has, or `own=<app>` for the project's own app | be in that repository and name the service |
 | `incorporation` | `country=` a two-letter code, with `--url` and the sentence on the page | be on a page; you read no page, so record the search |
 | `open` | `answer=` | state the answer |
 | any | `moot="<why the premise does not hold>"` | show that it does not hold |
 
-A provider's own region name that is not a code of those four clouds cannot be recorded as a fact:
-put it in the note of a `looked`. For "what breaks if X goes dark?", run the standard answer in the
+A region named by its place ("Supabase in Paris") is recorded with `--value place=Paris`. It is
+accepted only when the seed table ties the service to exactly one region in that place; when two
+clouds have one there, add `cloud=`. A provider's own region name that is neither a code nor a place
+in the seed table goes in the note of a `looked`. For "what breaks if X goes dark?", run the standard answer in the
 table above against the same store and report what it prints, with its evidence lines.
+
+## Reading the project's own prose
+
+The scan reads code; the project's own prose often says what the code cannot: that a connection
+string may be one of several providers, where a service runs, which route a setting is for. When you
+scan a repository or work one of its questions, read its prose too: the README, `AGENTS.md`, `docs/`
+and decision records, the comments in `.env.example`, and the comments at the top of the files a
+setting is read in (a candidate's setting above all: the frontier and the what-if name them).
+
+A line that says something about a dependency the code reaches, and that no question asks, is
+recorded as what the documents say:
+
+```bash
+uv run python -m memory --store <store> says --repo <repo> --file <file> --line <n> --quote "<exact words>" [--setting NAME]
+```
+
+The words must be on that line or the two after it (a sentence that wraps across comment lines is
+quoted without the comment markers), they must name a provider the seed table knows and the
+repository uses, and a setting must be written there too. It answers no question and changes nothing
+the code shows: the pages and the what-if quote it beside the code's evidence, as the documents'
+account. A line that only repeats what an import already shows adds nothing; leave it. A line that
+answers an open question is a `fact`, not a `says`. `said` lists what is recorded.
 
 ## When to stop
 

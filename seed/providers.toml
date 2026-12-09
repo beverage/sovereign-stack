@@ -9,6 +9,15 @@
 #
 # Nothing here says whether a provider is good or bad, and nothing names a substitute.
 # `incorporated_in` is an ISO 3166-1 alpha-2 code, or "unknown".
+#
+# `region_set` says who decides where a hosted service runs, so that a dependency with no region written
+# in the code can say what would settle it:
+#   customer   the customer picks a region for each project, app or instance: a config, an account read
+#              or the host name can say which
+#   provider   the customer does not pick: one fact from the provider settles it for every project
+#   off-path   not on the path of a request the code makes (builds, signing, distribution)
+# A service with none is not classified yet. The classification is ours, from general knowledge of
+# each product, with no source recorded yet; the pages say so. `region_note` qualifies it in a few words.
 
 # ---------------------------------------------------------------- organisations
 
@@ -290,6 +299,7 @@ as_of = "2026-12-07"
 [[service]]
 name = "Mistral API"
 kind = "hosted"
+region_set = "provider"
 operator = "Mistral AI"
 tokens = ["mistral"]
 hosts = ["api.mistral.ai", "*.mistral.ai"]
@@ -301,6 +311,7 @@ py_modules = ["mistralai"]
 [[service]]
 name = "Anthropic API"
 kind = "hosted"
+region_set = "provider"
 operator = "Anthropic"
 tokens = ["anthropic"]
 hosts = ["api.anthropic.com"]
@@ -321,6 +332,7 @@ mentions = ['\bClaude\b']
 name = "Amazon Bedrock"
 cloud = "aws"
 kind = "hosted"
+region_set = "customer"
 operator = "Amazon"
 tokens = ["bedrock"]
 hosts = ["bedrock-runtime.*.amazonaws.com", "bedrock.*.amazonaws.com"]
@@ -331,6 +343,7 @@ npm = ["@anthropic-ai/bedrock-sdk", "@aws-sdk/client-bedrock-runtime", "@aws-sdk
 name = "AWS"
 cloud = "aws"
 kind = "hosted"
+region_set = "customer"
 operator = "Amazon"
 tokens = ["aws"]
 hosts = ["*.amazonaws.com"]
@@ -341,6 +354,8 @@ py_modules = ["boto3", "botocore"]
 [[service]]
 name = "Qovery AI gateway"
 kind = "hosted"
+region_set = "provider"
+region_note = "a gateway the hackathon's organisers set up; its users do not choose where it runs"
 operator = "Qovery (BIRDSIGHT SAS)"
 tokens = ["qovery"]
 mentions = ['hackathon gateway', 'Qovery challenge', 'Qovery AI gateway']
@@ -348,6 +363,7 @@ mentions = ['hackathon gateway', 'Qovery challenge', 'Qovery AI gateway']
 [[service]]
 name = "Supabase"
 kind = "hosted"
+region_set = "customer"
 interface = "postgres"
 operator = "Supabase, Inc."
 tokens = ["supabase"]
@@ -360,6 +376,7 @@ py_modules = ["supabase"]
 [[service]]
 name = "Aiven for PostgreSQL"
 kind = "hosted"
+region_set = "customer"
 interface = "postgres"
 operator = "Aiven"
 tokens = ["aiven"]
@@ -368,6 +385,7 @@ mentions = ['Aiven for PostgreSQL', 'PostgreSQL Aiven']
 [[service]]
 name = "Aiven for Apache Kafka"
 kind = "hosted"
+region_set = "customer"
 interface = "kafka"
 operator = "Aiven"
 tokens = ["aiven", "kafka"]
@@ -376,6 +394,7 @@ mentions = ['Aiven for Apache Kafka', 'Kafka Aiven']
 [[service]]
 name = "Aiven Runtime"
 kind = "hosted"
+region_set = "customer"
 operator = "Aiven"
 tokens = ["aiven"]
 mentions = ['Aiven Runtime']
@@ -384,6 +403,8 @@ deploy = true
 [[service]]
 name = "Langfuse Cloud"
 kind = "hosted"
+region_set = "customer"
+region_note = "an EU or a US instance, and the host name says which"
 operator = "Langfuse"
 tokens = ["langfuse"]
 hosts = ["cloud.langfuse.com", "*.cloud.langfuse.com"]
@@ -402,6 +423,7 @@ py_modules = ["langfuse"]
 [[service]]
 name = "ClickHouse Cloud"
 kind = "hosted"
+region_set = "customer"
 operator = "ClickHouse, Inc."
 tokens = ["clickhouse"]
 hosts = ["*.clickhouse.cloud"]
@@ -440,6 +462,7 @@ py_modules = ["kafka", "confluent_kafka"]
 [[service]]
 name = "Gradium"
 kind = "hosted"
+region_set = "provider"
 operator = "Gradium"
 tokens = ["gradium"]
 hosts = ["api.gradium.ai", "*.gradium.ai"]
@@ -448,6 +471,7 @@ mentions = ['\bGradium\b']
 [[service]]
 name = "Featherless"
 kind = "hosted"
+region_set = "provider"
 interface = "openai-chat"
 operator = "Featherless"
 tokens = ["featherless"]
@@ -457,6 +481,8 @@ mentions = ['\bFeatherless\b']
 [[service]]
 name = "Overpass API (overpass-api.de)"
 kind = "hosted"
+region_set = "provider"
+region_note = "one public instance, run by its operator"
 open_source = true
 operator = "FOSSGIS e.V."
 tokens = ["overpass"]
@@ -465,6 +491,7 @@ hosts = ["overpass-api.de", "*.overpass-api.de"]
 [[service]]
 name = "Hugging Face Hub"
 kind = "hosted"
+region_set = "provider"
 operator = "Hugging Face"
 tokens = ["hf", "huggingface"]
 hosts = ["huggingface.co", "*.huggingface.co", "*.hf.co"]
@@ -479,6 +506,8 @@ downloads = ["/resolve/"]
 name = "Vercel"
 cloud = "vercel"
 kind = "hosted"
+region_set = "customer"
+region_note = "a function region in vercel.json; where none is written, Vercel's default applies"
 operator = "Vercel"
 tokens = ["vercel"]
 hosts = ["*.vercel.app", "*.vercel-dns.com", "*.vercel-dns-???.com"]
@@ -489,6 +518,8 @@ deploy = true
 [[service]]
 name = "Cloudflare"
 kind = "hosted"
+region_set = "provider"
+region_note = "served from the edge location nearest each visitor"
 operator = "Cloudflare"
 hosts = ["*.workers.dev", "*.pages.dev", "*.r2.dev", "*.r2.cloudflarestorage.com", "api.cloudflare.com"]
 
@@ -496,6 +527,7 @@ hosts = ["*.workers.dev", "*.pages.dev", "*.r2.dev", "*.r2.cloudflarestorage.com
 name = "Fly.io"
 cloud = "fly"
 kind = "hosted"
+region_set = "customer"
 operator = "Fly.io"
 tokens = ["fly"]
 hosts = ["*.fly.dev"]
@@ -505,6 +537,8 @@ deploy = true
 [[service]]
 name = "Expo EAS"
 kind = "hosted"
+region_set = "off-path"
+region_note = "builds, store submission and app updates"
 operator = "Expo (650 Industries)"
 tokens = ["eas"]
 hosts = ["*.expo.dev", "exp.host"]
@@ -521,6 +555,8 @@ npm = ["expo", "expo-*"]
 [[service]]
 name = "Apple Developer"
 kind = "hosted"
+region_set = "off-path"
+region_note = "signing and App Store distribution"
 operator = "Apple"
 tokens = ["apple"]
 mentions = ['Apple Developer', 'Personal Team id', 'App Store Connect', 'TestFlight']
@@ -562,6 +598,7 @@ note = "Projects run in the AWS region you choose."
 [[service]]
 name = "OpenAI API"
 kind = "hosted"
+region_set = "provider"
 interface = "openai-chat"
 operator = "OpenAI"
 tokens = ["openai"]
@@ -574,6 +611,7 @@ py_modules = ["openai"]
 [[service]]
 name = "Gemini API"
 kind = "hosted"
+region_set = "provider"
 operator = "Google"
 tokens = ["gemini"]
 hosts = ["generativelanguage.googleapis.com"]
@@ -585,6 +623,7 @@ pypi = ["google-genai", "google-generativeai"]
 name = "Vertex AI"
 cloud = "gcp"
 kind = "hosted"
+region_set = "customer"
 operator = "Google"
 tokens = ["vertex"]
 hosts = ["aiplatform.googleapis.com", "*-aiplatform.googleapis.com"]
@@ -594,12 +633,15 @@ pypi = ["google-cloud-aiplatform"]
 [[service]]
 name = "Google OAuth"
 kind = "hosted"
+region_set = "provider"
 operator = "Google"
 hosts = ["oauth2.googleapis.com", "accounts.google.com"]
 
 [[service]]
 name = "Resend"
 kind = "hosted"
+region_set = "customer"
+region_note = "a region for each sending domain"
 operator = "Resend"
 tokens = ["resend"]
 hosts = ["api.resend.com"]
@@ -611,6 +653,7 @@ py_modules = ["resend"]
 [[service]]
 name = "Grafana Cloud"
 kind = "hosted"
+region_set = "customer"
 operator = "Grafana Labs"
 tokens = ["grafana"]
 hosts = ["*.grafana.net"]
@@ -689,6 +732,7 @@ as_of = "2026-12-08"
 [[service]]
 name = "ElevenLabs"
 kind = "hosted"
+region_set = "provider"
 operator = "ElevenLabs"
 tokens = ["elevenlabs"]
 hosts = ["api.elevenlabs.io", "*.elevenlabs.io"]
@@ -700,6 +744,7 @@ py_modules = ["elevenlabs"]
 [[service]]
 name = "LiveKit Cloud"
 kind = "hosted"
+region_set = "provider"
 operator = "LiveKit"
 tokens = ["livekit"]
 hosts = ["*.livekit.cloud"]
@@ -716,6 +761,7 @@ npm = ["livekit-client", "livekit-server-sdk", "@livekit/rtc-node"]
 [[service]]
 name = "Composio"
 kind = "hosted"
+region_set = "provider"
 operator = "Composio"
 tokens = ["composio"]
 hosts = ["*.composio.dev"]
@@ -725,6 +771,7 @@ npm = ["@composio/core"]
 [[service]]
 name = "Clerk"
 kind = "hosted"
+region_set = "provider"
 operator = "Clerk"
 tokens = ["clerk"]
 hosts = ["*.clerk.accounts.dev", "*.clerk.com"]
@@ -743,6 +790,7 @@ mentions = ['\bPayflows\b']
 name = "Amazon Cognito"
 cloud = "aws"
 kind = "hosted"
+region_set = "customer"
 operator = "Amazon"
 tokens = ["cognito"]
 hosts = ["*.amazoncognito.com", "cognito-idp.*.amazonaws.com"]
@@ -751,6 +799,7 @@ mentions = ['\bCognito\b']
 [[service]]
 name = "Slack"
 kind = "hosted"
+region_set = "provider"
 operator = "Salesforce"
 tokens = ["slack"]
 hosts = ["hooks.slack.com", "*.slack.com"]
@@ -1078,6 +1127,7 @@ as_of = "2026-12-08"
 name = "Scaleway Serverless Containers"
 cloud = "scaleway"
 kind = "hosted"
+region_set = "customer"
 operator = "Scaleway"
 tokens = ["scw", "scaleway"]
 hosts = ["*.functions.fnc.*.scw.cloud"]
@@ -1088,6 +1138,7 @@ deploy = true
 name = "Scaleway Object Storage"
 cloud = "scaleway"
 kind = "hosted"
+region_set = "customer"
 operator = "Scaleway"
 tokens = ["scw", "scaleway"]
 hosts = ["s3.*.scw.cloud", "*.s3.*.scw.cloud"]
@@ -1096,6 +1147,7 @@ mentions = ['Scaleway Object Storage']
 [[service]]
 name = "Mollie"
 kind = "hosted"
+region_set = "provider"
 operator = "Mollie"
 tokens = ["mollie"]
 hosts = ["api.mollie.com", "*.mollie.com"]
@@ -1109,6 +1161,7 @@ py_modules = ["mollie"]
 name = "Google Cloud"
 cloud = "gcp"
 kind = "hosted"
+region_set = "customer"
 operator = "Google"
 
 [[hop]]
@@ -1168,6 +1221,7 @@ opened = "2026-12-08"
 name = "Scaleway Transactional Email"
 cloud = "scaleway"
 kind = "hosted"
+region_set = "customer"
 operator = "Scaleway"
 tokens = ["scw", "scaleway"]
 hosts = ["smtp.tem.scaleway.com"]
@@ -1222,6 +1276,7 @@ npm = ["@teamhanko/*"]
 [[service]]
 name = "Hetzner"
 kind = "hosted"
+region_set = "customer"
 operator = "Hetzner"
 
 [[hop]]
@@ -1267,17 +1322,20 @@ as_of = "2026-12-08"
 [[service]]
 name = "Microsoft cloud infrastructure"
 kind = "hosted"
+region_set = "provider"
 operator = "Microsoft"
 
 [[service]]
 name = "CoreWeave"
 kind = "hosted"
+region_set = "provider"
 operator = "CoreWeave"
 
 [[service]]
 name = "Scaleway"
 cloud = "scaleway"
 kind = "hosted"
+region_set = "customer"
 operator = "Scaleway"
 
 [[hop]]

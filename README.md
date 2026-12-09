@@ -85,7 +85,7 @@ three different answers.
 <td><img src="docs/img/map-controlled-by.png" alt="The same dependencies by where the group parent is incorporated: lines run from Europe to the United States and Singapore" /></td>
 </tr>
 <tr>
-<td>Every region the code writes down is in Paris or Frankfurt. Eight dependencies state no region and sit on the shelf below the map, not placed by guess.</td>
+<td>Every region the code writes down is in Paris or Frankfurt. Eight dependencies state no region and sit on the shelf below the map, not placed by guess, grouped by who decides where they run: five the customer picks, two the provider decides, one not classified yet.</td>
 <td>The same stack by where each group parent is incorporated: 4 in the EU, 6 outside, 2 not stated.</td>
 </tr>
 </table>
@@ -110,16 +110,20 @@ Three kinds of evidence sit in one Relate store and stay distinguishable:
 
 Beside the code graph, as nodes in the same store:
 
-- **106 open questions** (105 open, 1 closed): which region, which operator, who holds the shares.
+- **106 questions** (104 open, 2 closed): which region, which operator, who holds the shares.
   An answer's path lists the questions that lie on it.
 - **Checked facts.** The agent found `ClickHouse Cloud | Remote, AWS eu-west-1` in a repository's own
   docs. Code checked the quote against the file, the question closed, and the "what if Amazon goes
   dark" answer for that repository changed.
+- **What the documents say.** A line of a project's own prose about a dependency, checked against the
+  file and shown beside the code's evidence. move-together's code names no database provider; its
+  documents say "the same code runs against Supabase, a Postgres on AWS, or a local one", so Supabase
+  stays a candidate, with that line beside it.
 - **Searches that found nothing**, so the same dead end is not searched twice.
 - **Coverage.** Per workspace, each hosted service is read, read in part, or not read. The unread ones
   are ranked by how much of your code rests on them: that list is where to connect next.
 
-The committed store, `stack.rl`: 5,864 nodes, 18,365 relationships, 24 repositories in four workspaces
+The committed store, `stack.rl`: 5,907 nodes, 18,479 relationships, 24 repositories in four workspaces
 (15 real, 9 in two constructed examples), 33 organisations.
 
 ## Why a graph, and why Relate
@@ -145,7 +149,8 @@ You need [`uv`](https://docs.astral.sh/uv/).
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
 ```
 
-The pages, served from the committed store, at `http://127.0.0.1:8765/blast.html`:
+The page, What breaks and Where it runs as two views, served from the committed store at
+`http://127.0.0.1:8765/` (or open `index.html` from disk: the same page, baked from `stack.rl` by `pages.py`):
 
 ```bash
 uv run python serve.py --store stack.rl
@@ -169,9 +174,9 @@ To run the agent yourself, open this folder in a coding agent and paste a prompt
 The same store, served read-only to anyone, with no password and no key, at
 **https://sovereign-stack.fly.dev**.
 
-- **The pages:** [`/blast.html`](https://sovereign-stack.fly.dev/blast.html) (what breaks) and
-  [`/map.html`](https://sovereign-stack.fly.dev/map.html) (where it runs, who you sign with, who
-  controls it), drawn from the committed `stack.rl`.
+- **The page:** [sovereign-stack.fly.dev](https://sovereign-stack.fly.dev/), with its two views,
+  What breaks and Where it runs, drawn from the committed `stack.rl`. The old addresses `/blast.html`
+  and `/map.html` lead to the view each was.
 - **The graph itself, in Cypher,** over Neo4j's HTTP Query API. Relate serves it; the database is
   called `neo4j`. Every write is refused.
 
@@ -188,9 +193,10 @@ A statement runs for at most 10 seconds and may hold 192 MB of working memory. O
 stopped with an error, and the query service starts again within a few seconds; the pages are served
 apart from it and stay up.
 
-**Neo4j Aura holds a copy** for browsing in Neo4j's own tools: every node but packages, and the files
+**A copy goes to Neo4j Aura** for browsing in Neo4j's own tools: every node but packages, and the files
 that reach a service or another repository (841 nodes). Relate stays the store; the copy is pushed by
-[`hosted/aura_copy.py`](hosted/aura_copy.py) after a change.
+[`hosted/aura_copy.py`](hosted/aura_copy.py) after a change. The copy there now is the store of
+8 December.
 
 **How it is built.** One container ([`Dockerfile`](Dockerfile), [`fly.toml`](fly.toml)) on one Fly.io
 machine in Paris, behind Fly's TLS. [`hosted/start.sh`](hosted/start.sh) runs `relate serve --http`

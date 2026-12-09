@@ -1,7 +1,8 @@
 """Draw one what-if answer as a graph: what breaks if an organisation goes dark, and why.
 
-Reads stack.rl read-only and writes one self-contained HTML page (blast.html). The page shows, for
-any organisation the scanned code reaches, the same answer `queries.py --only what-if` prints:
+Builds, from a store read read-only, the data of the What breaks view (pages.py bakes it into index.html;
+serve.py hands it to a live page). The view shows, for any organisation the scanned code reaches, the
+same answer `queries.py --only what-if` prints:
 repository -> feature -> the service the code names -> the hops behind it -> the organisation, with
 the files that sit behind through imports, the repositories that call in from outside, and the open
 questions on the path. Beside what the code declares it draws what an account read observed in front
@@ -13,9 +14,7 @@ the command line runs.
 """
 from __future__ import annotations
 
-import argparse
 import datetime
-import json
 from pathlib import Path
 
 import relate
@@ -31,6 +30,7 @@ MATCH p = (s)-{Q.HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(o:Org)
 WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {Q.DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
 RETURN repo.name AS repo, feat.name AS feature, f.path AS file, u.via AS via, u.evidence AS evidence, u.basis AS basis,
        u.confidence AS confidence, u.alt_local AS alt_local, coalesce(u.mode, 'call') AS mode, u.mode_basis AS mode_basis,
+       u.candidate AS candidate,
        [n IN nodes(p) | n.name] AS chain, [r IN relationships(p) | type(r)] AS rels,
        [r IN relationships(p) | r.source] AS sources, [r IN relationships(p) | r.as_of] AS dates, [r IN relationships(p) | r.note] AS notes, b.role AS role
 ORDER BY repo, feature, file, via
@@ -94,6 +94,14 @@ ORDER BY toInteger(substring(q.id, 1))
 """
 
 
+# Lines of a project's own prose the agent recorded (memory says), shown beside the files they are about.
+DOCUMENTS = """
+MATCH (d:Fact {kind: 'document'})-[:ABOUT]->(r:Repo)
+RETURN d.id AS id, r.name AS repo, d.names AS names, d.evidence AS evidence, d.quote AS quote, d.setting AS setting
+ORDER BY repo, toInteger(substring(d.id, 1))
+"""
+
+
 def build(store: Path, as_of: str) -> dict:
     conn = relate.connect(str(store), read_only=True)
     try:
@@ -135,28 +143,8 @@ def _build(conn, as_of: str) -> dict:
         "acquired": rows(ACQUIRED),
         "services": {r["name"]: r for r in rows(SERVICES)},
         "questions": rows(QUESTIONS),
+        "documents": rows(DOCUMENTS),
         "repos": [r["name"] for r in rows("MATCH (r:Repo) RETURN r.name AS name ORDER BY name")],
         "workspaces": seen,
     }
     return data
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--store", type=Path, default=HERE / "stack.rl")
-    ap.add_argument("--as-of", default=datetime.date.today().isoformat(), metavar="YYYY-MM-DD",
-                    help="follow ownership as it stood on this date (default: today)")
-    ap.add_argument("--out", type=Path, default=HERE / "blast.html")
-    args = ap.parse_args()
-    data = build(args.store, args.as_of)
-    template = (HERE / "blast.template.html").read_text(encoding="utf-8")
-    page = template.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
-    args.out.write_text(page, encoding="utf-8")
-    print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['answers'])} organisations, "
-          f"{sum(len(a['rows']) for a in data['answers'].values())} chain rows, "
-          f"{sum(len(a['fronts']) for a in data['answers'].values())} hostnames in front, {len(data['questions'])} questions, "
-          f"{len(data['workspaces']['workspaces'])} workspaces")
-
-
-if __name__ == "__main__":
-    main()

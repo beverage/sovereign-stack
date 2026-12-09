@@ -8,6 +8,8 @@
 !*.py
 !*.toml
 !*.template.html
+!blast.html
+!map.html
 !stack.rl
 !seed/
 !hosted/start.sh

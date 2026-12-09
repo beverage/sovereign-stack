@@ -1,12 +1,12 @@
 """Draw the store as a map: where each dependency runs, who you sign with, and who controls it.
 
-Reads stack.rl read-only and writes one self-contained HTML page (map.html). Nothing on the page is
+Builds, from a store read read-only, the data of the Where it runs view (pages.py bakes it into index.html;
+serve.py hands it to a live page). Nothing on the page is
 typed in by hand: every pin, line and label comes from a query below, and each carries the evidence
 the scan recorded. A dependency with no region written in the code is shown as such, not placed.
 """
 from __future__ import annotations
 
-import argparse
 import datetime
 import json
 from pathlib import Path
@@ -48,7 +48,8 @@ MATCH p = (s:Service)-[:ROUTES_TO|SERVES|HOSTED_ON]->{0,3}(t:Service)-[b:OPERATE
 WHERE EXISTS { (:Asset)-[:OF]->(s) }
 MATCH (op)-[:ACQUIRED_BY]->{0,3}(top:Org)
 WHERE NOT EXISTS { (top)-[:ACQUIRED_BY]->(:Org) }
-RETURN s.name AS service, [n IN nodes(p) | n.name] AS chain, b.role AS role, op.name AS op, top.name AS top
+RETURN s.name AS service, [n IN nodes(p) | n.name] AS chain, b.role AS role, op.name AS op, top.name AS top,
+       [r IN relationships(p) | r.source] AS sources
 ORDER BY service, size(chain), chain
 """
 
@@ -70,11 +71,33 @@ MATCH (f:File)-[u:USES]->(s:Service {kind: 'hosted'})
 WHERE NOT f.test AND NOT f.probe
 RETURN f.repo AS repo, s.name AS service, count(DISTINCT f) AS files,
        count(DISTINCT CASE WHEN coalesce(u.mode, 'call') = 'call' THEN f END) AS calling,
+       count(DISTINCT CASE WHEN u.candidate IS NULL THEN f END) AS confirmed, min(u.candidate) AS candidate,
        min(u.evidence + '  (' + u.via + ')') AS example
 """
 
 DEPLOYS = "MATCH (r:Repo)-[d:DEPLOYS_TO]->(s:Service) RETURN r.name AS repo, s.name AS service, collect(d.evidence) AS evidence"
+# Who decides where each service runs (seed/providers.toml, region_set): what would settle a missing region.
+REGION_SET = "MATCH (s:Service) WHERE s.region_set IS NOT NULL RETURN s.name AS name, s.region_set AS set, s.region_note AS note"
 REPOS = "MATCH (r:Repo) RETURN r.name AS name, r.commit AS commit ORDER BY name"
+# Lines of a project's own prose the agent recorded (memory says), by the services they name. Shown as what the
+# documents say; nothing is placed or linked by them.
+DOCUMENTS = """
+MATCH (d:Fact {kind: 'document'})-[:ABOUT]->(r:Repo), (d)-[:NAMES]->(s:Service)
+RETURN r.name AS repo, s.name AS service, d.id AS id, d.evidence AS evidence, d.quote AS quote, d.setting AS setting
+ORDER BY repo, service, toInteger(substring(d.id, 1))
+"""
+# What public DNS showed for a hostname a project's own code writes for a service (resolve/, saved reads).
+# Never a region the code states: the page shows it as DNS evidence with its date, and places nothing by it.
+DNS = """
+MATCH (a:Asset)-[:RESOLVED_AS]->(r:Resolution), (a)-[:OF]->(s:Service)
+OPTIONAL MATCH (r)-[:ANSWERS_IN]->(g:Region)
+OPTIONAL MATCH (r)-[:FRONTED_BY]->(fo:Org)
+OPTIONAL MATCH (r)-[:ANSWERS_FROM {shows: 'holder'}]->(ho:Org)
+RETURN a.repo AS repo, s.name AS service, r.name AS host, r.read AS read,
+       collect(DISTINCT g.cloud + '|' + g.code + '|' + coalesce(g.label, '')) AS regions,
+       collect(DISTINCT fo.name) AS fronts, collect(DISTINCT ho.name) AS holders
+ORDER BY repo, service, host
+"""
 
 
 def world_outline(path: Path) -> dict:
@@ -129,12 +152,32 @@ def world_outline(path: Path) -> dict:
     return out
 
 
+def documents(rows: list[dict]) -> dict:
+    """The recorded document lines by 'repo|service'."""
+    out: dict[str, list] = {}
+    for r in rows:
+        out.setdefault(f"{r['repo']}|{r['service']}", []).append(
+            {"id": r["id"], "evidence": r["evidence"].split(" ", 1)[-1], "quote": r["quote"], "setting": r["setting"]})
+    return out
+
+
+def dns_reads(rows: list[dict]) -> dict:
+    """The saved DNS reads by 'repo|service': each hostname, its date, and what it showed."""
+    out: dict[str, list] = {}
+    for r in rows:
+        regions = [dict(zip(("cloud", "code", "label"), k.split("|"))) for k in r["regions"]]
+        out.setdefault(f"{r['repo']}|{r['service']}", []).append(
+            {"host": r["host"], "read": r["read"], "regions": regions, "fronts": r["fronts"], "holders": r["holders"]})
+    return out
+
+
 def collect(conn, outline: Path) -> dict:
     rows = lambda q: [dict(r) for r in conn.execute(q)]
     services: dict[str, list] = {}
     for r in rows(CHAINS):
         services.setdefault(r["service"], []).append(
-            {"hops": len(r["chain"]) - 2, "via": r["chain"][1:-1], "role": r["role"], "op": r["op"], "top": r["top"]})
+            {"hops": len(r["chain"]) - 2, "via": r["chain"][1:-1], "role": r["role"], "op": r["op"], "top": r["top"],
+             "sources": [x for x in r["sources"] if x]})
     orgs = {}
     for r in rows(ORGS):
         offices = {o["role"]: {k: o[k] for k in ("place", "entity", "kind", "source")} for o in r.pop("offices") if o}
@@ -148,32 +191,11 @@ def collect(conn, outline: Path) -> dict:
         "orgs": orgs,
         "services": services,
         "assets": rows(ASSETS),
-        "uses": {f"{r['repo']}|{r['service']}": {"files": r["files"], "calling": r["calling"], "example": r["example"]} for r in rows(USES)},
+        "uses": {f"{r['repo']}|{r['service']}": {"files": r["files"], "calling": r["calling"], "confirmed": r["confirmed"],
+                                                 "candidate": r["candidate"], "example": r["example"]} for r in rows(USES)},
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
+        "region_set": {r["name"]: {"set": r["set"], "note": r["note"]} for r in rows(REGION_SET)},
+        "dns": dns_reads(rows(DNS)),
+        "documents": documents(rows(DOCUMENTS)),
         "world": world_outline(outline),
     }
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--store", default="stack.rl")
-    ap.add_argument("--out", type=Path, default=HERE / "map.html")
-    ap.add_argument("--outline", type=Path, default=HERE / "seed" / "world-110m.json")
-    args = ap.parse_args()
-    conn = relate.connect(args.store, read_only=True)
-    data = collect(conn, args.outline)
-    conn.close()
-    template = (HERE / "map.template.html").read_text(encoding="utf-8")
-    # "</" is escaped so that no text from a scanned repository can close the script element.
-    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
-    args.out.write_text(template.replace("/*DATA*/null", payload), encoding="utf-8")
-    located = sum(1 for a in data["assets"] if a["code"])
-    print(f"wrote {args.out.name} ({args.out.stat().st_size // 1024} KB): {len(data['assets'])} assets, "
-          f"{located} with a region written down, {len(data['orgs'])} organisations, {len(data['repos'])} repositories, "
-          f"{len(data['workspaces']['workspaces'])} workspaces")
-    if data["world"].get("missing"):
-        print(f"  no country outlines: seed/{data['world']['missing']} is not there, so the page draws pins on a blank sea")
-
-
-if __name__ == "__main__":
-    main()

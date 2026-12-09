@@ -6,6 +6,11 @@
         --repo move-together --file .env.example --line 18 --quote "AWS_REGION=eu-west-3"
     uv run python -m memory fact q40 --value country=US --url https://example.com/terms --quote "… a Delaware corporation …"
     uv run python -m memory looked q12 --where README.md --where infra/ --note "no region anywhere in the deploy files"
+    uv run python -m memory fact q39 --value place=Paris \\
+        --repo move-together --file scripts/bootstrap.mjs --line 82 --quote "Supabase in Paris"
+    uv run python -m memory says --repo move-together --file db/client.ts --line 1 \\
+        --quote "runs against Supabase, a Postgres on AWS, or a local one" --setting DATABASE_URL
+    uv run python -m memory said [--repo R]
     uv run python -m memory ask --service "Qovery AI gateway" --text "Which model versions does the gateway pin?"
 
 A fact is refused unless code can check it. Reads go to the store read-only; writes take the writer
@@ -21,7 +26,7 @@ import relate
 
 from scan.seed import DEFAULT_SEED, Seed
 
-from . import JOURNAL, ROOT, Refused, ask, journal_for, question, record_fact, record_look
+from . import JOURNAL, ROOT, Refused, ask, journal_for, question, record_fact, record_look, record_says
 
 
 def default_store() -> str:
@@ -55,6 +60,17 @@ def cmd_show(conn, args) -> None:
         print(f"  searched {r['on']}, no checked fact came of it: {', '.join(r['places'])}" + (f"\n      note: {r['note']}" if r["note"] else ""))
 
 
+def cmd_said(conn, args) -> None:
+    rows = list(conn.execute(
+        "MATCH (f:Fact {kind: 'document'})-[:ABOUT]->(r:Repo) WHERE $repo IS NULL OR r.name = $repo "
+        "RETURN f.id AS id, f.evidence AS evidence, f.quote AS quote, f.value AS names, f.setting AS setting, f.as_of AS on "
+        "ORDER BY toInteger(substring(f.id, 1))", {"repo": args.repo}))
+    for r in rows:
+        on = f"; setting {r['setting']}" if r["setting"] else ""
+        print(f"{r['id']:>4}  {r['evidence']}: \"{r['quote']}\"\n      names {r['names']}{on} ({r['on']})")
+    print(f"\n{len(rows)} line{'s' if len(rows) != 1 else ''} from the projects' own documents")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="memory", description=__doc__.splitlines()[0])
     ap.add_argument("--store", default=None, help="Relate store (default: stack.live if it exists, else stack.rl)")
@@ -68,6 +84,11 @@ def main() -> None:
     p.add_argument("--value", action="append", required=True, metavar="KEY=VALUE")
     p.add_argument("--repo"), p.add_argument("--file"), p.add_argument("--line", type=int)
     p.add_argument("--url"), p.add_argument("--quote", required=True)
+    p = sub.add_parser("says", help="record a line of the project's own prose that names a dependency; answers no question")
+    p.add_argument("--repo", required=True), p.add_argument("--file", required=True), p.add_argument("--line", type=int, required=True)
+    p.add_argument("--quote", required=True), p.add_argument("--setting")
+    p = sub.add_parser("said", help="list the lines from the projects' own documents recorded so far")
+    p.add_argument("--repo")
     p = sub.add_parser("looked", help="record where you searched and found nothing")
     p.add_argument("id"), p.add_argument("--where", action="append", required=True), p.add_argument("--note")
     p = sub.add_parser("ask", help="open a question of your own")
@@ -76,7 +97,7 @@ def main() -> None:
     store = args.store or default_store()
     if not Path(store).exists():
         sys.exit(f"no store at {store}; build one with: uv run python -m scan demo-repos/* --store stack.live")
-    read_only = args.cmd in ("questions", "show")
+    read_only = args.cmd in ("questions", "show", "said")
     conn = relate.connect(store, read_only=read_only)
     journal = journal_for(conn)  # a store grown from a lead keeps its own journal; memory/journal.jsonl is for the scanned store
     if journal != JOURNAL and not read_only and not journal.is_file():
@@ -99,6 +120,13 @@ def main() -> None:
             how = "checked against the file; the graph is updated" if e["checked"] else \
                 "kept as quoted from the page, not re-checked; the graph's own facts are unchanged"
             print(f"recorded {e['id']} for {args.id}: {e['value']} ({how})")
+        elif args.cmd == "said":
+            cmd_said(conn, args)
+        elif args.cmd == "says":
+            evidence = {"repo": args.repo, "file": args.file, "line": args.line, "quote": args.quote}
+            e = record_says(conn, Seed.load(DEFAULT_SEED), evidence, args.setting, journal=journal)
+            print(f"recorded {e['id']}: {args.repo} {args.file}:{args.line} names {', '.join(e['value']['names'])}"
+                  + (f" for {args.setting}" if args.setting else "") + " (checked against the file; what the code shows is unchanged)")
         elif args.cmd == "looked":
             e = record_look(conn, args.id, args.where, args.note, journal=journal)
             print(f"recorded {e['id']} for {args.id}: searched {', '.join(args.where)}; no checked fact came of it")

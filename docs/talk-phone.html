@@ -292,75 +292,87 @@ var CARDS = [
     ["The pages read", "S1: 10 files reach it. S2: on Runs in. L1: Nothing has been read yet."],
     ["Prompt is pasted, not sent", "Agent window, domain lead, leads only."],
     ["History is loaded", "Ctrl-R trail finds the command."],
+    ["The question is on the clipboard", "What breaks if Amazon goes dark? Under forty words."],
+    ["The agent may run queries.py", "Allowed in the stage session, or it stops at a prompt when you ask."],
     ["This phone", "Do Not Disturb on. Auto-Lock to Never: the page asks to stay awake and may be refused."],
     ["Never say", "Blast radius. Sovereign as a verdict. Any alternative vendor. Nothing is there."]
   ]},
-  { kind: "beat", part: "The problem", title: "The question", start: 0, end: 18, screen: "S1 already up", steps: [
-    ["say", "Every team in this room <b>depends on companies it never chose</b>. So here is a question most of us cannot answer about our own product. If one of those companies became unavailable tomorrow: <b>what breaks, how deep does it go, and who controls it?</b>"]
+  { kind: "beat", part: "The problem", title: "The question", start: 0, end: 17, screen: "S1 already up", steps: [
+    ["say", "We all build on <b>other companies’ services</b>, and plenty of them we never chose. Here’s a question I couldn’t answer about my own product. If one of them wasn’t available tomorrow, <b>what breaks, how deep does it go, and who controls it?</b>"]
   ]},
-  { kind: "beat", part: "The problem", title: "Your dependency list will not tell you", start: 18, end: 46, screen: "S1", steps: [
-    ["say", "Your dependency list will not tell you. This is one of <b>my own hackathon repositories</b>. <b>Ten files</b> reach Amazon, by <b>four routes</b>. One is an import. The other three sit <b>behind something else</b>: Supabase, Gradium, and an AI gateway."],
+  { kind: "beat", part: "The problem", title: "Your dependency list will not tell you", start: 17, end: 44, screen: "S1", steps: [
+    ["say", "Your dependency list won’t tell you. This is one of <b>my hackathon repos</b>. <b>Ten files</b> reach Amazon, <b>four different ways</b>. Only one is an import. The other three <b>go through something else</b>: Supabase, Gradium, and an AI gateway."],
     ["do", "Click the bar <kbd>Qovery AI gateway</kbd>"],
-    ["say", "Every hop has its <b>file and line</b>. And each question mark is where the evidence runs out: <b>four open questions</b> on this one path."]
+    ["say", "Each hop shows its <b>file and line</b>. The question marks are where we don’t have evidence. There are <b>four on this one path</b>."]
   ]},
-  { kind: "beat", part: "The problem", title: "Three questions, three answers", start: 46, end: 76, screen: "S2, the map", steps: [
+  { kind: "beat", part: "The problem", title: "Three questions, three answers", start: 44, end: 74, screen: "S2, the map", steps: [
     ["do", "Switch to S2. It is on Runs in."],
-    ["say", "And “where is it” is <b>three questions</b>: where it runs, who you sign with, who controls it. Where it runs: this code names <b>one region, Paris</b>. <b>Six</b> dependencies name none, and nothing is placed by guess."],
+    ["say", "And “where is it” is <b>three questions</b>: where it runs, who you sign with, and who controls it. This code names <b>one region, Paris</b>. The other <b>six</b> don’t name one, and we don’t guess."],
     ["do", "Press <kbd>3</kbd>"],
-    ["say", "Who controls it: the same seven, by where the <b>group parent is incorporated</b>. <b>Two in the EU, five outside.</b> A stated lens, not a verdict."]
+    ["say", "For control, we go by where the <b>parent company is incorporated</b>: <b>two in the EU, five outside</b>. That’s the lens on screen, not a verdict."]
   ]},
-  { kind: "beat", part: "The problem", title: "Nobody has looked", start: 76, end: 93, screen: "S2", steps: [
-    ["say", "For most of this, the honest answer is that <b>nobody has looked</b>. A spreadsheet cannot say that. A graph can: the unknown is <b>a node, an open question</b>, on the path it affects. And that list is <b>what an agent needs</b>."]
+  { kind: "beat", part: "The problem", title: "Nobody has looked", start: 74, end: 89, screen: "S2", steps: [
+    ["say", "For most of this, <b>nobody has looked</b>. A spreadsheet doesn’t have a place for that. In the graph it’s <b>a node, an open question</b> on the path it affects. And that list is <b>what the agent works from</b>."]
   ]},
-  { kind: "beat", part: "How it works", title: "One lead", start: 93, end: 105, screen: "Agent, L1 beside it", steps: [
-    ["say", "So we turn it round. The agent gets a store that <b>knows providers and nothing about me</b>, and <b>one lead: a domain name</b>."],
+  { kind: "beat", part: "How it works", title: "One lead", start: 89, end: 106, screen: "Agent, L1 beside it", steps: [
+    ["say", "So we flipped it around. The agent starts with a graph that <b>knows providers and nothing about me</b>, plus <b>one lead</b>. That could be a repo. Today it’s <b>a domain name</b>, the richest start we found."],
     ["do", "Send the prompt"]
   ]},
-  { kind: "beat", part: "How it works", title: "The loop", start: 105, end: 135, screen: "Agent and L1, while it works", steps: [
-    ["say", "This is the loop. The graph’s <b>open ends are the to-do list</b>: a domain nobody has read, an app that is called and that nobody deploys. <b>The agent picks one and says why.</b> Then <b>code makes the move</b>: every read and every check is code. The agent reads the graph and <b>never writes to it</b>. Each move is a line in a <b>journal</b>, and the Relate store is <b>rebuilt from it on every move</b>, in seconds."]
+  { kind: "beat", part: "How it works", title: "The loop", start: 106, end: 135, screen: "Agent and L1, while it works", steps: [
+    ["say", "Here’s the loop. The to-do list is <b>whatever the graph doesn’t know yet</b>: a domain nobody has read, an app that gets called but nobody deploys. <b>The agent picks one and says why.</b> <b>Code does the rest</b>, every read and every check. The agent reads the graph and <b>never writes to it</b>. Each move is a line in a <b>journal</b>, and we <b>rebuild the Relate store from it every move</b>, in seconds."]
   ]},
-  { kind: "beat", part: "How it works", title: "The moves", start: 135, end: 157, screen: "Agent and L1, as they print", steps: [
-    ["say", "<b>Move one</b>: the domain, from a DNS read saved today. Cloudflare answers the name, and the record points at Vercel. <b>Move two</b>: the saved Vercel read has a project with this name, built from a repository. <b>Move three</b>: that repository, read as data, never run. Gemini, Gradium, and behind Gradium, <b>Scaleway and Amazon</b>. Then it stops."],
-    ["if", "<strong>No third move by 2:40?</strong> Terminal, Ctrl-R afterflow. Say: “This is the same run, recorded at half past four today, rebuilt from its journal with no model.”"]
+  { kind: "beat", part: "How it works", title: "The moves", start: 135, end: 158, screen: "Agent and L1, as they print", steps: [
+    ["say", "<b>Move one</b> is the domain. A DNS read we saved today shows Cloudflare answering and the record pointing at Vercel. <b>Move two</b>, the saved Vercel read has that project, built from a repo. <b>Move three</b> is the repo, read as data and never run. It finds Gemini and Gradium, and behind Gradium, <b>Scaleway and Amazon</b>. Then it stops."],
+    ["if", "<strong>No third move by 2:41?</strong> Terminal, Ctrl-R afterflow. Say: “This is the same run. We recorded it at half past four today, and I just rebuilt it from its journal, with no model.”"]
   ]},
-  { kind: "beat", part: "How it works", title: "How do you know?", start: 157, end: 183, screen: "Terminal", steps: [
+  { kind: "beat", part: "How it works", title: "Ask it the question", start: 158, end: 186, screen: "Agent window", steps: [
+    ["say", "So I’ll ask it <b>the question we started with</b>."],
+    ["do", "Agent window: paste the question, <kbd>Enter</kbd>. Keep talking."],
+    ["say", "<b>This is why it’s a graph.</b> What breaks is <b>a path across repos</b>, and the open questions on it are <b>one more pattern in the same Cypher query</b>."],
+    ["do", "Answer on screen? Read the number of files off it."],
+    ["say", "<b>Seven files</b> reach Amazon <b>through Gradium</b>, with <b>two questions still open</b>."],
+    ["if", "<strong>No answer after five seconds?</strong> Terminal, Ctrl-R what-if: the same answer, no agent."]
+  ]},
+  { kind: "beat", part: "How it works", title: "How do you know?", start: 186, end: 211, screen: "Terminal", steps: [
     ["do", "<kbd>Ctrl-R</kbd> trail <kbd>Enter</kbd>"],
-    ["say", "Ask how it knows about Amazon. The answer is <b>not a chat log</b>: <b>every move is a node</b>, linked to the move it followed and to what it found. So it is <b>a path</b>: lead, DNS read, Vercel read, repository, file and line, Gradium, Amazon. The last hop is provider knowledge, with its <b>source and date</b>."]
+    ["say", "Next is how it knows about Amazon. That’s in the graph too: <b>every move is a node</b>, linked to the move before it and to what it found. So the answer is <b>a path</b>: lead, DNS read, Vercel read, repo, file and line, Gradium, Amazon. The last hop is provider knowledge, with <b>a source and a date</b>."]
   ]},
-  { kind: "beat", part: "How it works", title: "What it remembers", start: 183, end: 206, screen: "Terminal", steps: [
+  { kind: "beat", part: "How it works", title: "What it remembers", start: 211, end: 236, screen: "Terminal", steps: [
     ["do", "<kbd>Ctrl-R</kbd> memory <kbd>Enter</kbd>"],
-    ["say", "The full store keeps <b>three more kinds of node</b>. <b>Questions</b>: a hundred and six, a hundred and five open. <b>Facts</b>: an agent quoted a line from a repository’s docs, <b>code checked it against the file</b>, and only then did the question close. And <b>searches that found nothing</b>, so nobody repeats them."]
+    ["say", "Our full graph keeps <b>three more kinds of node</b>. A hundred and six <b>questions</b>, a hundred and five of them still open. <b>Facts</b>, where an agent quoted a line from a repo’s docs and <b>code checked it against the file</b> before the question closed. And <b>searches that found nothing</b>, so nobody repeats them."]
   ]},
-  { kind: "beat", part: "How it works", title: "Scored against the full scan", start: 206, end: 216, screen: "Terminal", steps: [
+  { kind: "beat", part: "How it works", title: "Scored against the full scan", start: 236, end: 248, screen: "Terminal", steps: [
     ["do", "<kbd>Ctrl-R</kbd> compare <kbd>Enter</kbd>"],
-    ["say", "Is it any good? The full scan is <b>the answer key</b>. One lead, three moves: <b>thirty of thirty</b>."],
-    ["if", "<strong>Past 3:35 now?</strong> Skip the next card. Add: “and seventy-nine of eighty-nine on a deeper, constructed example.” <strong>After a replay</strong>, search afterflow.live, not compare."]
+    ["say", "We check it against <b>our full scan of the same repo</b>. From one lead and three moves, it got <b>thirty out of thirty</b>."],
+    ["if", "<strong>Past 4:11 now?</strong> Skip the next card. Add: “and seventy-nine of eighty-nine on a deeper, constructed example.” <strong>After a replay</strong>, search afterflow.live, not compare."]
   ]},
-  { kind: "beat", part: "How it works", title: "A deeper chain, replayed", start: 216, end: 235, screen: "Terminal", drop: true, steps: [
+  { kind: "beat", part: "How it works", title: "A deeper chain, replayed", start: 248, end: 267, screen: "Terminal", drop: true, steps: [
     ["do", "<kbd>Ctrl-R</kbd> praxanto <kbd>Enter</kbd>"],
-    ["say", "On a <b>constructed example</b>, six invented services, four deep: <b>seventy-nine of eighty-nine</b>, and it <b>names what it missed</b>, one service that no file calls. That run was <b>rebuilt just now from its journal</b>, in under a second, <b>with no model</b>."]
+    ["say", "On a <b>constructed example</b>, six invented services, four deep, it got <b>seventy-nine of eighty-nine</b>, and it <b>tells you what it missed</b>: one service no file calls. I <b>just rebuilt that run from its journal</b> in under a second, <b>with no model</b>."]
   ]},
-  { kind: "beat", part: "How it works", title: "Why a graph, and why Relate", start: 235, end: 255, screen: "Terminal, no command", steps: [
-    ["say", "Why a graph, and why Relate? What breaks is <b>a path across repositories</b>, and the open questions on it are <b>one more pattern in the same Cypher query</b>. Relate is <b>embedded: one committed file</b>. Clone it, and every answer reproduces with <b>no keys, no model and no server</b>."]
+  { kind: "beat", part: "How it works", title: "Why Relate", start: 267, end: 278, screen: "Terminal, no command", steps: [
+    ["say", "We used Relate because <b>it’s embedded</b>: the graph is <b>one file in the repo</b>. Clone it and every answer reproduces, with <b>no keys, no model and no server</b>."],
+    ["if", "<strong>Past 4:32 now?</strong> Skip this card."]
   ]},
-  { kind: "beat", part: "How it works", title: "What it does not do, and the close", start: 255, end: 273, screen: "Look up", steps: [
-    ["say", "What it does not do yet: it <b>answered no question today</b>. It found the stack and listed what stays open, and it reads <b>no web page yet</b>. That is next. <b>One lead in, every step on record, and a list of where nobody has looked.</b>"]
+  { kind: "beat", part: "How it works", title: "What it does not do, and the close", start: 278, end: 294, screen: "Look up", steps: [
+    ["say", "Here’s what it doesn’t do yet. It <b>didn’t close any open question today</b>, and it <b>can’t read web pages</b>. That’s next. <b>You give it one lead, it keeps every step on record, and it tells you where nobody has looked.</b>"]
   ]},
   { kind: "ref", title: "If something fails", meta: "Say which version you are showing", items: [
     ["The agent stops at a permission prompt", "Approve it once yourself. If it stops again, replay."],
-    ["No third move by 2:40", "Ctrl-R afterflow. Say it is the recording. In the scoring beat, search afterflow.live."],
+    ["No third move by 2:41", "Ctrl-R afterflow. Say it is the recording. In the scoring beat, search afterflow.live."],
     ["L1 does not fill in", "Stay in the Agent window. The moves print there."],
-    ["The trail prints nothing", "Ctrl-R afterflow, then the trail again."],
+    ["The what-if or the trail prints nothing", "Ctrl-R afterflow, then the same search again."],
     ["A page will not load", "Open the file itself and pick the workspace and repository from the lists."],
     ["No terminal at all", "S1, S2, then say the scores: thirty of thirty, seventy-nine of eighty-nine."]
   ]},
   { kind: "ref", title: "If they ask", meta: "Short answers", items: [
-    ["What does the agent decide?", "Which open end to follow next, and why. Code does every read, every check and every write."],
-    ["Did it answer anything today?", "No. Fifteen searches found nothing in the two recorded runs, each on record. The one closed question stands because its quote was checked against the file."],
-    ["Is the run live?", "The choosing is live. The DNS and Vercel data are reads saved today. No new account read, nothing cloned."],
-    ["Which model is the agent?", "Claude Code today. The instructions only ask for running commands and reading files. Mistral is planned for the final version."],
-    ["Thirty of thirty against what?", "The full scan committed today, for the one repository the domain leads to."],
-    ["Does it say what is sovereign?", "No. It states its lens, names no alternative, and keeps a hundred and five open questions."]
+    ["What does the agent decide?", "It picks which open end to follow next and says why. Code does all the reading, checking and writing."],
+    ["Did it close any question today?", "No. In the two recorded runs it made fifteen searches and found nothing, and each search is on record. The one closed question is closed because code checked its quote against the file."],
+    ["Is the run live?", "The choosing is live. The DNS and Vercel data are reads we saved today. It makes no new account read and clones nothing."],
+    ["Which model is the agent?", "Claude Code today. The instructions only ask it to run commands and read files. We plan to use Mistral for the final version."],
+    ["Could it start from something else?", "Yes: a repository or a hostname today, and one recorded run starts from each. The domain was the richest start we found."],
+    ["Thirty of thirty against what?", "The full scan we committed today, for the one repo the domain leads to."],
+    ["Does it say what is sovereign?", "No. It tells you which lens it’s using, it doesn’t suggest alternatives, and it keeps a hundred and five questions open."]
   ]}
 ];
 

@@ -70,6 +70,7 @@ def cmd_follow(args) -> None:
         print(f"  scanned {labelled(name, move['path'])} at {move['path']} (read as data; nothing in it was run)")
     added = []
     for key, one, many in (("repos", "repository", "repositories"), ("accounts", "account", None), ("zones", "zone", None),
+                           ("resolutions", "public DNS read", None),
                            ("deployments", "app or project in the account", "apps or projects in the account"),
                            ("services", "service now reached", "services now reached"),
                            ("organisations", "organisation now reached", "organisations now reached"),

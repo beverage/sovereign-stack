@@ -59,11 +59,16 @@ uv run python serve.py --store runs/stage.live
 
 | Tab | Address | Shows |
 |---|---|---|
-| **S1** | `http://127.0.0.1:8766/blast.html#ws=hackathons&org=Amazon&repo=move-together` | Static. Opening. |
-| **S2** | `http://127.0.0.1:8766/map.html#ws=hackathons&repo=move-together` | Static. 5:00 version only. |
-| **L1** | `http://127.0.0.1:8765/blast.html` | Live, follows `runs/stage.live`. Empty until the agent starts. |
+| **S1** | `http://127.0.0.1:8766/index.html#view=breaks&ws=hackathons&org=Amazon&repo=move-together` | Static. Opening. |
+| **S2** | `http://127.0.0.1:8766/index.html#view=where&ws=hackathons&repo=move-together&lens=runs` | Static. 5:00 version only. |
+| **L1** | `http://127.0.0.1:8765/#view=breaks` | Live, follows `runs/stage.live`. Empty until the agent starts. |
 | **Agent** | A Claude Code session in the repository, prompt pasted and not yet sent | |
 | **Terminal** | A shell in the repository | |
+
+S1 and S2 are the two views of one page, What breaks and Where it runs; the tabs at its top switch
+between them and keep the workspace and project. S2 names `lens=runs` because the script opens the map on
+Runs in; the page itself opens on Controlled by. The old addresses `blast.html` and `map.html` still work:
+each sends its link on to the view it was.
 
 Every static address carries `ws=`. Without it the pages open on "All workspaces", which mixes the two
 constructed stacks with the real repositories. The live page needs no `ws=`: a grown store holds only
@@ -89,7 +94,7 @@ Click the bar **Qovery AI gateway**.
 > Each has its file and line. Sixty-eight more files import those ten. And four questions on that path
 > are open: the page lists them instead of guessing.
 
-They see: `10 files reach it · 68 more behind them, through imports · 4 open questions on the path`,
+They see: `10 files reach it · 68 more files import their way to them · 4 open questions on the path`,
 then the panel `Qovery AI gateway · hosted service, Qovery (BIRDSIGHT SAS) · 1 file on the path to
 Amazon`, with `q38` and `q76` under "Not evidenced" and `apps/web/src/server/model.ts` under "Evidence".
 **[room]** The evidence lines show setting names from the repository's `.env.example`
@@ -129,7 +134,7 @@ m3 scan-repo     par-hack-game
 
 and on L1: `Read from the store stage.live`, the list "Moves so far in this store" growing from `m0` to
 `m3`, then the bands `par-hack-game · 7 → Gradium · 7 → AWS · 7 → Amazon · 7` with
-`7 files reach it · 5 more behind them, through imports · 1 open question on the path`.
+`7 files reach it · 5 more files import their way to them · 1 open question on the path`.
 **[room]** The moves print the Cloudflare account id `1fce8a17`, the Vercel team id `39fc4845` and the
 public DNS target `88544ee5a6b49de7.vercel-dns-017.com`. The two ids are what `queries.py --only account`
 already prints. Your call whether they go on the projector.
@@ -249,17 +254,19 @@ uv run python -m lead replay runs/afterflow.jsonl --store runs/stage.live
 | 4:40 to 4:55 | 6. Close | |
 
 **1b. Whose is it?** On S2, press `3` for "Controlled by". The lens is on screen: "The group parent behind
-that company, coloured by where it is incorporated." Click **Supabase, Inc.**
+that company, pinned at its head office and coloured by where it is incorporated." Click **Supabase, Inc.**
 
 > Same repository, another question: who stands behind each dependency. The lens is on screen and it is
 > the only one: where the group parent is incorporated. Two inside the EU, five outside. Supabase: you
 > sign with a Singapore company, the parent is incorporated in the US, and both sources are on the panel
 > with the date they were read.
 
-They see: `7 dependencies in move-together`, `2 parent incorporated in the EU · 5 parent incorporated
-outside the EU · 0 incorporation not stated`, and the panel `Supabase, Inc.: incorporated in US; office:
-Singapore … Customers sign by default with Supabase Pte. Ltd. (SG).` The pin stays in Singapore under
-this lens; say "the parent is incorporated in the US" and do not point at the pin as if it were the US.
+They see: `Where the group parent is incorporated is stated for 7 of 7 dependencies in move-together: 2 in
+the EU, 5 outside it.`, `2 parent incorporated in the EU · 5 parent incorporated outside the EU · 0
+incorporation not stated`, the map label `Supabase, Inc. · incorporated in US`, and the panel `Supabase,
+Inc.: incorporated in US; office: Singapore … Customers sign by default with Supabase Pte. Ltd. (SG).` The
+pin is the head office the SEC record gives, in Singapore, and its label says where the parent is
+incorporated: point at the label, not at the pin as if it were the US.
 
 **3b. The moves are in the graph.**
 
@@ -322,12 +329,12 @@ Every live step has a recorded or static version. Say which one you are showing.
 |---|---|---|---|
 | The agent stops at a permission prompt | It waits | Approve it yourself, once. If it stops again, replay. | Nothing. |
 | The agent is slow, errors, or picks nothing by 1:45 | | `uv run python -m lead replay runs/afterflow.jsonl --store runs/stage.live` (0.4 s; L1 follows within about four seconds). Then beats 3 and 4 with `--journal runs/afterflow.jsonl`. | "This is the same run, recorded at 16:33 today, rebuilt from its journal with no model." |
-| L1 does not fill in, or `serve.py` is down | | Stay in the Agent window; the moves print there. Afterwards open `http://127.0.0.1:8766/blast.html#ws=hackathons&org=Amazon&repo=par-hack-game`. | "The same repository on the page built from the full scan." |
+| L1 does not fill in, or `serve.py` is down | | Stay in the Agent window; the moves print there. Afterwards open `http://127.0.0.1:8766/index.html#view=breaks&ws=hackathons&org=Amazon&repo=par-hack-game`. | "The same repository on the page built from the full scan." |
 | The trail prints nothing | The store is empty or half built | Replay as above, then run it again. Or read the trail from `runs/afterflow.md`. | |
 | `compare.py` errors | | Read the line from `runs/afterflow.md`: 30 of 30, three moves. | "From the record of the run." |
 | The Praxanto replay errors | | Run the answer against the store that is already built: `uv run python queries.py --store runs/praxanto.live --only what-if --org "Amazon" \| tail -9`. Or open `runs/praxanto.md`. | "Constructed example, from the store the run left." |
-| No terminal, no agent | | S1, then `http://127.0.0.1:8766/blast.html#ws=reference-stack&org=Amazon` (the page labels it "Praxanto (constructed example)"), then `runs/afterflow.md` in an editor. | "The agent's run, from its record." |
-| A static page will not load | | Open the file itself: `blast.html`, then choose the workspace and the repository from the lists. Deep links from a `file://` address were not verified. | |
+| No terminal, no agent | | S1, then `http://127.0.0.1:8766/index.html#view=breaks&ws=reference-stack&org=Amazon` (the page labels it "Praxanto (constructed example)"), then `runs/afterflow.md` in an editor. | "The agent's run, from its record." |
+| A static page will not load | | Open the file itself: `index.html`, with the same `#…` as S1 or S2 after it. Links work from a `file://` address too (checked in Chrome). | |
 
 A second take needs a clean start: `rm -rf runs/stage.live runs/stage.jsonl`, then restart `serve.py`.
 `lead start` refuses an existing journal, and a page server left running keeps drawing the previous take

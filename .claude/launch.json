@@ -38,6 +38,32 @@
         "8766"
       ],
       "port": 8766
+    },
+    {
+      "name": "shell-committed-store",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "serve.py",
+        "--store",
+        "stack.rl",
+        "--port",
+        "8768"
+      ],
+      "port": 8768
+    },
+    {
+      "name": "shell-static-files",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8769",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8769
     }
   ]
 }
