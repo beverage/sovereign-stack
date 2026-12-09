@@ -5,15 +5,20 @@ An investigation is a folder DIR/<id>/ that holds:
     meta.json          who started it, from which lead, and when
     journal.jsonl      its journal (lead/README.md): the source its store is rebuilt from
     <lead>.live/       its Relate store
-    repos/             repositories it downloaded (none yet: public GitHub repositories come next)
+    repos/             public GitHub repositories it downloaded
     reads/accounts/    account reads it made
     reads/dns/         public DNS reads it made, or was given
 
-Its World (lead.World) is that folder and fixtures/, the constructed examples, and nothing else. It never
+Its World (lead.run_world) is that folder and fixtures/, the constructed examples, and nothing else. It never
 reaches account/snapshots/, which holds the owner's real account reads, or demo-repos/, which holds cloned
 private repositories, so a graph grown here holds only what this investigation found.
 
-Uses the standard library and lead only. Nothing a lead names is run.
+An investigation starts from a demo (start_demo: saved reads only, as recorded) or from a lead (start_lead: a
+public GitHub owner or repository, or a hostname). One started from a lead downloads a repository when an entry is
+followed, and makes a public DNS read of a hostname when one is followed and none is held, saving each in its
+folder. A GitHub token, when one is given, is used for those requests and never written anywhere.
+
+Uses the standard library, lead and github only. Nothing a lead names is run.
 """
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ import secrets
 import shutil
 from pathlib import Path
 
+import github
 import lead
 import resolve
 
@@ -51,16 +57,20 @@ DEMOS = {
 }
 
 
+# The leads an investigation can start from, besides a demo.
+LEADS = {"github": "a public GitHub owner, owner/repo or github.com/owner/repo", "host": "a public hostname, such as example.org"}
+
+
 class Refused(Exception):
     """A request the checks did not let through. The message says why."""
 
 
 def world(folder: Path) -> lead.World:
-    """Where an investigation may look: its own folder, and the constructed examples under fixtures/."""
-    folder = Path(folder).resolve()
-    return lead.World(repos=(str(lead.ROOT / "fixtures" / "*" / "*"), str(folder / "repos" / "*")),
-                      accounts=(lead.CONSTRUCTED, folder / "reads" / "accounts"),
-                      dns=folder / "reads" / "dns")
+    """Where an investigation may look: its own folder, and the constructed examples under fixtures/.
+
+    One started from a lead also reads public DNS live (meta.json says "live"); a demo reads only what it was given.
+    """
+    return lead.run_world(folder, live=bool((_meta(Path(folder)) or {}).get("live")))
 
 
 def store_of(folder: Path, meta: dict) -> Path:
@@ -126,6 +136,61 @@ def start_demo(data: Path, owner: str, demo: str, limit: int | None = None) -> d
         shutil.rmtree(folder, ignore_errors=True)
         raise
     return meta
+
+
+def start_lead(data: Path, owner: str, kind: str, value: str, token: str | None = None, limit: int | None = None) -> dict:
+    """Start an investigation from a lead: a public GitHub owner or repository (kind "github"), or a hostname ("host").
+
+    Returns its record. A GitHub lead asks GitHub now (an owner's repositories, or a repository's size); `token` is
+    a GitHub token, the judge's own when hosted, sent with that request and never written anywhere. Without one
+    the record carries a note: GitHub allows 60 API calls an hour. Takes a few seconds: the store is built.
+    """
+    if kind not in LEADS:
+        raise Refused(f"a lead here is {' or '.join(f'{k} ({v})' for k, v in LEADS.items())}")
+    value = (value or "").strip()
+    if kind == "github":
+        try:
+            login, repo = github.parse(value)
+        except github.Refused as why:
+            raise Refused(str(why)) from None
+        value = f"{login}/{repo}" if repo else login
+    else:
+        value = value.lower().rstrip(".")
+        if not lead.public_name(value):
+            raise Refused(f"{value!r} is not a public hostname")
+    if limit is not None and len(listing(data, owner)) >= limit:
+        raise Refused(f"you have {limit} investigations, the most one person may keep here; delete one to start another")
+    iid = secrets.token_hex(6)
+    folder = Path(data) / iid
+    meta = {"id": iid, "owner": owner, "title": f"github.com/{value}" if kind == "github" else value, "kind": kind, "value": value,
+            "live": True, "constructed": False, "started": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    try:
+        for sub in ("repos", "reads/accounts", "reads/dns"):
+            (folder / sub).mkdir(parents=True)
+        (folder / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
+        entry = lead.start(kind, value, store_of(folder, meta), folder / "journal.jsonl", world=world(folder), token=token)
+        if kind == "github" and entry["value"] != value:  # GitHub's own spelling of the name; the store keeps its name
+            meta["title"] = f"github.com/{entry['value']}"
+            (folder / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
+    except lead.Refused as why:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise Refused(str(why)) from None
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return {**meta, **({"note": github.NO_TOKEN} if kind == "github" and not token else {})}
+
+
+def follow(data: Path, owner: str, iid: str, frontier_id: str, token: str | None = None) -> dict:
+    """Make one move in an investigation (lead.follow, in its World). `token` is a GitHub token for a download, never written."""
+    found = get(data, owner, iid)
+    if found is None:
+        raise Refused(f"no investigation {iid!r} of yours")
+    folder, meta = found
+    try:
+        return lead.follow(frontier_id, store_of(folder, meta), world=world(folder), token=token)
+    except lead.Refused as why:
+        raise Refused(str(why)) from None
 
 
 def remove(data: Path, owner: str, iid: str) -> bool:
