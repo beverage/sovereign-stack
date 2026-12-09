@@ -273,7 +273,10 @@ def _write_moves(conn, moves: list[dict], journal: str) -> None:
              "listed_pushed": [x["pushed"] for x in m["listed"]] if m.get("listed") else None,
              "listed_kb": [x["size_kb"] for x in m["listed"]] if m.get("listed") else None,
              "github": m["github"]["repo"] if m.get("github") else None,
-             "commit": m["github"]["commit"] if m.get("github") else None} for m in moves]
+             "commit": m["github"]["commit"] if m.get("github") else None,
+             "chosen_by": (m.get("chosen_by") or {}).get("model") or (m.get("chosen_by") or {}).get("by"),
+             "chosen_reason": (m.get("chosen_by") or {}).get("reason"),
+             "chosen_tokens": (m.get("chosen_by") or {}).get("tokens")} for m in moves]
     conn.execute("UNWIND $rows AS r MERGE (m:Move {id: r.id}) SET m += r", {"rows": rows})
     conn.execute("UNWIND $rows AS r MATCH (a:Move {id: r.id}), (b:Move {id: r.from}) MERGE (a)-[:FROM]->(b)",
                  {"rows": [{"id": m["id"], "from": m["from"]} for m in moves if m.get("from")]})
@@ -628,11 +631,13 @@ def _download(full: str, world: World, token: str | None) -> tuple[str, dict, li
     return path, got, said
 
 
-def follow(frontier_id: str, store: Path, today: str | None = None, world: World | None = None, token: str | None = None) -> dict:
+def follow(frontier_id: str, store: Path, today: str | None = None, world: World | None = None, token: str | None = None,
+           chosen_by: dict | None = None) -> dict:
     """Make one move. Returns the journal entry, with `before` and `after` counts and the frontier it left.
 
     `world` defaults to the one the run was started in. `token` is a GitHub token for a download: it is sent to
-    api.github.com and never written anywhere.
+    api.github.com and never written anywhere. `chosen_by` says who chose the move, kept in the journal and on the
+    Move node: {"by": "person", "how": ...}, or {"by": "agent", "model": ..., "reason": ..., "tokens": ...}.
     """
     check_targets(store)
     journal = journal_of(store)
@@ -651,7 +656,7 @@ def follow(frontier_id: str, store: Path, today: str | None = None, world: World
         raise Refused(f"{frontier_id} was already searched and no repository on disk declares it: {entry['why']}")
     move = {"op": "move", "id": f"m{len(moves_of(entries))}", "move": entry["move"], "target": frontier_id.split(":", 1)[1],
             "frontier": frontier_id, "from": entry["from"], "why": entry["why"], "evidence": entry["evidence"],
-            "on": today or date.today().isoformat()}
+            "on": today or date.today().isoformat(), **({"chosen_by": chosen_by} if chosen_by else {})}
     said: list[str] = []
     if entry["move"] == "scan-repo" and entry.get("github"):
         move["path"], move["github"], more = _download(entry["github"], world, token)

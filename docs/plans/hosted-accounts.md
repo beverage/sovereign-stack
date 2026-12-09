@@ -206,6 +206,33 @@ about 7.
   - `AGENT=off` turns it off.
 - **Done when** the agent, started from the demo, reaches the whole answer key within 12 moves, or the
   page shows honestly where it stopped and why.
+- **Built on 9 December, against stand-ins (no key yet):**
+  - `lead/agent.py` holds the loop, its four tools and the Mistral client (standard library, the format
+    in Mistral's docs as read on 9 December). `follow` takes a one-sentence reason as well as the id.
+  - The loop stops at 12 moves, at 36 model calls (a look costs a call), when the frontier is empty,
+    when the model answers without a tool call, when Stop is clicked, or when Mistral refuses
+    (401, 429), each said in words.
+  - `read_cypher` opens the store read-only, with Relate's statement timeout of 5 seconds, 50 rows and
+    8,000 characters, and refuses `CALL`, `LOAD CSV` and `USE`.
+  - Each move records `chosen_by` in the journal and on the Move node: the model, its reason and the
+    tokens of that turn; a click on Follow records a person. The trail in both views says who chose
+    each move. The key is never written.
+  - `python -m lead auto --store … [--budget 12] [--model …]`, and `--stand-in <journal>` to try the loop
+    without a key: it replays a recorded run's moves in order and says it is not a model.
+  - The page: "Let the agent choose" above the moves, Stop while it runs, and "The agent's choices":
+    each move with its reason and tokens, and each look. Follow and Delete are refused while it runs.
+    With no key the button is replaced by why. `serve.py --agent-stand-in <journal>` (this machine
+    only) runs the page with the stand-in.
+  - Hosted caps, kept in memory until B4: 3 runs per person per day, `AGENT_DAILY` for the whole site
+    (default 50), `AGENT=off`.
+  - `tests/test_agent.py` (9 tests): the stand-in grows the recorded graph; a misbehaving model is
+    refused a write, a slow query, a procedure, an unknown tool, unreadable arguments and an id not on
+    the frontier; the budget, the call limit and Stop; a fake Mistral server checks the request and
+    the tool result against the documented shape; the page's routes over HTTP.
+  - Checked in the browser with the stand-in: 11 moves, the views redrawn as it went, and "Stopped:
+    nothing is left on the frontier to follow."
+  - **Still to do with a key:** the first run against Mistral, to choose the model (default
+    `mistral-medium-latest`) and see whether it reaches the answer key within 12 moves.
 
 #### A5. Cloudflare as a move (1.5 h)
 
@@ -232,6 +259,9 @@ about 7.
 - **On Alex's go:** `fly volumes create data --region cdg --size 1`.
 - `fly.toml` gains `[mounts]` and moves to 2 GB of memory.
 - To check: that a machine with a volume can still suspend. If it can't, use `auto_stop_machines = "stop"`.
+- **`.dockerignore` must let in `lead/`, `resolve/`, `memory/`, `connectors/` and `fixtures/`.** It is an
+  allowlist of top-level files and `seed/`, so the image as it stands has none of the packages Follow
+  and the agent need.
 - **Done when** a restart keeps `app.sqlite` and the investigations.
 
 #### B3. Sign in with GitHub (3 h)

@@ -59,6 +59,8 @@ import blast
 import github
 import investigations
 import lead
+from lead import agent
+from lead.agent import BUDGET
 import map as map_page  # the data of Where it runs, not the built-in
 
 HERE = Path(__file__).resolve().parent
@@ -83,6 +85,7 @@ OPTIONAL MATCH (m)-[:FROM]->(b:Move)
 OPTIONAL MATCH (m)-[:FOUND]->(x)
 RETURN m.id AS id, m.kind AS kind, m.target AS target, m.lead_kind AS lead_kind, m.why AS why, m.evidence AS evidence,
        m.on AS on, m.nothing AS nothing, m.note AS note, m.path AS path, m.read AS read, b.id AS came_from, m.n AS n,
+       m.chosen_by AS chosen_by, m.chosen_reason AS chosen_reason, m.chosen_tokens AS chosen_tokens,
        collect(labels(x)[0] + ' ' + coalesce(x.name, x.key)) AS found
 ORDER BY n
 """
@@ -217,18 +220,30 @@ def counted(c: dict) -> dict:
     return {"nodes": c["nodes"], "relationships": c["relationships"], "repos": len(c["repos"])}
 
 
+class Busy(Exception):
+    """A move or an agent run is already under way in this investigation."""
+
+
 class Room:
-    """What the server keeps for one investigation once its page has asked: its two feeds, its frontier, and the
-    lock that lets one move at a time be made in it. A move holds every read of the store while it rebuilds it."""
+    """What the server keeps for one investigation once its page has asked: its two feeds, its frontier, the lock that
+    lets one move at a time be made in it, and the agent's run, if one was started. A move holds every read of the
+    store while it rebuilds it."""
 
     def __init__(self, iid: str) -> None:
         self.feeds = {"/blast.json": Feed(f"{iid} what breaks", read_blast), "/map.json": Feed(f"{iid} the map", read_map)}
         self.move = threading.Lock()  # held while a move is made
         self.read = threading.Lock()  # held while the frontier is read, and by a move
         self.frontier: tuple[str, str] | None = None  # (version, entries as JSON) of the last read
+        self.agent: dict | None = None  # the agent's last run here: who, its turns, and why it ended
+        self.stopping = False
 
-    def frontier_answer(self, folder: Path, meta: dict, have: str | None) -> str:
-        """The frontier, read again only when the store has changed; while a move is being made, the list as it was."""
+    def agent_running(self) -> bool:
+        return bool(self.agent and self.agent["running"])
+
+    def frontier_answer(self, folder: Path, meta: dict, have: str | None, agent_off: str | None = None,
+                        agent_name: str | None = None) -> str:
+        """The frontier, read again only when the store has changed; while a move is being made, the list as it was.
+        Always with the agent's run, and why the agent cannot be started here, if it cannot."""
         busy = self.move.locked()
         if busy:
             version, body = self.frontier or (None, "null")
@@ -244,35 +259,30 @@ class Room:
                     self.frontier = (version, json.dumps([{k: e.get(k) for k in FRONTIER_FIELDS} for e in entries],
                                                          ensure_ascii=False, separators=(",", ":")))
                 body = self.frontier[1]
-        head = json.dumps({"version": version, "busy": busy, "trouble": None}, ensure_ascii=False)[:-1]
+        agent = dict(self.agent, turns=self.agent["turns"][-60:]) if self.agent else None
+        head = json.dumps({"version": version, "busy": busy or self.agent_running(), "trouble": None, "agent": agent,
+                           "agent_off": agent_off, "agent_name": agent_name, "budget": BUDGET}, ensure_ascii=False)[:-1]
         return head + ',"entries":' + (body if have != version else "null") + "}"
 
-    def follow(self, folder: Path, meta: dict, frontier_id: str, token: str | None = None) -> tuple[int, dict]:
-        """Make the one move the page asked for, if it is on the frontier and no other move is being made.
-
-        A GitHub repository is downloaded now (up to a minute) and a hostname read live (a few seconds), so the reads
-        of the store wait that long. `token` is a GitHub token for the download: sent to GitHub, never written."""
+    def make_move(self, folder: Path, meta: dict, frontier_id: str, token: str | None, chosen_by: dict) -> dict:
+        """Make one move, if it is on the frontier and no other move is being made: lead.follow's result. Raises Busy,
+        or lead.Refused with words fit for the page. A GitHub repository is downloaded now (up to a minute) and a
+        hostname read live (a few seconds), so the reads of the store wait that long. `token` is a GitHub token for
+        the download: sent to GitHub, never written."""
         if not self.move.acquire(blocking=False):
-            return 409, {"refused": "A move is already being made in this investigation. The list is read again when it is done."}
+            raise Busy("A move is already being made in this investigation. The list is read again when it is done.")
         try:
             with self.read, self.feeds["/blast.json"].lock, self.feeds["/map.json"].lock:
                 store, world = investigations.store_of(folder, meta), investigations.world(folder)
                 entry = next((e for e in lead.frontier(store, world=world) if e["id"] == frontier_id), None)
                 if entry is None:
-                    return 409, {"refused": f"{frontier_id[:200]} is not on this investigation's frontier now: it has been "
-                                            "followed, or the page is behind. The list has been read again."}
+                    raise lead.Refused(f"{frontier_id[:200]} is not on this investigation's frontier now: it has been "
+                                       "followed, or the page is behind. The list has been read again.")
                 if entry["kind"] == "question":
-                    return 409, {"refused": f"{frontier_id} is an open question, and no move answers it: {entry['why']}"}
+                    raise lead.Refused(f"{frontier_id} is an open question, and no move answers it: {entry['why']}")
                 if not entry["follow"] or entry["searched"]:
-                    return 409, {"refused": f"{frontier_id} is not a move this page can make: {entry['why']}"}
-                try:
-                    done = lead.follow(frontier_id, store, world=world, token=token)
-                except lead.Refused as why:
-                    return 409, {"refused": str(why)}
-                except Exception as error:  # GitHub or a DNS reader did not answer as it should: nothing was added
-                    print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {frontier_id}: {type(error).__name__}: {error}",
-                          file=sys.stderr, flush=True)
-                    return 502, {"refused": f"The move could not be made ({type(error).__name__}: {error}). Nothing was added to the graph."}
+                    raise lead.Refused(f"{frontier_id} is not a move this page can make: {entry['why']}")
+                done = lead.follow(frontier_id, store, world=world, token=token, chosen_by=chosen_by)
                 now = fingerprint(store)
                 for feed in self.feeds.values():
                     feed.settled = now
@@ -281,11 +291,58 @@ class Room:
             self.move.release()
         move = done["move"]
         print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {move['id']} {move['move']} {move['target']}: "
-              f"{done['before']['nodes']} -> {done['after']['nodes']} nodes", flush=True)
+              f"{done['before']['nodes']} -> {done['after']['nodes']} nodes" + (f" (chosen by {chosen_by.get('model')})" if chosen_by.get("model") else ""),
+              flush=True)
+        return done
+
+    def follow(self, folder: Path, meta: dict, frontier_id: str, token: str | None = None) -> tuple[int, dict]:
+        """Follow, clicked on the page: the move, or why not, for the page."""
+        if self.agent_running():
+            return 409, {"refused": "The agent is choosing the moves in this investigation. Stop it first, or wait for it to end."}
+        try:
+            done = self.make_move(folder, meta, frontier_id, token, {"by": "person", "how": "Follow on the page"})
+        except (Busy, lead.Refused) as why:
+            return 409, {"refused": str(why)}
+        except Exception as error:  # GitHub or a DNS reader did not answer as it should: nothing was added
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {frontier_id}: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            return 502, {"refused": f"The move could not be made ({type(error).__name__}: {error}). Nothing was added to the graph."}
+        move = done["move"]
         return 200, {"id": move["id"], "move": move["move"], "target": move["target"], "found": move.get("found", []),
                      "github": (move.get("github") or {}).get("repo"),
                      "nothing": bool(move.get("nothing")), "note": move.get("note"), "said": done["said"],
                      "before": counted(done["before"]), "after": counted(done["after"]), "new": done["new_frontier"]}
+
+    def start_agent(self, folder: Path, meta: dict, model, token: str | None, budget: int = BUDGET) -> None:
+        """Let the agent choose up to `budget` moves, in a thread of its own. Raises Busy if a run or a move is under way."""
+        if self.agent_running() or self.move.locked():
+            raise Busy("The agent is already choosing moves here, or a move is being made.")
+        self.stopping = False
+        self.agent = {"running": True, "model": model.name, "budget": budget, "moves": 0, "tokens": 0, "turns": [], "ended": None,
+                      "started": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+        store, world = investigations.store_of(folder, meta), investigations.world(folder)
+
+        def said(turn: dict) -> None:
+            self.agent["turns"].append(turn)
+            self.agent["tokens"] += turn.get("tokens") or 0
+            self.agent["moves"] += 1 if turn.get("move") else 0
+
+        def move(fid: str, chosen_by: dict) -> dict:
+            try:
+                return self.make_move(folder, meta, fid, token, chosen_by)
+            except Busy as why:
+                raise lead.Refused(str(why)) from None
+
+        def go() -> None:
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} the agent starts: {model.name}, up to {budget} moves", flush=True)
+            try:
+                done = agent.run(store, model, world, budget=budget, follow=move, say=said, stop=lambda: self.stopping)
+                ended = done["ended"]
+            except Exception as error:  # a fault in the loop: said on the page, and the investigation stays as it is
+                ended = f"the agent stopped on an error ({type(error).__name__}: {error})"
+            self.agent.update(running=False, ended=ended)
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} the agent stopped: {ended}", flush=True)
+
+        threading.Thread(target=go, daemon=True, name=f"agent {meta['id']}").start()
 
 
 def lead_words(meta: dict) -> str:
@@ -403,10 +460,31 @@ and it reads only what it finds and the constructed examples.</p>
     return page.encode("utf-8")
 
 
+AGENT_PER_DAY = 3  # hosted: runs of the agent one person may start in a day (kept in memory until B4 keeps them)
+
+
+def agent_setup(public: bool, stand_in: Path | None = None, model: str = agent.MODEL) -> tuple:
+    """What lets the agent choose, here: (a function that makes the model, or None; why not, for the page, or None)."""
+    if os.environ.get("AGENT", "").strip().lower() == "off":
+        return None, "The agent is turned off on this server."
+    if stand_in is not None:
+        return (lambda: agent.Recorded(stand_in)), None
+    key = os.environ.get("MISTRAL_API_KEY") or ""
+    if not key:
+        return None, ("The agent needs a Mistral key: set MISTRAL_API_KEY in the shell that starts serve.py." if not public
+                      else "The agent is not set up on this server.")
+    return (lambda: agent.Mistral(key, model=model)), None
+
+
 def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
-            data: Path | None = None) -> type[BaseHTTPRequestHandler]:
+            data: Path | None = None, agent_model=None, agent_off: str | None = "The agent is not set up on this server.",
+            ) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
     rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
+    agent_name = agent_model().name if agent_model else None
+    agent_runs: dict[tuple[str, str], int] = {}  # hosted: (who, day) -> runs of the agent started
+    site_runs: dict[str, int] = {}               # hosted: day -> runs started on the whole site
+    site_per_day = int(os.environ.get("AGENT_DAILY") or 50)
     rooms_lock = threading.Lock()
 
     def room_of(iid: str) -> Room:
@@ -518,7 +596,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             self.send(303, "text/plain; charset=utf-8", b"", Location=where)
 
         def act(self) -> None:
-            """POST /i (start an investigation), POST /i/<id>/follow (make one move) and POST /i/<id>/delete."""
+            """POST /i (start an investigation), POST /i/<id>/follow (make one move), POST /i/<id>/agent (let the agent
+            choose), POST /i/<id>/agent/stop and POST /i/<id>/delete."""
             if not self.from_here():
                 self.send(403, "text/plain; charset=utf-8", b"a form here is accepted only from this server's own pages\n")
                 return
@@ -546,7 +625,10 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 print(f"{datetime.datetime.now():%H:%M:%S}  started {meta['id']}: {meta['title']}", flush=True)
                 self.see_other(f"/i/{meta['id']}/")
                 return
-            parts = self.path.split("/")  # ['', 'i', '<id>', 'follow' or 'delete']
+            parts = self.path.split("/")  # ['', 'i', '<id>', 'follow', 'agent' or 'delete'], or ['', 'i', '<id>', 'agent', 'stop']
+            if parts[3:4] == ["agent"] and len(parts) in (4, 5):
+                self.agent(parts)
+                return
             if len(parts) == 4 and parts[3] == "follow":
                 found = investigations.get(data, self.owner(), parts[2])
                 if found is None:
@@ -555,7 +637,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 status, answer = room_of(found[1]["id"]).follow(*found, fields.get("frontier", ""), token=self.token())
                 self.send(status, "application/json; charset=utf-8", json.dumps(answer, ensure_ascii=False).encode("utf-8"))
                 return
-            if len(parts) == 4 and parts[3] == "delete" and parts[2] in rooms and rooms[parts[2]].move.locked():
+            if len(parts) == 4 and parts[3] == "delete" and parts[2] in rooms and (rooms[parts[2]].move.locked() or rooms[parts[2]].agent_running()):
                 self.send(409, "text/plain; charset=utf-8", b"a move is being made in this investigation: delete it when it is done\n")
                 return
             if len(parts) == 4 and parts[3] == "delete" and investigations.remove(data, self.owner(), parts[2]):
@@ -564,6 +646,42 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.see_other("/me")
             else:
                 self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
+
+        def agent(self, parts: list[str]) -> None:
+            """POST /i/<id>/agent starts the agent's run; POST /i/<id>/agent/stop asks it to stop before its next call."""
+            def answer(status: int, body: dict) -> None:
+                self.send(status, "application/json; charset=utf-8", json.dumps(body, ensure_ascii=False).encode("utf-8"))
+            found = investigations.get(data, self.owner(), parts[2])
+            if found is None:
+                answer(404, {"refused": "no such investigation here"})
+                return
+            room = room_of(found[1]["id"])
+            if len(parts) == 5:
+                if parts[4] != "stop":
+                    answer(404, {"refused": "not here"})
+                    return
+                room.stopping = True
+                answer(200, {"stopping": room.agent_running()})
+                return
+            if agent_model is None:
+                answer(409, {"refused": agent_off})
+                return
+            day = datetime.date.today().isoformat()
+            if public and agent_runs.get((self.owner(), day), 0) >= AGENT_PER_DAY:
+                answer(429, {"refused": f"The agent runs at most {AGENT_PER_DAY} times a day for each person here, on our key. "
+                                        "Follow still works, and the agent can run again tomorrow."})
+                return
+            if public and site_runs.get(day, 0) >= site_per_day:
+                answer(429, {"refused": "The agent has run as often today as this site allows, on our key. Follow still works."})
+                return
+            try:
+                room.start_agent(*found, agent_model(), self.token())
+            except Busy as why:
+                answer(409, {"refused": str(why)})
+                return
+            agent_runs[(self.owner(), day)] = agent_runs.get((self.owner(), day), 0) + 1
+            site_runs[day] = site_runs.get(day, 0) + 1
+            answer(202, {"started": True, "model": room.agent["model"]})
 
         def investigation(self, url) -> None:
             """GET /i/<id>/ (the page), /i/<id>/blast.json and /i/<id>/map.json (its data), /i/<id>/frontier.json."""
@@ -589,7 +707,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "application/json; charset=utf-8", answer.encode("utf-8"))
             elif rest == "frontier.json":
                 have = parse_qs(url.query).get("have", [None])[0]
-                self.send(200, "application/json; charset=utf-8", room_of(meta["id"]).frontier_answer(folder, meta, have).encode("utf-8"))
+                self.send(200, "application/json; charset=utf-8",
+                          room_of(meta["id"]).frontier_answer(folder, meta, have, None if agent_model else agent_off, agent_name).encode("utf-8"))
             elif rest == "favicon.ico":
                 self.send(204, "image/x-icon", b"")
             else:
@@ -647,6 +766,10 @@ def main() -> None:
                     help="forward Neo4j's Query API to this `relate serve --http` (for example http://127.0.0.1:7474)")
     ap.add_argument("--data", type=Path, nargs="?", const=HERE / "investigations", metavar="DIR",
                     help="turn on investigations, each a folder under DIR (default: investigations/); this machine only, for now")
+    ap.add_argument("--agent-model", default=agent.MODEL, help=f"the Mistral model that chooses moves (default {agent.MODEL}); "
+                    "MISTRAL_API_KEY in the shell turns the agent on, AGENT=off turns it off")
+    ap.add_argument("--agent-stand-in", type=Path, metavar="JOURNAL",
+                    help="no model: the agent replays a recorded run's moves in order, to try the page without a key (this machine only)")
     args = ap.parse_args()
     store = args.store or next((HERE / name for name in DEFAULTS if (HERE / name).exists()), HERE / DEFAULTS[-1])
     try:
@@ -660,7 +783,11 @@ def main() -> None:
     if args.data is not None:
         data = args.data.resolve()
         data.mkdir(parents=True, exist_ok=True)
-    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data))
+    if args.agent_stand_in is not None and public:
+        sys.exit("--agent-stand-in is for this machine only")
+    model, off = agent_setup(public, args.agent_stand_in.resolve() if args.agent_stand_in else None, args.agent_model)
+    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data,
+                                                                  agent_model=model, agent_off=off))
     shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
@@ -671,6 +798,7 @@ def main() -> None:
         print(f"  Query API      http://{shown}:{args.port}/db/neo4j/query/v2, forwarded to {args.relate}", flush=True)
     if data is not None:
         print(f"  investigations http://{shown}:{args.port}/me, kept in {data}", flush=True)
+        print(f"  the agent      {model().name if model else off}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

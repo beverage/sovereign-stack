@@ -140,6 +140,10 @@
   .next button:disabled { opacity: .55; cursor: default; }
   .next button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   .next .hint { color: var(--text-2); margin: 8px 0 0; }
+  .next .agent-row { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
+  .next .agent-row .hint { margin: 0; }
+  .next li.look { padding: 3px 0; border-top: 0; color: var(--text-2); }
+  .next .step .ev { flex: none; }
   /* the browser's own surfaces, in the page's colours */
   .view :is(p, li, td, .note, .hint, summary) { text-wrap: pretty; }
   .lede h1 { text-wrap: balance; }
@@ -628,7 +632,8 @@ const DID = { 'read-zone': 'read the zone', 'read-account': 'read the account', 
               'find-app': 'looked for the repository behind the app', 'resolve-host': 'looked up the hostname' };
 const EVERY = 3000;
 let entries = null, version = '', busy = false, following = '', said = null, trouble = '';
-const open = { moves: true, questions: false };  // which folds are open, kept across each drawing
+let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
+const open = { moves: true, questions: false, agent: true };  // which folds are open, kept across each drawing
 const target = e => e.id.slice(e.id.indexOf(':') + 1);
 const evidence = list => { list = list || [];
   return list.slice(0, 2).map(p => `<span class="ev">${esc(p)}${String(p).startsWith('fixtures/') ? ' · constructed example' : ''}</span>`).join('') +
@@ -636,7 +641,7 @@ const evidence = list => { list = list || [];
 function draw(focus) {
   const moves = (entries || []).filter(e => e.follow && !e.searched), questions = (entries || []).filter(e => e.kind === 'question');
   const waiting = (entries || []).filter(e => !e.follow && !e.searched && e.kind !== 'question');  // named, but no move here can read them yet
-  const stop = busy || !!following;
+  const running = !!(run && run.running), stop = busy || !!following || running;
   const item = e => {
     const verb = e.github ? 'Download and scan' : DO[e.move] || esc(e.move), words = `${verb} ${target(e)}`;
     return `<li><div class="step"><span><b>${verb}</b> ${esc(target(e))}</span>` +
@@ -655,9 +660,29 @@ function draw(focus) {
   const qs = questions.length ? `<details data-part="questions"${open.questions ? ' open' : ''}><summary>Open questions <span class="n">${questions.length}</span></summary><div class="fold">` +
     '<p class="hint" style="margin:0 0 6px">No move answers these. They need someone to read further.</p><ul>' +
     questions.map(q => `<li><span class="qid">${esc(target(q))}</span>${esc(q.why)}</li>`).join('') + '</ul></div></details>' : '';
+  // Let the agent choose: offered while there is something to follow, or while it runs
+  const control = running ? `<div class="agent-row"><button type="button" data-agent="stop">Stop the agent</button>` +
+      `<span class="hint">${esc(run.model)} is choosing: ${run.moves} of ${run.budget} moves made.</span></div>`
+    : !moves.length ? ''
+    : agentOff ? `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`
+    : `<div class="agent-row"><button type="button" data-agent="start"${stop ? ' disabled' : ''}>Let the agent choose</button>` +
+      `<span class="hint">${esc(agentName)} chooses up to ${budget} moves. Code makes each one and checks it.</span></div>`;
+  const step = t => {
+    const used = t.tokens ? `<span class="ev">${Number(t.tokens).toLocaleString()} tokens</span>` : '';
+    if (t.tool === 'follow' && t.move) return `<li><div class="step"><span><b>${esc(t.move)}</b> ${esc(t.entry)}</span>${used}</div>` +
+      `<p class="why">“${esc(t.reason || 'no reason given')}”</p>` + (t.nothing ? '<span class="ev">found nothing</span>' : t.found && t.found.length ? `<span class="ev">found ${esc(t.found.join(', '))}</span>` : '') + '</li>';
+    if (t.tool === 'follow') return `<li class="look">Asked for ${esc(t.entry || 'nothing')}, refused: ${esc(t.refused)}${used ? ' · ' + used : ''}</li>`;
+    if (!t.tool) return `<li class="look">It stopped: “${esc(t.said)}”</li>`;
+    return `<li class="look">${esc(t.said || t.refused || t.tool)}${used ? ' · ' + used : ''}</li>`;
+  };
+  const log = run ? `<details data-part="agent"${open.agent ? ' open' : ''}><summary>The agent's choices <span class="n">${run.moves} of ${run.budget}</span></summary><div class="fold">` +
+    (run.ended ? `<div class="said">Stopped: ${esc(run.ended)}. ${run.moves} ${run.moves === 1 ? 'move' : 'moves'}` +
+      (run.tokens ? `, ${Number(run.tokens).toLocaleString()} tokens` : '') + '.</div>' : '') +
+    `<ol>${run.turns.map(step).join('')}</ol>` + (running ? '<p class="hint">Choosing the next move.</p>' : '') +
+    `<p class="hint">Chosen by ${esc(run.model)}. Each reason is in its own words; code made and checked each move.</p></div></details>` : '';
   boxes.forEach(box => {
     box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head +
-      `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${list}${later}</div></details>` + qs;
+      `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${control}${list}${later}</div></details>` + log + qs;
     box.hidden = false;
   });
   if (focus) {  // the button that was used is gone: the keyboard goes on to the next move, in the view on screen
@@ -671,8 +696,11 @@ async function load() {
   if (r) {
     trouble = r.trouble || '';
     const was = busy; busy = !!r.busy;
-    if (r.entries) { entries = r.entries; version = r.version; draw(false); }
-    else if (busy !== was || (trouble && entries === null)) draw(false);
+    run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12;
+    const heard = JSON.stringify(run && [run.running, run.turns.length, run.ended]), changed = heard !== heardRun; heardRun = heard;
+    if (r.entries) { const moved = !!version; entries = r.entries; version = r.version; draw(false); if (moved) dispatchEvent(new Event('shell:poke')); }
+    else if (busy !== was || changed || (trouble && entries === null)) draw(false);
+    if (changed && run && !run.running && run.ended) SHELL.say(SHELL.view, `The agent stopped: ${run.ended}.`);
   } else if (entries === null) draw(false);
 }
 async function follow(id) {
@@ -700,12 +728,21 @@ async function follow(id) {
   version = ''; await load(); draw(true);
   dispatchEvent(new Event('shell:poke'));  // both views read the store again now
 }
+async function agent(what) {
+  let r = null;
+  try { r = await (await fetch(what === 'stop' ? 'agent/stop' : 'agent', { method: 'POST' })).json(); } catch (e) { r = { refused: 'The local server did not answer.' }; }
+  if (r.refused) { said = { refused: true, text: r.refused }; SHELL.say(SHELL.view, r.refused); }
+  else if (what === 'start') { said = null; open.agent = true; SHELL.say(SHELL.view, `The agent, ${r.model}, is choosing the moves.`); }
+  else SHELL.say(SHELL.view, 'The agent stops before its next choice.');
+  await load(); draw(false);
+}
 boxes.forEach(box => {
-  box.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b && !b.disabled) follow(b.dataset.id); });
+  box.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b && !b.disabled) follow(b.dataset.id);
+    const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent); });
   box.addEventListener('toggle', ev => { const part = ev.target.dataset && ev.target.dataset.part; if (part) open[part] = ev.target.open; }, true);
 });
 draw(false);
-(async function poll() { if (!following) await load(); setTimeout(poll, EVERY); })();
+(async function poll() { if (!following) await load(); setTimeout(poll, run && run.running ? 1500 : EVERY); })();
 })();
 
 // ==== What breaks
@@ -1431,7 +1468,9 @@ function trail() {
       : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
     const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
     return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
-      (m.why ? `<div class="ev">${esc(m.why)}</div>` : '') + (found ? `<div>${found}</div>` : '') + '</li>';
+      (m.why ? `<div class="ev">${esc(m.why)}</div>` : '') + (found ? `<div>${found}</div>` : '') +
+      (m.chosen_by ? `<div class="hint">${m.chosen_by === 'person' ? 'Chosen by a person, on the page.' : `Chosen by ${esc(m.chosen_by)}` +
+        (m.chosen_tokens ? ` (${Number(m.chosen_tokens).toLocaleString()} tokens)` : '') + (m.chosen_reason ? `: “${esc(m.chosen_reason)}”` : '.')}</div>` : '') + '</li>';
   };
   el.innerHTML = `<h3>Moves so far in this store</h3><ul>${MOVES.map(item).join('')}</ul>` +
     '<p class="hint">Read from the graph: each move, the move it followed, and what it found. A search that found nothing says where somebody looked, not that nothing is there.</p>';
@@ -2146,7 +2185,9 @@ function trail() {
       : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
     const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
     return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
-      (m.why ? `<div class="ev">${esc(m.why)}</div>` : '') + (found ? `<div>${found}</div>` : '') + '</li>';
+      (m.why ? `<div class="ev">${esc(m.why)}</div>` : '') + (found ? `<div>${found}</div>` : '') +
+      (m.chosen_by ? `<div class="hint">${m.chosen_by === 'person' ? 'Chosen by a person, on the page.' : `Chosen by ${esc(m.chosen_by)}` +
+        (m.chosen_tokens ? ` (${Number(m.chosen_tokens).toLocaleString()} tokens)` : '') + (m.chosen_reason ? `: “${esc(m.chosen_reason)}”` : '.')}</div>` : '') + '</li>';
   };
   el.innerHTML = `<h3>Moves so far in this store</h3><ul>${MOVES.map(item).join('')}</ul>` +
     '<p class="hint">Read from the graph: each move, the move it followed, and what it found. A search that found nothing says where somebody looked, not that nothing is there.</p>';
