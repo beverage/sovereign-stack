@@ -30,3 +30,10 @@ runs/*.live/
 # The scratch runs the README (runs/mine.*) and agent/START.md (runs/stage.*) suggest; kept runs are named
 runs/mine.jsonl
 runs/stage.jsonl
+
+# Investigations a local serve.py --data grows, each in a folder of its own (investigations.py)
+investigations/
+
+# Folders of runs started with a folder of their own (python -m lead start github ..., or --folder): public
+# repositories downloaded from GitHub, and new public DNS reads. Downloaded code is data, never committed.
+runs/*/

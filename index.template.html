@@ -115,6 +115,32 @@
   /* with the table on screen there is no graph to point at or to light */
   body[data-show="table"] #b-detail .start, body[data-show="table"] #b-detail .light { display: none; }
   @media (prefers-reduced-motion: reduce) { .told summary::after { transition: none; } }
+  /* Grow this investigation: the frontier, each move code can make with a Follow button. Only on an
+     investigation's page (serve.py --data); the detail's own rule closes the section, so its last fold has none. */
+  .next[hidden] { display: none; }
+  .next { margin: 0 0 2px; font-size: 12.5px; }
+  .next details:last-of-type { border-bottom: 0; }
+  .next .said { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .next .said.refused { border-color: var(--out); }
+  .next .said .ev { margin-top: 4px; }
+  .next ol, .next ul { margin: 0; padding: 0; list-style: none; }
+  .next li { padding: 9px 0; border-top: 1px solid var(--line); }
+  .next li:first-child { border-top: 0; padding-top: 0; }
+  .next .step { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+  .next .step > span { min-width: 0; overflow-wrap: anywhere; }
+  .next .step b { font-weight: 600; }
+  .next .why { margin: 3px 0 3px; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .next li:first-child .why { -webkit-line-clamp: 6; }
+  .next .said:focus { outline: none; }
+  .next .said:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  .next .ev { display: block; color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
+  .next .qid { margin-right: 4px; }
+  .next button { flex: none; font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--eu); border-radius: 7px;
+                 padding: 3px 11px; cursor: pointer; }
+  .next button:hover:not(:disabled) { background: color-mix(in srgb, var(--eu) 16%, transparent); }
+  .next button:disabled { opacity: .55; cursor: default; }
+  .next button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  .next .hint { color: var(--text-2); margin: 8px 0 0; }
   /* the browser's own surfaces, in the page's colours */
   .view :is(p, li, td, .note, .hint, summary) { text-wrap: pretty; }
   .lede h1 { text-wrap: balance; }
@@ -433,6 +459,7 @@
   </div>
   </div>
   <div class="told">
+  <section class="next" id="b-next" aria-label="Grow this investigation" hidden></section>
   <h2 class="sr-only">Detail</h2>
   <div id="b-detail"></div>
   <div id="b-moves" hidden></div>
@@ -483,6 +510,7 @@
   </div>
   </div>
   <div class="told">
+  <section class="next" id="w-next" aria-label="Grow this investigation" hidden></section>
   <h2 class="sr-only">Detail</h2>
   <div id="w-detail"></div>
   <div id="w-moves" hidden></div>
@@ -498,6 +526,7 @@
 // passed on. Each view writes its own choices into the link through SHELL.link and reads the link back as before.
 const SHELL = (() => {
   const VIEWS = { breaks: 'What breaks if it goes dark', where: 'Where it runs, who you sign with, who controls it' };
+  const named = document.querySelector('meta[name="investigation"]');  // an investigation's page: its title goes in the tab's
   const ORDER = ['view', 'ws', 'repo', 'org', 'lens', 'show'];
   const read = () => new URLSearchParams(location.hash.slice(1));
   const viewOf = h => VIEWS[h.get('view')] ? h.get('view') : 'breaks';
@@ -524,7 +553,7 @@ const SHELL = (() => {
     if (shown && shown !== shell.view && narrow.matches) scrollTo(0, 0);
     shown = shell.view;
     document.querySelectorAll('.view').forEach(v => { v.inert = v.dataset.view !== shell.view; });
-    document.body.dataset.view = shell.view; document.title = VIEWS[shell.view]; tabs(); reflect();
+    document.body.dataset.view = shell.view; document.title = VIEWS[shell.view] + (named ? ' · ' + named.content : ''); tabs(); reflect();
     shell.say(shell.view, answer(shell.view));
   };
   // Picture or table: one choice for both views, kept in the link
@@ -655,6 +684,99 @@ const SHELL = (() => {
   });
   paint();
   return shell;
+})();
+
+// ==== Grow this investigation. On an investigation's page the server offers its frontier: each move code can
+// make next, why, and on what evidence. Follow makes that one move on the server, which rebuilds the store; both
+// views then read it again. Open questions are listed too: no move answers them. A baked page has none of this.
+(function () {
+const named = document.querySelector('meta[name="investigation"]'), boxes = [...document.querySelectorAll('.next')];
+if (!named || !boxes.length || location.protocol === 'file:') return;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DO = { 'read-zone': 'Read the zone', 'read-account': 'Read the account', 'scan-repo': 'Scan the repository',
+             'find-app': 'Find the repository behind the app', 'resolve-host': 'Look up the hostname' };
+const DID = { 'read-zone': 'read the zone', 'read-account': 'read the account', 'scan-repo': 'scanned the repository',
+              'find-app': 'looked for the repository behind the app', 'resolve-host': 'looked up the hostname' };
+const EVERY = 3000;
+let entries = null, version = '', busy = false, following = '', said = null, trouble = '';
+const open = { moves: true, questions: false };  // which folds are open, kept across each drawing
+const target = e => e.id.slice(e.id.indexOf(':') + 1);
+const evidence = list => { list = list || [];
+  return list.slice(0, 2).map(p => `<span class="ev">${esc(p)}${String(p).startsWith('fixtures/') ? ' · constructed example' : ''}</span>`).join('') +
+    (list.length > 2 ? `<span class="ev">and ${list.length - 2} more</span>` : ''); };
+function draw(focus) {
+  const moves = (entries || []).filter(e => e.follow && !e.searched), questions = (entries || []).filter(e => e.kind === 'question');
+  const waiting = (entries || []).filter(e => !e.follow && !e.searched && e.kind !== 'question');  // named, but no move here can read them yet
+  const stop = busy || !!following;
+  const item = e => {
+    const verb = e.github ? 'Download and scan' : DO[e.move] || esc(e.move), words = `${verb} ${target(e)}`;
+    return `<li><div class="step"><span><b>${verb}</b> ${esc(target(e))}</span>` +
+      `<button type="button" data-id="${esc(e.id)}" aria-label="Follow: ${esc(words)}"${stop ? ' disabled' : ''}>${following === e.id ? 'Following…' : 'Follow'}</button></div>` +
+      `<p class="why">${esc(e.why)}</p>${evidence(e.evidence)}</li>`;
+  };
+  const head = said ? `<div class="said${said.refused ? ' refused' : ''}" tabindex="-1">${esc(said.text)}${(said.lines || []).map(l => `<span class="ev">${esc(l)}</span>`).join('')}</div>` : '';
+  const list = entries === null ? `<p class="hint">${trouble ? 'The frontier could not be read (' + esc(trouble) + '). Asking again.' : 'Reading the frontier.'}</p>`
+    : moves.length ? `<ol>${moves.map(item).join('')}</ol>` +
+      '<p class="hint">Each move is checked code. It reads what the evidence names and runs nothing it finds. The first is the one the frontier ranks highest.</p>'
+    : waiting.length ? '<p class="hint" style="margin:0">Nothing more can be followed from here yet.</p>'
+    : '<p class="hint">Nothing is left to follow. Every lead in the graph has been followed, or searched with nothing found.</p>';
+  const KIND = { zone: 'The zone', account: 'The account', repo: 'The repository', app: 'The app', host: 'The hostname' };
+  const later = entries && waiting.length ? `<p class="hint">Named in the graph, with no move here to follow ${waiting.length === 1 ? 'it' : 'them'} yet:</p><ul>` +
+    waiting.map(e => `<li><div class="step"><span><b>${KIND[e.kind] || esc(e.kind)}</b> ${esc(target(e))}</span></div><p class="why">${esc(e.why)}</p></li>`).join('') + '</ul>' : '';
+  const qs = questions.length ? `<details data-part="questions"${open.questions ? ' open' : ''}><summary>Open questions <span class="n">${questions.length}</span></summary><div class="fold">` +
+    '<p class="hint" style="margin:0 0 6px">No move answers these. They need someone to read further.</p><ul>' +
+    questions.map(q => `<li><span class="qid">${esc(target(q))}</span>${esc(q.why)}</li>`).join('') + '</ul></div></details>' : '';
+  boxes.forEach(box => {
+    box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head +
+      `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${list}${later}</div></details>` + qs;
+    box.hidden = false;
+  });
+  if (focus) {  // the button that was used is gone: the keyboard goes on to the next move, in the view on screen
+    const box = document.querySelector(`#v-${SHELL.view} .next`), next = box && (box.querySelector('button:not(:disabled)') || box.querySelector('.said'));
+    if (next) next.focus({ preventScroll: false });
+  }
+}
+async function load() {
+  let r = null;
+  try { r = await (await fetch('frontier.json?have=' + version, { cache: 'no-store' })).json(); } catch (e) { trouble = 'the local server is not answering'; }
+  if (r) {
+    trouble = r.trouble || '';
+    const was = busy; busy = !!r.busy;
+    if (r.entries) { entries = r.entries; version = r.version; draw(false); }
+    else if (busy !== was || (trouble && entries === null)) draw(false);
+  } else if (entries === null) draw(false);
+}
+async function follow(id) {
+  const e = (entries || []).find(x => x.id === id); if (!e || following) return;
+  following = id; said = { text: `Making the move: ${(e.github ? 'Download and scan' : DO[e.move] || e.move).toLowerCase()} ${target(e)}.` +
+    (e.github ? ' A download can take up to a minute.' : '') }; draw(false);
+  SHELL.say(SHELL.view, said.text);
+  let r = null;
+  try {
+    const res = await fetch('follow', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ frontier: id }) });
+    r = await res.json();
+  } catch (err) { r = { refused: 'The local server did not answer. Whether the move was made is not known: the list is read again.' }; }
+  following = '';
+  if (r.refused) said = { refused: true, text: r.refused };
+  else {
+    const found = r.nothing ? ` Found nothing: ${r.note}.` : r.found && r.found.length ? ` Found ${r.found.join(', ')}.` : '';
+    const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const grew = r.after.repos > r.before.repos ? `; it holds ${count(r.after.repos, 'repository', 'repositories')}` : '';
+    const moves = r.new.filter(id => !id.startsWith('question:')).length, asked = r.new.length - moves;
+    const opened = [moves && count(moves, 'new move to follow', 'new moves to follow'), asked && count(asked, 'new open question', 'new open questions')].filter(Boolean);
+    said = { text: `${r.id}: ${r.github ? 'downloaded and scanned the repository' : DID[r.move] || r.move} ${r.target}.${found} The graph went from ${r.before.nodes} to ${r.after.nodes} nodes${grew}.` +
+      (opened.length ? ` ${opened.join(' and ')}.` : ''), lines: r.said };
+  }
+  SHELL.say(SHELL.view, said.text);
+  version = ''; await load(); draw(true);
+  dispatchEvent(new Event('shell:poke'));  // both views read the store again now
+}
+boxes.forEach(box => {
+  box.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b && !b.disabled) follow(b.dataset.id); });
+  box.addEventListener('toggle', ev => { const part = ev.target.dataset && ev.target.dataset.part; if (part) open[part] = ev.target.open; }, true);
+});
+draw(false);
+(async function poll() { if (!following) await load(); setTimeout(poll, EVERY); })();
 })();
 
 // ==== What breaks
@@ -1416,7 +1538,7 @@ function trail() {
   const el = $('#b-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
   const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
   const item = m => {
-    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : esc(m.lead_kind || '')} ${esc(m.target)}`
+    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : m.lead_kind === 'github' ? (String(m.target).includes('/') ? 'the GitHub repository' : 'the GitHub owner') : esc(m.lead_kind || '')} ${esc(m.target)}`
       : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
     const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
     return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
@@ -1476,7 +1598,10 @@ function say(r) {
   el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
     (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
 }
+let timer = 0, asking = false, again = false;
+addEventListener('shell:poke', () => ask());
 async function ask() {
+  clearTimeout(timer); if (asking) { again = true; return; } asking = true;
   let r = null;
   try { r = await (await fetch('blast.json?have=' + (have || ''), { cache: 'no-store' })).json(); } catch (e) {}
   try {
@@ -1485,7 +1610,8 @@ async function ask() {
     else if (heard !== was) refresh(false);  // the first answer, and it carries no data: say what is known now
     say(r);
   } catch (e) { console.error(e); $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
-  setTimeout(ask, EVERY);
+  asking = false;
+  if (again) { again = false; ask(); } else timer = setTimeout(ask, EVERY);
 }
 take(BAKED || { as_of: '', eu: [], answers: {}, orgs: {}, acquired: [], services: {}, questions: [], repos: [], workspaces: null });
 if (BAKED) SHELL.share('breaks', D);
@@ -2183,7 +2309,7 @@ function trail() {
   const el = $('#w-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
   const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
   const item = m => {
-    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : esc(m.lead_kind || '')} ${esc(m.target)}`
+    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : m.lead_kind === 'github' ? (String(m.target).includes('/') ? 'the GitHub repository' : 'the GitHub owner') : esc(m.lead_kind || '')} ${esc(m.target)}`
       : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
     const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
     return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
@@ -2274,7 +2400,10 @@ function redraw() {
   if (!there(state.hover)) state.hover = null;
   panel(); if (state.view) render(false);
 }
+let timer = 0, asking = false, again = false;
+addEventListener('shell:poke', () => ask());
 async function ask() {
+  clearTimeout(timer); if (asking) { again = true; return; } asking = true;
   let r = null;
   try { r = await (await fetch('map.json?have=' + (have || ''), { cache: 'no-store' })).json(); } catch (e) {}
   try {
@@ -2283,7 +2412,8 @@ async function ask() {
     else if (heard !== was) panel();  // the first answer, and it carries no data: say what is known now
     say(r);
   } catch (e) { console.error(e); $('#live-where').hidden = false; $('#live-where').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
-  setTimeout(ask, EVERY);
+  asking = false;
+  if (again) { again = false; ask(); } else timer = setTimeout(ask, EVERY);
 }
 size();
 take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, orgs: {}, services: {}, assets: [], uses: {}, deploys: {}, world: { eu: [], other: [] } });

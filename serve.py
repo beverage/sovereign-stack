@@ -29,15 +29,23 @@ reached by any name has nothing behind it that such a page could reach. `--relat
 Neo4j's Query API (everything under /db/, and the discovery document a client asks for at / with
 `Accept: application/json`) to a `relate serve --http` on the same machine, so the pages and the
 query API share one address and one port.
+
+`--data DIR` turns on investigations (investigations.py): /me lists them and starts one from a lead, and
+each is served at /i/<id>/ from a store of its own, with the same page. It is for this machine only for
+now: one person, no sign-in, and a server that listens beyond loopback refuses it, until sign-in with
+GitHub is built (docs/plans/hosted-accounts.md, B3). A form is accepted only from this server's own
+pages, so another web page cannot start or delete an investigation here.
 """
 from __future__ import annotations
 
 import argparse
 import datetime
 import hashlib
+import html
 import http.client
 import ipaddress
 import json
+import os
 import sys
 import threading
 import time
@@ -48,6 +56,9 @@ from urllib.parse import parse_qs, urlsplit
 import relate
 
 import blast
+import github
+import investigations
+import lead
 import map as map_page  # the data of Where it runs, not the built-in
 
 HERE = Path(__file__).resolve().parent
@@ -124,6 +135,7 @@ class Feed:
         self.repos = 0                   # how many repositories the last good read held
         self.version: str | None = None  # a hash of that data: a page redraws when this differs from what it has
         self.said: str | None = None     # the last trouble printed, so that a poll every few seconds prints it once
+        self.settled: tuple | None = None  # a fingerprint known to be finished: a move made by this server wrote it
 
     def answer(self, store: Path, have: str | None) -> str:
         with self.lock:
@@ -133,7 +145,7 @@ class Feed:
             trouble = note = None
             if now is None:
                 trouble, note = "missing", f"{store.name} is not there"
-            elif now != self.seen and self.body is not None and still is not None and still < STILL:
+            elif now != self.seen and now != self.settled and self.body is not None and still is not None and still < STILL:
                 trouble, note = "writing", f"{store.name} is being written"
             elif now != self.seen:
                 try:
@@ -142,7 +154,7 @@ class Feed:
                     locked = isinstance(error, relate.exceptions.OperationalError) and "lock" in str(error).lower()
                     trouble, note = "locked" if locked else "failed", f"{type(error).__name__}: {error}"
                 else:
-                    if len(data["repos"]) < self.repos and still is not None and still < SETTLED:
+                    if len(data["repos"]) < self.repos and now != self.settled and still is not None and still < SETTLED:
                         trouble, note = "writing", f"{store.name} is being rebuilt"
                     else:
                         body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -164,8 +176,244 @@ class Feed:
                     ',"data":' + (self.body if fresh else "null") + "}")
 
 
-def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None) -> type[BaseHTTPRequestHandler]:
+# ---- investigations (--data): the same page, at /i/<id>/, and the page that lists them, /me
+
+LOCAL = "local"  # the one person an investigation belongs to on a server for this machine only
+FORM = 4096      # a form here is a word or two; a body past this is refused
+
+# Additions to the page's header when investigations are on: the brand leads home, and a crumb or a link on the right.
+SHELL_STYLE = """<style>
+  #top a.brand { flex: none; color: inherit; text-decoration: none; white-space: nowrap; }
+  #top nav, #top nav a { flex: none; white-space: nowrap; }
+  #top .crumb { align-self: center; flex: 0 1 auto; min-width: 0; max-width: 40ch; margin-left: -14px; color: var(--text-2); font-size: 12.5px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #top .crumb b { color: var(--text); font-weight: 600; }
+  #top a.build { align-self: center; flex: none; color: var(--text); font-size: 12.5px; text-decoration: none;
+                 border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; }
+  #top a.build:hover { border-color: var(--text-2); }
+  @media (max-width: 599px) { #top .crumb { display: none; } }
+</style>
+</head>"""
+
+
+def shell(crumb: str = "", right: str = "", title: str | None = None, head: str = "") -> bytes:
+    """The page's template with the header additions for investigations. Everything passed in is already escaped."""
+    page = (HERE / "index.template.html").read_text(encoding="utf-8")
+    for old, new in (("</head>", head + SHELL_STYLE),
+                     ('<span class="brand">sovereign-stack</span>', '<a class="brand" href="/">sovereign-stack</a>' + crumb),
+                     ('<span class="grow"></span>', '<span class="grow"></span>' + right),
+                     ("<title>What breaks if it goes dark</title>", f"<title>{title} · sovereign-stack</title>" if title else None)):
+        if new is not None:
+            assert page.count(old) == 1, f"index.template.html no longer has exactly one {old!r}"
+            page = page.replace(old, new, 1)
+    return page.encode("utf-8")
+
+
+# What the page is told of each entry on the frontier: no command lines, no paths on this machine but the evidence.
+FRONTIER_FIELDS = ("id", "kind", "move", "follow", "why", "evidence", "searched", "rests", "from", "github")
+
+
+def counted(c: dict) -> dict:
+    return {"nodes": c["nodes"], "relationships": c["relationships"], "repos": len(c["repos"])}
+
+
+class Room:
+    """What the server keeps for one investigation once its page has asked: its two feeds, its frontier, and the
+    lock that lets one move at a time be made in it. A move holds every read of the store while it rebuilds it."""
+
+    def __init__(self, iid: str) -> None:
+        self.feeds = {"/blast.json": Feed(f"{iid} what breaks", read_blast), "/map.json": Feed(f"{iid} the map", read_map)}
+        self.move = threading.Lock()  # held while a move is made
+        self.read = threading.Lock()  # held while the frontier is read, and by a move
+        self.frontier: tuple[str, str] | None = None  # (version, entries as JSON) of the last read
+
+    def frontier_answer(self, folder: Path, meta: dict, have: str | None) -> str:
+        """The frontier, read again only when the store has changed; while a move is being made, the list as it was."""
+        busy = self.move.locked()
+        if busy:
+            version, body = self.frontier or (None, "null")
+        else:
+            with self.read:
+                store = investigations.store_of(folder, meta)
+                version = hashlib.sha1(repr(fingerprint(store)).encode("utf-8")).hexdigest()[:12]
+                if self.frontier is None or self.frontier[0] != version:
+                    try:
+                        entries = lead.frontier(store, world=investigations.world(folder))
+                    except Exception as error:  # not there yet, or not readable: the page says so and asks again
+                        return json.dumps({"version": None, "busy": False, "trouble": f"{type(error).__name__}: {error}", "entries": None})
+                    self.frontier = (version, json.dumps([{k: e.get(k) for k in FRONTIER_FIELDS} for e in entries],
+                                                         ensure_ascii=False, separators=(",", ":")))
+                body = self.frontier[1]
+        head = json.dumps({"version": version, "busy": busy, "trouble": None}, ensure_ascii=False)[:-1]
+        return head + ',"entries":' + (body if have != version else "null") + "}"
+
+    def follow(self, folder: Path, meta: dict, frontier_id: str, token: str | None = None) -> tuple[int, dict]:
+        """Make the one move the page asked for, if it is on the frontier and no other move is being made.
+
+        A GitHub repository is downloaded now (up to a minute) and a hostname read live (a few seconds), so the reads
+        of the store wait that long. `token` is a GitHub token for the download: sent to GitHub, never written."""
+        if not self.move.acquire(blocking=False):
+            return 409, {"refused": "A move is already being made in this investigation. The list is read again when it is done."}
+        try:
+            with self.read, self.feeds["/blast.json"].lock, self.feeds["/map.json"].lock:
+                store, world = investigations.store_of(folder, meta), investigations.world(folder)
+                entry = next((e for e in lead.frontier(store, world=world) if e["id"] == frontier_id), None)
+                if entry is None:
+                    return 409, {"refused": f"{frontier_id[:200]} is not on this investigation's frontier now: it has been "
+                                            "followed, or the page is behind. The list has been read again."}
+                if entry["kind"] == "question":
+                    return 409, {"refused": f"{frontier_id} is an open question, and no move answers it: {entry['why']}"}
+                if not entry["follow"] or entry["searched"]:
+                    return 409, {"refused": f"{frontier_id} is not a move this page can make: {entry['why']}"}
+                try:
+                    done = lead.follow(frontier_id, store, world=world, token=token)
+                except lead.Refused as why:
+                    return 409, {"refused": str(why)}
+                except Exception as error:  # GitHub or a DNS reader did not answer as it should: nothing was added
+                    print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {frontier_id}: {type(error).__name__}: {error}",
+                          file=sys.stderr, flush=True)
+                    return 502, {"refused": f"The move could not be made ({type(error).__name__}: {error}). Nothing was added to the graph."}
+                now = fingerprint(store)
+                for feed in self.feeds.values():
+                    feed.settled = now
+                self.frontier = None
+        finally:
+            self.move.release()
+        move = done["move"]
+        print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {move['id']} {move['move']} {move['target']}: "
+              f"{done['before']['nodes']} -> {done['after']['nodes']} nodes", flush=True)
+        return 200, {"id": move["id"], "move": move["move"], "target": move["target"], "found": move.get("found", []),
+                     "github": (move.get("github") or {}).get("repo"),
+                     "nothing": bool(move.get("nothing")), "note": move.get("note"), "said": done["said"],
+                     "before": counted(done["before"]), "after": counted(done["after"]), "new": done["new_frontier"]}
+
+
+def lead_words(meta: dict) -> str:
+    if meta["kind"] == "github":
+        return f"the GitHub {'repository' if '/' in meta['value'] else 'owner'} {meta['value']}"
+    return f"{'the domain' if meta['kind'] == 'host' else 'the repository'} {meta['value']}"
+
+
+ME_STYLE = """
+  :root { color-scheme: dark; --surface: #191919; --line: #3a3a3a; --text: #efefef; --text-2: #9c9c9c; --eu: #338ced; --out: #e76624; }
+  :root[data-theme="light"] { color-scheme: light; --surface: #ffffff; --line: #d9d9d9; --text: #191919; --text-2: #666666; --eu: #257de0; --out: #f47230; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #top { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #top a.brand { color: inherit; text-decoration: none; font-weight: 650; }
+  #top .crumb { color: var(--text-2); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 15px; margin: 36px 0 12px; }
+  p { margin: 0 0 10px; }
+  .lede { color: var(--text-2); max-width: 62ch; }
+  .note { color: var(--text-2); font-size: 12.5px; }
+  .refused { border: 1px solid var(--out); border-radius: 8px; padding: 10px 12px; margin: 18px 0 0; }
+  .demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .demo { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .demo h3 { font-size: 14px; margin: 0; }
+  .demo p { color: var(--text-2); margin: 0; }
+  .demo .tag { font-size: 12px; color: var(--text-2); }
+  .demo form { margin-top: auto; }
+  button { font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 5px 12px; cursor: pointer; }
+  button:hover { border-color: var(--text-2); }
+  button.primary { border-color: var(--eu); }
+  button.quiet { color: var(--text-2); font-size: 12.5px; padding: 3px 9px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+  th { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  td.n { font-variant-numeric: tabular-nums; }
+  td a { color: var(--text); }
+  td form { margin: 0; text-align: right; }
+  form.lead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; }
+  form.lead select, form.lead input { font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--line);
+                                      border-radius: 7px; padding: 5px 8px; }
+  form.lead input { flex: 1; min-width: 220px; }
+  form.lead select:focus-visible, form.lead input:focus-visible, button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+"""
+
+
+def me_page(rows: list[dict], data: Path, local: bool, refused: str | None = None, typed: dict | None = None,
+            token: bool = False) -> bytes:
+    """The list of the owner's investigations, the demos, and a form to start from a lead of one's own. `typed` is
+    what the form last sent, shown again when it was refused. Every value is escaped here."""
+    e = html.escape
+    typed = typed or {}
+    kinds = "".join(f'<option value="{k}"{" selected" if typed.get("kind") == k else ""}>{"A GitHub owner or repository" if k == "github" else "A domain"}</option>'
+                    for k in investigations.LEADS)
+    limit = ("A GitHub token is set, so GitHub allows 5,000 API calls an hour." if token else
+             "No GitHub token is set, so GitHub allows 60 API calls an hour from this address: listing an owner takes 1 call, "
+             "downloading a repository 2." + (" Start serve.py with <code>GITHUB_TOKEN</code> set to lift that." if local else ""))
+    own = f"""<form class="lead" method="post" action="/i">
+<select name="kind" aria-label="Kind of lead">{kinds}</select>
+<input name="value" value="{e(typed.get('value', ''))}" required maxlength="200" spellcheck="false" autocapitalize="off"
+       placeholder="beverage, beverage/sovereign-stack, or example.org" aria-label="The lead">
+<button class="primary" type="submit">Start</button>
+</form>
+<p class="note">Public repositories only. Each is downloaded when you follow it, up to 50 MB, and nothing in it is installed,
+built or run. A domain's public DNS is read when you follow one of its names. {limit}</p>"""
+    demos = "".join(
+        f'<div class="demo"><h3>{e(d["title"])}</h3><p>{e(d["about"])}</p>'
+        f'<span class="tag">A constructed example: no such company or account exists.</span>'
+        f'<form method="post" action="/i"><input type="hidden" name="demo" value="{e(key)}">'
+        f'<button class="primary" type="submit">Start from {e(d["value"])}</button></form></div>'
+        for key, d in investigations.DEMOS.items())
+    if rows:
+        body = "".join(
+            f'<tr><td><a href="/i/{e(m["id"])}/">{e(m["title"])}</a></td><td>{e(lead_words(m))}</td>'
+            f'<td class="n">{m["moves"]}</td><td class="n">{e(m["started"][:16].replace("T", " "))} UTC</td>'
+            f'<td><form method="post" action="/i/{e(m["id"])}/delete"><button class="quiet" type="submit" '
+            f'aria-label="Delete {e(m["title"])}">Delete</button></form></td></tr>'
+            for m in rows)
+        table = ('<table><thead><tr><th scope="col">Investigation</th><th scope="col">Lead</th><th scope="col">Moves</th>'
+                 f'<th scope="col">Started</th><th scope="col"><span class="sr-only">Delete</span></th></tr></thead><tbody>{body}</tbody></table>')
+    else:
+        table = '<p class="note">None yet. Start one above.</p>'
+    folder = data.relative_to(HERE).as_posix() + "/" if data.is_relative_to(HERE) else str(data)
+    where = (f"On this machine, each investigation is a folder under <code>{e(folder)}</code>: its journal, its store, and what it read."
+             if local else "")
+    page = f"""<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your investigations · sovereign-stack</title>
+<script>try {{ const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; }} catch (e) {{}}</script>
+<style>{ME_STYLE}  .sr-only {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }}
+</style>
+</head>
+<body>
+<header id="top"><a class="brand" href="/">sovereign-stack</a><span class="crumb">· Your investigations</span></header>
+<main>
+<h1>Build your own graph</h1>
+<p class="lede">An investigation starts from one lead and grows one checked move at a time. It has a store of its own,
+and it reads only what it finds and the constructed examples.</p>
+{f'<p class="refused" role="alert">{e(refused)}</p>' if refused else ''}
+<h2>Start from an example</h2>
+<div class="demos">{demos}</div>
+<h2>Start from a lead of your own</h2>
+{own}
+<h2>Your investigations</h2>
+{table}
+<p class="note" style="margin-top:14px">{where}</p>
+</main>
+</body>
+</html>
+"""
+    return page.encode("utf-8")
+
+
+def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
+            data: Path | None = None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
+    rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
+    rooms_lock = threading.Lock()
+
+    def room_of(iid: str) -> Room:
+        with rooms_lock:
+            if iid not in rooms:
+                rooms[iid] = Room(iid)
+            return rooms[iid]
     pages = {"/": "index.template.html", "/index.html": "index.template.html",
              "/blast.html": "blast.html", "/map.html": "map.html"}  # the old addresses: redirects to a view
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -233,6 +481,117 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             if upstream and self.path.startswith("/db/"):
                 self.forward()
+            elif data is not None and (self.path == "/i" or self.path.startswith("/i/")):
+                self.act()
+            else:
+                self.send(404, "text/plain; charset=utf-8", b"not here\n")
+
+        # ---- investigations
+
+        def owner(self) -> str:
+            return LOCAL  # one person, on this machine; sign-in will name who it is
+
+        def token(self) -> str | None:
+            """A GitHub token for this person's downloads: on this machine, GITHUB_TOKEN from the shell that started the
+            server (as on the command line); hosted, the one sign-in gives (B3). Sent to GitHub, never written or printed."""
+            return None if public else os.environ.get("GITHUB_TOKEN") or None
+
+        def from_here(self) -> bool:
+            """A form sent by this server's own pages: same origin, as the browser says."""
+            site = self.headers.get("Sec-Fetch-Site")
+            if site is not None and site not in ("same-origin", "none"):
+                return False
+            origin = self.headers.get("Origin")
+            return origin is None or urlsplit(origin).netloc == self.headers.get("Host")
+
+        def form(self) -> dict[str, str] | None:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return None
+            if not 0 <= length <= FORM:
+                return None
+            fields = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+            return {k: v[0] for k, v in fields.items()}
+
+        def see_other(self, where: str) -> None:
+            self.send(303, "text/plain; charset=utf-8", b"", Location=where)
+
+        def act(self) -> None:
+            """POST /i (start an investigation), POST /i/<id>/follow (make one move) and POST /i/<id>/delete."""
+            if not self.from_here():
+                self.send(403, "text/plain; charset=utf-8", b"a form here is accepted only from this server's own pages\n")
+                return
+            fields = self.form()
+            if fields is None:
+                self.send(413, "text/plain; charset=utf-8", b"a form of up to 4 KiB, with a Content-Length\n")
+                return
+            if self.path == "/i":
+                limit = None if not public else 5
+                try:
+                    if "demo" in fields:
+                        meta = investigations.start_demo(data, self.owner(), fields["demo"], limit=limit)
+                    else:
+                        meta = investigations.start_lead(data, self.owner(), fields.get("kind", ""), fields.get("value", "")[:200],
+                                                         token=self.token(), limit=limit)
+                except (investigations.Refused, github.Refused) as why:
+                    self.send(409, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public, str(why),
+                                                                         typed=fields, token=bool(self.token())))
+                    return
+                except Exception as error:  # GitHub did not answer as it should
+                    self.send(502, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
+                                                                         f"GitHub did not answer as it should ({type(error).__name__}: {error}). Nothing was started.",
+                                                                         typed=fields, token=bool(self.token())))
+                    return
+                print(f"{datetime.datetime.now():%H:%M:%S}  started {meta['id']}: {meta['title']}", flush=True)
+                self.see_other(f"/i/{meta['id']}/")
+                return
+            parts = self.path.split("/")  # ['', 'i', '<id>', 'follow' or 'delete']
+            if len(parts) == 4 and parts[3] == "follow":
+                found = investigations.get(data, self.owner(), parts[2])
+                if found is None:
+                    self.send(404, "application/json; charset=utf-8", b'{"refused": "no such investigation here"}')
+                    return
+                status, answer = room_of(found[1]["id"]).follow(*found, fields.get("frontier", ""), token=self.token())
+                self.send(status, "application/json; charset=utf-8", json.dumps(answer, ensure_ascii=False).encode("utf-8"))
+                return
+            if len(parts) == 4 and parts[3] == "delete" and parts[2] in rooms and rooms[parts[2]].move.locked():
+                self.send(409, "text/plain; charset=utf-8", b"a move is being made in this investigation: delete it when it is done\n")
+                return
+            if len(parts) == 4 and parts[3] == "delete" and investigations.remove(data, self.owner(), parts[2]):
+                with rooms_lock:
+                    rooms.pop(parts[2], None)
+                self.see_other("/me")
+            else:
+                self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
+
+        def investigation(self, url) -> None:
+            """GET /i/<id>/ (the page), /i/<id>/blast.json and /i/<id>/map.json (its data), /i/<id>/frontier.json."""
+            parts = url.path.split("/")  # ['', 'i', '<id>', rest]
+            found = investigations.get(data, self.owner(), parts[2]) if len(parts) >= 3 else None
+            if found is None:
+                self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
+                return
+            folder, meta = found
+            rest = "/".join(parts[3:]) if len(parts) > 3 else None
+            if rest is None:  # the page's own fetches are relative, so it must be asked for under its folder
+                self.send(301, "text/plain; charset=utf-8", b"", Location=f"/i/{meta['id']}/")
+            elif rest in ("", "index.html"):
+                e = html.escape
+                said = f' (a constructed example), from {e(lead_words(meta))}' if meta.get("demo") else ""
+                self.send(200, "text/html; charset=utf-8", shell(
+                    crumb=f'<span class="crumb">· <b>{e(meta["title"])}</b>{said}</span>',
+                    right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
+                    head=f'<meta name="investigation" content="{e(meta["title"])}">\n'))
+            elif "/" + rest in feeds:
+                have = parse_qs(url.query).get("have", [None])[0]
+                answer = room_of(meta["id"]).feeds["/" + rest].answer(investigations.store_of(folder, meta), have)
+                self.send(200, "application/json; charset=utf-8", answer.encode("utf-8"))
+            elif rest == "frontier.json":
+                have = parse_qs(url.query).get("have", [None])[0]
+                self.send(200, "application/json; charset=utf-8", room_of(meta["id"]).frontier_answer(folder, meta, have).encode("utf-8"))
+            elif rest == "favicon.ico":
+                self.send(204, "image/x-icon", b"")
             else:
                 self.send(404, "text/plain; charset=utf-8", b"not here\n")
 
@@ -252,6 +611,13 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 pass
             elif upstream and (url.path.startswith("/db/") or (url.path == "/" and self.wants_discovery())):
                 self.forward()
+            elif data is not None and url.path in ("/", "/index.html"):
+                self.send(200, "text/html; charset=utf-8", shell(right='<a class="build" href="/me">Build your own</a>'))
+            elif data is not None and url.path == "/me":
+                self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
+                                                                   token=bool(self.token())))
+            elif data is not None and url.path.startswith("/i/"):
+                self.investigation(url)
             elif url.path in pages:  # the template as it is (with no data baked in, the page asks for it), or an old address
                 self.send(200, "text/html; charset=utf-8", (HERE / pages[url.path]).read_bytes())
             elif url.path in feeds:
@@ -279,13 +645,22 @@ def main() -> None:
                     help="the address to listen on (default 127.0.0.1); any other makes the server public: see the note above")
     ap.add_argument("--relate", metavar="URL",
                     help="forward Neo4j's Query API to this `relate serve --http` (for example http://127.0.0.1:7474)")
+    ap.add_argument("--data", type=Path, nargs="?", const=HERE / "investigations", metavar="DIR",
+                    help="turn on investigations, each a folder under DIR (default: investigations/); this machine only, for now")
     args = ap.parse_args()
     store = args.store or next((HERE / name for name in DEFAULTS if (HERE / name).exists()), HERE / DEFAULTS[-1])
     try:
         public = not ipaddress.ip_address(args.host).is_loopback
     except ValueError:  # a name, not an address
         public = args.host != "localhost"
-    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate))
+    if args.data is not None and public:
+        sys.exit("--data is for this machine only until sign-in with GitHub is built (docs/plans/hosted-accounts.md, B3): "
+                 "listen on 127.0.0.1, or leave --data out")
+    data = None
+    if args.data is not None:
+        data = args.data.resolve()
+        data.mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data))
     shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
@@ -294,6 +669,8 @@ def main() -> None:
     print(f"  where it runs  http://{shown}:{args.port}/#view=where", flush=True)
     if args.relate:
         print(f"  Query API      http://{shown}:{args.port}/db/neo4j/query/v2, forwarded to {args.relate}", flush=True)
+    if data is not None:
+        print(f"  investigations http://{shown}:{args.port}/me, kept in {data}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -3,6 +3,13 @@
 **Status: a design, not built.** It waits for Alex's go. The hosted version today serves the committed
 store read-only (README.md, "The hosted version"); nothing in it calls a model.
 
+**Superseded on 9 December 2026 by `docs/plans/hosted-accounts.md`.** This design rests on a
+misreading. The rules' line about judges' own keys is about the setup instructions for running the
+project locally. A key held as a server secret is neither committed nor shared, and the rules ask for
+features that need a key to be "shown working in your demo video or demo link". So in the new plan the
+agent's loop runs on the server, on a Mistral key: the judge's own when they run it locally, ours on the
+hosted version. The four tools, the budget and the limits on untrusted repositories below carry over.
+
 The goal: a judge opens the hosted page, gives a lead and their own API key, and watches the agent grow
 a graph from that lead, as the recorded runs in `runs/` show it. The rules say judges bring their own
 keys for paid services and that no key or access code is shared with the submission, so the page never

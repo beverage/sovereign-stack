@@ -53,6 +53,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 READS = Path(__file__).resolve().parent / "reads"
+HOME = READS.parent.parent  # the repository's own folder: a read's file is named relative to it when it is inside
 AGENT = "sovereign-stack resolve (public DNS and published ranges)"
 BASIS = "public DNS"
 
@@ -464,7 +465,7 @@ def sync(conn, seed, folder: Path = READS, only: set[str] | None = None) -> dict
         seen = shows(snap, seed) if snap["status"] == "answered" else []
         lists = sorted(k for k, m in snap["lists"].items() if "error" not in m)
         nodes.append({"name": snap["host"], "read": snap["read"], "by": snap["by"], "basis": BASIS, "status": snap["status"],
-                      "chain": snap["chain"], "asked": snap["asked"], "file": f"resolve/reads/{snap['file']}",
+                      "chain": snap["chain"], "asked": snap["asked"], "file": _where(Path(folder) / snap["file"]),
                       "ipv4": sum(g["count"] for g in snap["addresses"] if g["family"] == "IPv4") + snap["unmatched"]["IPv4"],
                       "ipv6": sum(g["count"] for g in snap["addresses"] if g["family"] == "IPv6") + snap["unmatched"]["IPv6"],
                       "unmatched": sum(snap["unmatched"].values()), "lists": lists,
@@ -503,6 +504,11 @@ def sync(conn, seed, folder: Path = READS, only: set[str] | None = None) -> dict
                  f"SET e.host = n.name, e.files = files, e.read = n.read, e.basis = '{BASIS}'")
     tied = conn.execute("MATCH (:Asset)-[e:RESOLVED_AS]->(:Resolution) RETURN count(e) AS n").fetchone()["n"]
     return {"reads": len(nodes), "fronts": len(fronts), "regions": len(places), "holders": len(froms), "aliases": len(aliases), "assets": tied}
+
+
+def _where(path: Path) -> str:
+    path = Path(path).resolve()
+    return path.relative_to(HOME).as_posix() if path.is_relative_to(HOME) else str(path)
 
 
 def _gather(into: dict, key: tuple, snap: dict, s: dict, **more) -> None:
