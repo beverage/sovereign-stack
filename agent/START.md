@@ -14,7 +14,14 @@ From a repository:
 > moves. Build the store in runs/stage.live with the journal runs/stage.jsonl. Before each move, say
 > which frontier entry you chose and why. When you stop, say where nobody has looked.
 
-From a domain:
+From a domain, on the constructed example (every kind of move, with no network beyond the model):
+
+> Follow agent/stack-scout/SKILL.md. The lead is the domain praxanto.example. Your budget is twelve
+> moves. Build the store in runs/stage.live with the journal runs/stage.jsonl. Before each move, say
+> which frontier entry you chose and why. When you stop, say where nobody has looked.
+
+From a domain, on a real project (its reads are saved in `account/snapshots/`; the repository
+`par-hack-game` must be cloned into `demo-repos/`, so this one runs on the owner's machine):
 
 > Follow agent/stack-scout/SKILL.md. The lead is the domain afterflow.stream. Your budget is six moves.
 > Build the store in runs/stage.live with the journal runs/stage.jsonl. Before each move, say which
@@ -24,12 +31,16 @@ Then, of the store it built:
 
 > How do you know about Amazon?
 
+or, after the run from praxanto.example:
+
+> How do you know about praxanto-reminders?
+
 Add "Leads only: leave the questions open." to stop as soon as nothing more can be followed (the
 shortest run; the open questions are then listed as places nobody has looked). Without it the agent
 also searches the repositories for each open question and records what it did and did not find, which
 takes a few minutes more.
 
-`runs/stage.*` is used on stage so that the kept runs (`runs/praxanto.*`, `runs/afterflow.*`) and their
+`runs/stage.*` is used on stage so that the kept runs (`runs/praxanto*`, `runs/afterflow.*`) and their
 records stay as they are. `lead start` refuses a journal that already exists; delete `runs/stage.jsonl`
 and `runs/stage.live/` before a second take, or add "start over with --force" to the prompt.
 

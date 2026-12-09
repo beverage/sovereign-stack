@@ -1,0 +1,193 @@
+{
+ "service": "Fly.io",
+ "cloud": "fly",
+ "org": "praxanto",
+ "read": "2026-12-09",
+ "by": "constructed for the Praxanto example; no such account exists",
+ "constructed": true,
+ "about": "A constructed example, written by hand on 9 December 2026 for the Praxanto stack (fixtures/reference-stack/SPEC.md). No such account, zone, app or project exists, and nothing here was read from a provider. It has the shape of a saved read so that the lead can follow it with no network and no key.",
+ "apps": [
+  {
+   "name": "praxanto-assistant",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-07",
+     "image": "registry.fly.io/praxanto-assistant",
+     "built_from": "praxanto/praxanto-assistant",
+     "commit": "5be01c7d93a2"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "PRIMARY_REGION",
+    "MODEL_ROUTE"
+   ],
+   "secret_names": [
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "MODEL_GATEWAY_KEY",
+    "MODEL_GATEWAY_URL"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 23,
+    "status": "complete",
+    "at": "2026-12-07"
+   }
+  },
+  {
+   "name": "praxanto-billing",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "fra",
+     "state": "started",
+     "updated": "2026-12-02",
+     "image": "registry.fly.io/praxanto-billing",
+     "built_from": "praxanto/praxanto-billing",
+     "commit": "c41d8e2a07f9"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "DATABASE_URL",
+    "PAYFLOWS_API_URL",
+    "PAYFLOWS_CLIENT_ID",
+    "PAYFLOWS_CLIENT_SECRET"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 17,
+    "status": "complete",
+    "at": "2026-12-02"
+   }
+  },
+  {
+   "name": "praxanto-booking",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-07",
+     "image": "registry.fly.io/praxanto-booking",
+     "built_from": "praxanto/praxanto-booking",
+     "commit": "9e27f3b6a518"
+    },
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-07",
+     "image": "registry.fly.io/praxanto-booking",
+     "built_from": "praxanto/praxanto-booking",
+     "commit": "9e27f3b6a518"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "KAFKA_BOOTSTRAP_SERVERS",
+    "PRAXANTO_BILLING_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_URL"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 58,
+    "status": "complete",
+    "at": "2026-12-07"
+   }
+  },
+  {
+   "name": "praxanto-gateway",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/praxanto-gateway",
+     "built_from": "praxanto/praxanto-gateway",
+     "commit": "3f9c2a1e7b04"
+    },
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/praxanto-gateway",
+     "built_from": "praxanto/praxanto-gateway",
+     "commit": "3f9c2a1e7b04"
+    },
+    {
+     "region": "fra",
+     "state": "started",
+     "updated": "2026-12-08",
+     "image": "registry.fly.io/praxanto-gateway",
+     "built_from": "praxanto/praxanto-gateway",
+     "commit": "3f9c2a1e7b04"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "CLERK_SECRET_KEY",
+    "PRAXANTO_ASSISTANT_URL",
+    "PRAXANTO_BOOKING_URL"
+   ],
+   "hostnames": [
+    "api.praxanto.example"
+   ],
+   "last_release": {
+    "version": 41,
+    "status": "complete",
+    "at": "2026-12-08"
+   }
+  },
+  {
+   "name": "praxanto-reminders",
+   "status": "deployed",
+   "machines": [
+    {
+     "region": "cdg",
+     "state": "started",
+     "updated": "2026-11-30",
+     "image": "registry.fly.io/praxanto-reminders",
+     "built_from": "praxanto/praxanto-reminders",
+     "commit": "71a0d5e98c3b"
+    }
+   ],
+   "volumes": [],
+   "env_names": [
+    "FLY_PROCESS_GROUP",
+    "PRIMARY_REGION"
+   ],
+   "secret_names": [
+    "KAFKA_BOOTSTRAP_SERVERS",
+    "RESEND_API_KEY",
+    "SMS_API_URL",
+    "SMS_SENDER"
+   ],
+   "hostnames": [],
+   "last_release": {
+    "version": 12,
+    "status": "complete",
+    "at": "2026-11-30"
+   }
+  }
+ ]
+}

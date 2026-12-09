@@ -2,8 +2,9 @@
 
 The journal is the source and the store is what it produces: `follow` checks a move, appends one line to
 the run's journal and rebuilds the store from the whole journal. Repositories are parsed as data; nothing
-in them is run. Account and DNS reads are only ever the saved files under account/snapshots/, and public DNS
-reads the saved files under resolve/reads/.
+in them is run. Account and DNS reads are only ever the saved files under account/snapshots/ (and, for a
+constructed example, fixtures/accounts/, labelled as constructed), and public DNS reads the saved files
+under resolve/reads/.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import relate
 import connectors
 import memory
 import resolve
-from account import SNAPSHOTS
+from account import SNAPSHOTS, provenance
 from account import sync as sync_account
 from scan.build import load_links, load_repos, quiet
 from scan.load import load_seed, open_fresh
@@ -26,6 +27,7 @@ from scan.seed import DEFAULT_SEED, Seed
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / "runs"
+CONSTRUCTED = ROOT / "fixtures" / "accounts"
 DEFAULT_STORE = "grown.live"
 ON_DISK = ("demo-repos/*", "fixtures/*/*")
 PROTECTED = (ROOT / "stack.rl", ROOT / "stack.live", memory.JOURNAL)
@@ -78,8 +80,18 @@ def declared_on_disk(app: str) -> tuple[list[tuple[str, str, int]], int]:
 
 
 def saved_reads() -> list[dict]:
-    """The saved account reads, each with the name of its file."""
-    return [{**json.loads(p.read_text()), "file": p.name} for p in sorted(SNAPSHOTS.glob("*.json"))]
+    """The saved account reads, each with the name of its file and its path: real reads, then a constructed example's."""
+    reads = [{**json.loads(p.read_text()), "file": p.name, "path": shown(p)}
+             for folder in (SNAPSHOTS, CONSTRUCTED) for p in sorted(folder.glob("*.json"))]
+    names = [r["file"] for r in reads]
+    if len(set(names)) < len(names):
+        raise Refused(f"two saved reads share a file name ({', '.join(sorted({n for n in names if names.count(n) > 1}))}); a move names a read by its file")
+    return reads
+
+
+def kept(read: dict) -> str:
+    """How a folded-in read is described: saved from an account, or written for a constructed example."""
+    return "a constructed read; no account was read" if read.get("constructed") else "a saved read; no new read was made"
 
 
 def zone_of(host: str, reads: list[dict]) -> tuple[str, dict | None]:
@@ -138,6 +150,7 @@ def build(store: Path, entries: list[dict], journal: Path, record: Path | None =
         load_links(conn, scanned, say=quiet)
         with tempfile.TemporaryDirectory() as tmp:
             for snap in _followed_reads(moves):
+                snap.pop("path", None)
                 (Path(tmp) / snap.pop("file")).write_text(json.dumps(snap))
             sync_account(conn, seed, folder=Path(tmp), stated=Path(tmp) / "no-statements.json")
         resolve.sync(conn, seed, only={m["target"] for m in moves if m.get("move") == "resolve-host"})
@@ -262,14 +275,14 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
             else "the lead names it; no repository of that name is on disk, and nothing is cloned", [], "m0", path=shown(path) if path else None)
     for d in q("MATCH (c:Account)-[:RUNS]->(d:Deployment) WHERE d.built_from IS NOT NULL "
                "RETURN d.name AS app, d.kind AS kind, d.built_from AS built_from, d.built_from_basis AS basis, d.read AS read, "
-               "c.key AS account, c.service AS service, c.org AS org, d.status AS status ORDER BY app"):
+               "c.key AS account, c.service AS service, c.org AS org, c.constructed AS constructed, d.status AS status ORDER BY app"):
         name = d["built_from"].split("/")[-1]
         if name in repos:
             continue
         path = disk.get(name)
         what = f"the {d['service']} {'project' if d['kind'] == 'project' else 'app'} {d['app']}"
         saw = f"{what} is built from {d['built_from']}" + (f", per {d['basis']}" if d["basis"] else ", per its running image") + \
-              f" (read of {d['org']}, {d['read']})"
+              f" ({'constructed read' if d['constructed'] else 'read'} of {d['org']}, {d['read']})"
         add("repo", name, "scan-repo" if path else None,
             f"{saw}; a repository of that name is on disk at {shown(path)}" if path
             else f"{saw}; no repository of that name is on disk, and nothing is cloned",
@@ -294,19 +307,20 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
     # 3. DNS zones: the lead's own, and those a hostname in the graph falls in
     zones = {z["name"] for z in q("MATCH (z:Zone) RETURN z.name AS name")}
     hosts = [(lead["value"], "the lead names it", "m0")] if lead["kind"] == "host" else []
-    hosts += [(h, f"the {d['service']} {'project' if d['kind'] == 'project' else 'app'} {d['app']} holds the name {h} (read of {d['org']}, {d['read']})",
+    hosts += [(h, f"the {d['service']} {'project' if d['kind'] == 'project' else 'app'} {d['app']} holds the name {h} "
+                  f"({'constructed read' if d['constructed'] else 'read'} of {d['org']}, {d['read']})",
                found_by.get(("Account", d["account"])))
               for d in q("MATCH (c:Account)-[:RUNS]->(d:Deployment) RETURN d.name AS app, d.kind AS kind, d.hostnames AS hostnames, d.read AS read, "
-                         "c.key AS account, c.service AS service, c.org AS org ORDER BY app") for h in d["hostnames"] or []]
+                         "c.key AS account, c.service AS service, c.org AS org, c.constructed AS constructed ORDER BY app") for h in d["hostnames"] or []]
     for host, because, origin in hosts:
         zone, read = zone_of(host, reads)
         if zone in zones or (read is None and origin != "m0"):
             continue  # a name under a provider's own domain (x.vercel.app) is not a zone anybody holds a read of
         held = sorted(z["name"] for r in reads for z in r.get("zones", []))
         add("zone", zone, "read-zone" if read else None,
-            f"{because}; a saved DNS read of the zone {zone} is held ({read['service']}, {read['by']}, read {read['read']})" if read
-            else f"{because}; no read of this zone is held (account/snapshots/ holds {', '.join(held) or 'none'})",
-            [f"account/snapshots/{read['file']}"] if read else [], origin, snapshot=read["file"] if read else None)
+            f"{because}; a {'constructed' if read.get('constructed') else 'saved'} DNS read of the zone {zone} is held ({read['service']}, {provenance(read)})" if read
+            else f"{because}; no read of this zone is held (the saved reads hold {', '.join(held) or 'none'})",
+            [read["path"]] if read else [], origin, snapshot=read["file"] if read else None)
 
     # 4. saved reads of platform accounts that something in the graph points into
     accounts = {a["key"] for a in q("MATCH (c:Account) RETURN c.key AS key")}
@@ -320,7 +334,7 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
         # a Fly.io read lists the whole organisation and is folded in once; a Vercel read is folded in project by project
         if read["cloud"] == "cloudflare" or (key in accounts and read["cloud"] != "vercel"):
             continue
-        what = f"the saved read of the {ACCOUNT_WORDS.get(read['cloud'], service + ' account')} {read['org']} ({read['by']}, read {read['read']})"
+        what = f"the {'constructed' if read.get('constructed') else 'saved'} read of the {ACCOUNT_WORDS.get(read['cloud'], service + ' account')} {read['org']} ({provenance(read)})"
         listed = {a["name"]: a for a in read.get("apps", []) + read.get("projects", []) if (key, a["name"]) not in folded}
         reasons: list[tuple[str, str | None]] = []
         led: set[str] = set()
@@ -346,7 +360,7 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
         if reasons:
             origin = min((o for _, o in reasons if o), key=lambda i: int(i[1:]), default=None)
             add("account", key, "read-account", reasons[0][0] + (f" (and {len(reasons) - 1} more reason{'s' if len(reasons) > 2 else ''})" if len(reasons) > 1 else ""),
-                [f"account/snapshots/{read['file']}"] + [r.replace(what, "the same read") for r, _ in reasons[1:]], origin, len(reasons),
+                [read["path"]] + [r.replace(what, "the same read") for r, _ in reasons[1:]], origin, len(reasons),
                 snapshot=read["file"], **({"projects": sorted(led)} if read["cloud"] == "vercel" else {}))
 
     # 5. hostnames the graph holds that a saved public DNS read covers: written in a scanned file, or a name in a zone read
@@ -482,7 +496,7 @@ def follow(frontier_id: str, store: Path, today: str | None = None) -> dict:
         if "projects" in entry:
             move["projects"] = entry["projects"]
             what = f"the project{'s' if len(entry['projects']) != 1 else ''} {', '.join(entry['projects'])} from"
-        said.append(f"folded in {what} account/snapshots/{read['file']}: {read['service']} {read['org']}, {read['by']}, read {read['read']} (a saved read; no new read was made)")
+        said.append(f"folded in {what} {read['path']}: {read['service']} {read['org']}, {provenance(read)} ({kept(read)})")
     elif entry["move"] == "resolve-host":
         snap = next(s for s in resolve.saved() if s["file"] == entry["snapshot"])
         move.update(snapshot=snap["file"], read=snap["read"])

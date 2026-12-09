@@ -5,8 +5,8 @@ the agent that grows a store from one lead is described in [`lead/README.md`](..
 [`agent/START.md`](../agent/START.md).
 
 **Figures in this file were written against an earlier store** (15 repositories, 5,703 nodes, 18,038
-relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,894
-nodes, 18,479 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
+relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,909
+nodes, 18,488 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
 commands and the design are unchanged. Run every command from the repository root.
 
 Point it at a repository. It builds a graph of the code's packages, the services the code calls, and
@@ -392,7 +392,9 @@ uv run python queries.py --only account
 It runs read-only listings only (apps, machines, volumes, releases, certificates, and the names of
 secrets and environment variables). A setting's value is never kept: the collector drops it before
 anything is written. Each read is saved under `account/snapshots/` and replayed by every scan, so the
-store rebuilds from a clone without access to the account.
+store rebuilds from a clone without access to the account. The constructed Praxanto example has three
+reads of its own under `fixtures/accounts/`, labelled as constructed; no scan folds them in, only an agent
+run that follows them (`runs/praxanto-domain.md`).
 
 On the two organisations read on 8 December 2026 (8 apps), the comparison shows:
 
@@ -491,6 +493,10 @@ The 30 hostnames read on 8 December 2026:
 `api.gradium.ai` is the one move-together writes. Gradium's own pages list AWS and Scaleway as hosts and
 do not say which serves which name; the read shows this name answering from Scaleway's block on that
 day, and no region.
+
+Two more were read on 9 December 2026, the provider addresses the constructed Praxanto example writes:
+`bedrock-runtime.eu-west-3.amazonaws.com` answers in AWS `eu-west-3`, as its name says, and
+`cloud.langfuse.com` is an alias of an AWS load balancer and answers in AWS `eu-west-1`.
 
 ## Rebuild it
 

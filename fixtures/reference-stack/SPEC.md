@@ -12,8 +12,10 @@ throwaway store and match. Nothing here is in `stack.rl` yet.
 
 ## Repositories
 
-All six live in `fixtures/reference-stack/<name>/`. Code layer only: no account snapshots, no owner's
-statements. Providers are seed rows only; nothing is added to `seed/providers.toml`.
+All six live in `fixtures/reference-stack/<name>/`. Providers are seed rows only; nothing is added to
+`seed/providers.toml`. No owner's statements. Three constructed account reads were added on 9 December
+2026, under `fixtures/accounts/`; see "Constructed reads" below. No scan folds them in, so `stack.rl`
+holds Praxanto's code layer only.
 
 | Repository | What, language | Deploys to | Calls (how) | Providers it reaches (how) |
 |---|---|---|---|---|
@@ -96,6 +98,57 @@ one row: `praxanto-web/packages/api-client/src/index.ts` ⇒ `praxanto-gateway/s
 
 Also checked: the what-if for "Amazon" in `move-together` prints the same with and without the fixture,
 and the same as against `stack.rl`. The account section differs only by the five lines in open item 3.
+
+## Constructed reads: a run from the domain
+
+Written on 9 December 2026 so that every kind of move the lead makes can run from a clone, with no
+network and no key. Each file has the shape of a saved read, carries `"constructed": true`, and says
+"constructed for the Praxanto example; no such account exists" in every piece of evidence it produces.
+
+| File | Has the shape of | Holds |
+|---|---|---|
+| `fixtures/accounts/cloudflare-praxanto.json` | a Cloudflare account read | The zone `praxanto.example`. `praxanto.example`, `www.` and `pro.` point at `cname.vercel-dns.com`, DNS only. `api.` points at `praxanto-gateway.fly.dev`, **proxied**. Resend's sending records for `send.` (MX `feedback-smtp.eu-west-1.amazonses.com`, SPF `amazonses.com`), DKIM and DMARC. |
+| `fixtures/accounts/vercel-praxanto.json` | a Vercel team read | Two projects built from `praxanto/praxanto-web` (root directories `apps/patient` and `apps/clinic`): `praxanto-patient` holds `praxanto.example` and `www.`, `praxanto-clinic` holds `pro.`. Latest production deployments in `cdg1`. |
+| `fixtures/accounts/fly-praxanto.json` | a Fly.io organisation read | Five apps, each built from `praxanto/<app>`: gateway (two machines in `cdg`, **one in `fra`**; certificate for `api.praxanto.example`), booking (two in `cdg`), billing (one in `fra`), assistant (one in `cdg`), reminders (one in `cdg`). Setting names as in each `.env.example`; no values. |
+
+Two hostnames the code writes have **real** public DNS reads, taken on 9 December 2026 with
+`python -m resolve` and saved under `resolve/reads/`: `bedrock-runtime.eu-west-3.amazonaws.com` and
+`cloud.langfuse.com`.
+
+What the reads add that the code does not show, on purpose:
+
+| | The code | The reads |
+|---|---|---|
+| `praxanto-reminders` | Nothing calls it, so no move from code reaches it. | The Fly.io read lists it, built from `praxanto/praxanto-reminders`. |
+| Where the gateway runs | `fly.toml` names `cdg`. | Machines in `cdg` and `fra`. |
+| Cloudflare | No file names it. | `api.praxanto.example` is proxied through it: requests to the gateway pass through Cloudflare. |
+| `SMS_SENDER` | Set aside: no provider is evidenced behind the SMS settings. | Set in the running app, still tied to no provider. It stays unknown. |
+| Langfuse Cloud | `cloud.langfuse.com` in code. | Real DNS: it answers through an AWS load balancer in `eu-west-1`. |
+
+### Expected answers
+
+Checked on 9 December 2026 against a scratch run, the agent's run (`runs/praxanto-domain.md`) and
+the replay of each.
+
+1. `uv run python -m lead start host praxanto.example --store <run>.live --journal <run>.jsonl`, then
+   following every entry `lead` can follow, takes **11 moves** and reaches all six repositories:
+   `read-zone`, two `read-account` (the Vercel team names `praxanto-web`, the Fly.io organisation the
+   five others), two `resolve-host`, and six moves that each bring in one repository. Which of those six
+   are `scan-repo` and which `find-app` depends on the order chosen. Read both accounts before any scan
+   and all six are `scan-repo` (245 nodes, 375 relationships). The agent read the Vercel team, scanned
+   `praxanto-web`, followed the four apps the code calls with `find-app`, and read the Fly.io
+   organisation last (246 nodes, 376 relationships). Either way `praxanto-reminders` comes only from the
+   Fly.io read, and `lead replay` rebuilds the same store.
+2. `uv run python queries.py --store <run>.live --only account`: under "Running, and declared by a
+   scanned repository", `praxanto-gateway ... in fra x1, cdg x2` followed by `differs: the deploy config
+   names cdg; machines run in cdg, fra`. Under the zone, `api.praxanto.example: proxied through it -> the
+   app praxanto-gateway`. Under `praxanto-reminders`, `set in the account, tied to no provider by the
+   scan: SMS_SENDER`.
+3. `uv run python queries.py --store <run>.live --only what-if --org "Cloudflare"`: `no file in the
+   scanned code calls it`, then four lines under "In front of it": `praxanto-gateway` (requests pass
+   through it) and three for `praxanto-web` (it answers the name only).
+4. `uv run python -m lead trail praxanto-reminders --store <run>.live`: the lead, the zone, the Fly.io
+   read, and the scan.
 
 ## Rebuilding the store with the fixture
 

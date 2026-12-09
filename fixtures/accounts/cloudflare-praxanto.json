@@ -1,0 +1,67 @@
+{
+ "service": "Cloudflare",
+ "cloud": "cloudflare",
+ "org": "praxanto",
+ "read": "2026-12-09",
+ "by": "constructed for the Praxanto example; no such account exists",
+ "constructed": true,
+ "about": "A constructed example, written by hand on 9 December 2026 for the Praxanto stack (fixtures/reference-stack/SPEC.md). No such account, zone, app or project exists, and nothing here was read from a provider. It has the shape of a saved read so that the lead can follow it with no network and no key.",
+ "zones": [
+  {
+   "name": "praxanto.example",
+   "status": "active",
+   "plan": "Pro Website",
+   "records": [
+    {
+     "name": "_dmarc.praxanto.example",
+     "type": "TXT",
+     "proxied": false
+    },
+    {
+     "name": "api.praxanto.example",
+     "type": "CNAME",
+     "proxied": true,
+     "target": "praxanto-gateway.fly.dev"
+    },
+    {
+     "name": "praxanto.example",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "cname.vercel-dns.com"
+    },
+    {
+     "name": "pro.praxanto.example",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "cname.vercel-dns.com"
+    },
+    {
+     "name": "resend._domainkey.praxanto.example",
+     "type": "TXT",
+     "proxied": false
+    },
+    {
+     "name": "send.praxanto.example",
+     "type": "MX",
+     "proxied": false,
+     "target": "feedback-smtp.eu-west-1.amazonses.com"
+    },
+    {
+     "name": "send.praxanto.example",
+     "type": "TXT",
+     "proxied": false,
+     "spf_includes": [
+      "amazonses.com"
+     ]
+    },
+    {
+     "name": "www.praxanto.example",
+     "type": "CNAME",
+     "proxied": false,
+     "target": "cname.vercel-dns.com"
+    }
+   ]
+  }
+ ],
+ "pages": []
+}

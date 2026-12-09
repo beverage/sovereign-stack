@@ -151,7 +151,7 @@ Refusals (exit status 1, nothing written), each with its reason:
 
     refused: app:nope is not on the frontier of grown.live (list it: uv run python -m lead frontier --store grown.live)
     refused: question:q8 is not followed by lead; use: uv run python -m memory --store grown.live show q8
-    refused: zone:example.org: the lead names it; no read of this zone is held (account/snapshots/ holds afterflow.stream, levelang.app)
+    refused: zone:example.org: the lead names it; no read of this zone is held (the saved reads hold afterflow.stream, levelang.app, praxanto.example)
     refused: app:staging was already searched and no repository on disk declares it: ...
     refused: no repository named 'nope' is on disk under demo-repos/* or fixtures/*/*; nothing is cloned
     refused: stack.live is not written by lead; a grown store is its own directory (default grown.live) and each run has its own journal under runs/
@@ -161,8 +161,8 @@ What each move does:
 - `scan-repo`: reads the repository at its directory on disk (parsed as data; nothing is run or installed).
 - `find-app`: parses the Fly deploy files of every repository on disk for one that declares the app, and scans
   it when exactly one repository does. Otherwise it records that the search was made and what it found.
-- `read-zone`: folds in the saved DNS read of that one zone from `account/snapshots/`, with the date of the
-  read. Other zones in the same saved read stay out until something leads to them.
+- `read-zone`: folds in the saved DNS read of that one zone from `account/snapshots/` (or, for the constructed
+  example, `fixtures/accounts/`), with the date of the read. Other zones in the same saved read stay out until something leads to them.
 - `read-account`: folds in a saved read, with its date. A Fly.io read is folded in whole (it lists one
   organisation). A Vercel read is folded in project by project: only the projects something in the graph
   leads to. The entry comes back when something leads to another project of the same team.
@@ -255,6 +255,8 @@ When a repository that declares the app is scanned, the node goes and the usual
 
 - Repositories are found only among those already on disk under `demo-repos/` and `fixtures/*/`. Nothing is cloned.
 - Account reads and DNS reads are only ever the saved files in `account/snapshots/` and `resolve/reads/`. No new read is made.
+- A constructed example's account reads are in `fixtures/accounts/`. They carry `"constructed": true`, and every reason and piece
+  of evidence they produce says "constructed for the Praxanto example; no such account exists". No scan folds them in.
   A read saved again later replaces the file, so a replay after that folds in the newer read; the move keeps the date it saw.
 - A repository under `fixtures/` is a constructed example and is labelled as one wherever it is named.
 - "Searched and found nothing" means no repository on disk declares it. It does not mean nothing is there.

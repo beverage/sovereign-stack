@@ -1,0 +1,1060 @@
+$ uv run python -m lead start host praxanto.example --store runs/praxanto-domain.live --journal runs/praxanto-domain.jsonl
+started runs/praxanto-domain.jsonl: the lead is the hostname praxanto.example
+store runs/praxanto-domain.live: provider knowledge only (33 organisations, 52 services), 0 repositories
+the frontier has 1 entry: uv run python -m lead frontier --store runs/praxanto-domain.live
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  zone:praxanto.example  [DNS zone]
+     the lead names it; a constructed DNS read of the zone praxanto.example is held (Cloudflare, constructed for the Praxanto example; no such account exists, written 2026-12-09)
+       evidence: fixtures/accounts/cloudflare-praxanto.json
+     move: read-zone   uv run python -m lead follow zone:praxanto.example --store runs/praxanto-domain.live
+
+1 entry on the frontier of runs/praxanto-domain.live, 1 that lead can follow now
+
+# move 1: zone:praxanto.example (the only entry; rule 3, a domain named and unread with a saved read held)
+$ uv run python -m lead follow zone:praxanto.example --store runs/praxanto-domain.live
+m1 read-zone praxanto.example
+  folded in the zone praxanto.example from fixtures/accounts/cloudflare-praxanto.json: Cloudflare praxanto, constructed for the Praxanto example; no such account exists, written 2026-12-09 (a constructed read; no account was read)
+  added: 1 account (Cloudflare praxanto); 1 zone (praxanto.example); 4 hostnames
+  graph: 138 -> 145 nodes, 123 -> 136 relationships
+  frontier: 2 new entries (account:vercel:praxanto, account:fly:praxanto)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  account:vercel:praxanto  [account read]
+     the constructed read of the Vercel team praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) holds the project praxanto-clinic, which lists the name pro.praxanto.example; its DNS record points at cname.vercel-dns.com (Vercel) (and 2 more reasons)
+       evidence: fixtures/accounts/vercel-praxanto.json
+       evidence: the same read holds the project praxanto-patient, which lists the name praxanto.example; its DNS record points at cname.vercel-dns.com (Vercel)
+       evidence: the same read holds the project praxanto-patient, which lists the name www.praxanto.example; its DNS record points at cname.vercel-dns.com (Vercel)
+     move: read-account   uv run python -m lead follow account:vercel:praxanto --store runs/praxanto-domain.live
+  2  account:fly:praxanto  [account read]
+     the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) holds the app praxanto-gateway, which lists the name api.praxanto.example; its DNS record points at praxanto-gateway.fly.dev (Fly.io)
+       evidence: fixtures/accounts/fly-praxanto.json
+     move: read-account   uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+
+2 entries on the frontier of runs/praxanto-domain.live, 2 that lead can follow now
+
+# move 2: account:vercel:praxanto (rule 3, an account named and unread; two projects behind three hostnames, against one app for Fly, so it unlocks more; also first listed)
+$ uv run python -m lead follow account:vercel:praxanto --store runs/praxanto-domain.live
+m2 read-account vercel:praxanto
+  folded in the projects praxanto-clinic, praxanto-patient from fixtures/accounts/vercel-praxanto.json: Vercel praxanto, constructed for the Praxanto example; no such account exists, written 2026-12-09 (a constructed read; no account was read)
+  added: 1 account (Vercel praxanto); 2 apps or projects in the account (praxanto-clinic, praxanto-patient)
+  graph: 145 -> 149 nodes, 136 -> 143 relationships
+  frontier: 1 new entry (repo:praxanto-web)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  repo:praxanto-web  [repository]
+     the Vercel project praxanto-clinic is built from praxanto/praxanto-web, per the project's git link (root directory apps/clinic) (constructed read of praxanto, 2026-12-09); a repository of that name is on disk at fixtures/reference-stack/praxanto-web
+       evidence: account read vercel:praxanto, 2026-12-09
+     move: scan-repo   uv run python -m lead follow repo:praxanto-web --store runs/praxanto-domain.live
+  2  account:fly:praxanto  [account read]
+     the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) holds the app praxanto-gateway, which lists the name api.praxanto.example; its DNS record points at praxanto-gateway.fly.dev (Fly.io)
+       evidence: fixtures/accounts/fly-praxanto.json
+     move: read-account   uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+
+2 entries on the frontier of runs/praxanto-domain.live, 2 that lead can follow now
+
+# move 3: repo:praxanto-web (rule 1, a repository on the frontier that an account read shows something built from; outranks the Fly account read)
+$ uv run python -m lead follow repo:praxanto-web --store runs/praxanto-domain.live
+m3 scan-repo praxanto-web
+  scanned praxanto-web (a constructed example) at fixtures/reference-stack/praxanto-web (read as data; nothing in it was run)
+  added: 1 repository (praxanto-web); 4 services now reached (Clerk, Cloudflare, Fly.io, Vercel); 4 organisations now reached (Clerk, Cloudflare, Fly.io, Vercel); 7 files; open questions 7 -> 10
+  graph: 149 -> 171 nodes, 143 -> 196 relationships
+  frontier: 4 new entries (app:praxanto-gateway, question:q10, question:q8, question:q9)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  app:praxanto-gateway  [called app]
+     praxanto-web names praxanto-gateway.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-web packages/api-client/src/index.ts:2 (host praxanto-gateway.fly.dev)
+     move: find-app   uv run python -m lead follow app:praxanto-gateway --store runs/praxanto-domain.live
+  2  account:fly:praxanto  [account read]
+     praxanto-web names praxanto-gateway.fly.dev (packages/api-client/src/index.ts:2), and the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) lists an app of that name (and 1 more reason)
+       evidence: fixtures/accounts/fly-praxanto.json
+       evidence: the same read holds the app praxanto-gateway, which lists the name api.praxanto.example; its DNS record points at praxanto-gateway.fly.dev (Fly.io)
+     move: read-account   uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+  3  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  4  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  5  question:q9  [open question, region]
+     Where does Fly.io run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q9
+
+5 entries on the frontier of runs/praxanto-domain.live, 2 that lead can follow now
+
+# move 4: app:praxanto-gateway (rule 2, an app that is called and that no scanned repository deploys; the only one, and it outranks the Fly account read; questions are out of scope, leads only)
+$ uv run python -m lead follow app:praxanto-gateway --store runs/praxanto-domain.live
+m4 find-app praxanto-gateway
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-gateway/fly.toml:2 declares the Fly app praxanto-gateway
+  scanned praxanto-gateway (a constructed example) at fixtures/reference-stack/praxanto-gateway (read as data; nothing in it was run)
+  added: 1 repository (praxanto-gateway); 1 call between repositories (praxanto-web -> praxanto-gateway); 6 files
+  graph: 171 -> 184 nodes, 196 -> 224 relationships
+  frontier: 3 new entries (app:praxanto-assistant, app:praxanto-booking, question:q11)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  app:praxanto-assistant  [called app]
+     praxanto-gateway names praxanto-assistant.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-gateway src/upstreams/assistant.ts:1 (env PRAXANTO_ASSISTANT_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-assistant --store runs/praxanto-domain.live
+  2  app:praxanto-booking  [called app]
+     praxanto-gateway names praxanto-booking.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-gateway src/upstreams/booking.ts:1 (env PRAXANTO_BOOKING_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-booking --store runs/praxanto-domain.live
+  3  account:fly:praxanto  [account read]
+     praxanto-gateway declares the Fly.io app praxanto-gateway, and the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) lists an app of that name (and 3 more reasons)
+       evidence: fixtures/accounts/fly-praxanto.json
+       evidence: praxanto-gateway names praxanto-assistant.fly.dev (src/upstreams/assistant.ts:1), and the same read lists an app of that name
+       evidence: praxanto-gateway names praxanto-booking.fly.dev (src/upstreams/booking.ts:1), and the same read lists an app of that name
+       evidence: and 1 more (--json lists all)
+     move: read-account   uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+  4  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  5  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  6  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+
+6 entries on the frontier of runs/praxanto-domain.live, 3 that lead can follow now
+
+# move 5: app:praxanto-assistant (rule 2, a called app no scanned repository deploys; tie with praxanto-booking at 1 file each, so the first as listed)
+$ uv run python -m lead follow app:praxanto-assistant --store runs/praxanto-domain.live
+m5 find-app praxanto-assistant
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-assistant/fly.toml:2 declares the Fly app praxanto-assistant
+  scanned praxanto-assistant (a constructed example) at fixtures/reference-stack/praxanto-assistant (read as data; nothing in it was run)
+  added: 1 repository (praxanto-assistant); 4 services now reached (Amazon Bedrock, Langfuse, Langfuse Cloud, Qovery AI gateway); 4 organisations now reached (Amazon, Anthropic, Langfuse, Qovery (BIRDSIGHT SAS)); 1 call between repositories (praxanto-gateway -> praxanto-assistant); 6 files; open questions 10 -> 12
+  graph: 184 -> 198 nodes, 224 -> 259 relationships
+  frontier: 5 new entries (host:bedrock-runtime.eu-west-3.amazonaws.com, host:cloud.langfuse.com, question:q1, question:q13, question:q12)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  app:praxanto-booking  [called app]
+     praxanto-gateway names praxanto-booking.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-gateway src/upstreams/booking.ts:1 (env PRAXANTO_BOOKING_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-booking --store runs/praxanto-domain.live
+  2  account:fly:praxanto  [account read]
+     praxanto-gateway declares the Fly.io app praxanto-gateway, and the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) lists an app of that name (and 3 more reasons)
+       evidence: fixtures/accounts/fly-praxanto.json
+       evidence: praxanto-assistant declares the Fly.io app praxanto-assistant, and the same read lists an app of that name
+       evidence: praxanto-gateway names praxanto-booking.fly.dev (src/upstreams/booking.ts:1), and the same read lists an app of that name
+       evidence: and 1 more (--json lists all)
+     move: read-account   uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+  3  host:bedrock-runtime.eu-west-3.amazonaws.com  [hostname]
+     praxanto-assistant writes bedrock-runtime.eu-west-3.amazonaws.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/bedrock_route.py:5
+       evidence: resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
+     move: resolve-host   uv run python -m lead follow host:bedrock-runtime.eu-west-3.amazonaws.com --store runs/praxanto-domain.live
+  4  host:cloud.langfuse.com  [hostname]
+     praxanto-assistant writes cloud.langfuse.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/tracing.py:6
+       evidence: resolve/reads/cloud.langfuse.com.json
+     move: resolve-host   uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+  5  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  6  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  7  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  8  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  9  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+ 10  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+
+10 entries on the frontier of runs/praxanto-domain.live, 4 that lead can follow now
+
+# move 6: app:praxanto-booking (rule 2, the only called app left that no scanned repository deploys; outranks the account read and the two hostnames)
+$ uv run python -m lead follow app:praxanto-booking --store runs/praxanto-domain.live
+m6 find-app praxanto-booking
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-booking/fly.toml:2 declares the Fly app praxanto-booking
+  scanned praxanto-booking (a constructed example) at fixtures/reference-stack/praxanto-booking (read as data; nothing in it was run)
+  added: 1 repository (praxanto-booking); 3 services now reached (Aiven for Apache Kafka, Apache Kafka, Supabase); 2 organisations now reached (Aiven, Supabase, Inc.); 1 call between repositories (praxanto-gateway -> praxanto-booking); 5 files; open questions 12 -> 14
+  graph: 198 -> 211 nodes, 259 -> 288 relationships
+  frontier: 4 new entries (app:praxanto-billing, question:q14, question:q15, question:q3)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  app:praxanto-billing  [called app]
+     praxanto-booking names praxanto-billing.fly.dev and no scanned repository deploys that app (1 file)
+       evidence: praxanto-booking app/billing_client.py:5 (env PRAXANTO_BILLING_URL)
+     move: find-app   uv run python -m lead follow app:praxanto-billing --store runs/praxanto-domain.live
+  2  account:fly:praxanto  [account read]
+     praxanto-gateway declares the Fly.io app praxanto-gateway, and the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) lists an app of that name (and 4 more reasons)
+       evidence: fixtures/accounts/fly-praxanto.json
+       evidence: praxanto-assistant declares the Fly.io app praxanto-assistant, and the same read lists an app of that name
+       evidence: praxanto-booking declares the Fly.io app praxanto-booking, and the same read lists an app of that name
+       evidence: and 2 more (--json lists all)
+     move: read-account   uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+  3  host:bedrock-runtime.eu-west-3.amazonaws.com  [hostname]
+     praxanto-assistant writes bedrock-runtime.eu-west-3.amazonaws.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/bedrock_route.py:5
+       evidence: resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
+     move: resolve-host   uv run python -m lead follow host:bedrock-runtime.eu-west-3.amazonaws.com --store runs/praxanto-domain.live
+  4  host:cloud.langfuse.com  [hostname]
+     praxanto-assistant writes cloud.langfuse.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/tracing.py:6
+       evidence: resolve/reads/cloud.langfuse.com.json
+     move: resolve-host   uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+  5  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  6  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  7  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  8  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  9  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+ 10  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+ 11  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q14
+ 12  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q15
+ 13  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+
+13 entries on the frontier of runs/praxanto-domain.live, 4 that lead can follow now
+
+# move 7: app:praxanto-billing (rule 2, the only called app no scanned repository deploys; outranks the account read and the two hostnames)
+$ uv run python -m lead follow app:praxanto-billing --store runs/praxanto-domain.live
+m7 find-app praxanto-billing
+  searched the deploy files of 24 repositories on disk (demo-repos/*, fixtures/*/*); nothing was run
+  found: fixtures/reference-stack/praxanto-billing/fly.toml:2 declares the Fly app praxanto-billing
+  scanned praxanto-billing (a constructed example) at fixtures/reference-stack/praxanto-billing (read as data; nothing in it was run)
+  added: 1 repository (praxanto-billing); 3 services now reached (Aiven for PostgreSQL, Payflows, PostgreSQL); 1 organisation now reached (Payflows); 1 call between repositories (praxanto-booking -> praxanto-billing); 4 files; open questions 14 -> 16
+  graph: 211 -> 222 nodes, 288 -> 313 relationships
+  frontier: 2 new entries (question:q16, question:q17)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  account:fly:praxanto  [account read]
+     praxanto-gateway declares the Fly.io app praxanto-gateway, and the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) lists an app of that name (and 4 more reasons)
+       evidence: fixtures/accounts/fly-praxanto.json
+       evidence: praxanto-assistant declares the Fly.io app praxanto-assistant, and the same read lists an app of that name
+       evidence: praxanto-booking declares the Fly.io app praxanto-booking, and the same read lists an app of that name
+       evidence: and 2 more (--json lists all)
+     move: read-account   uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+  2  host:bedrock-runtime.eu-west-3.amazonaws.com  [hostname]
+     praxanto-assistant writes bedrock-runtime.eu-west-3.amazonaws.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/bedrock_route.py:5
+       evidence: resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
+     move: resolve-host   uv run python -m lead follow host:bedrock-runtime.eu-west-3.amazonaws.com --store runs/praxanto-domain.live
+  3  host:cloud.langfuse.com  [hostname]
+     praxanto-assistant writes cloud.langfuse.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/tracing.py:6
+       evidence: resolve/reads/cloud.langfuse.com.json
+     move: resolve-host   uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+  4  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  5  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+  6  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  7  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  8  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  9  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+ 10  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+ 11  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q14
+ 12  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q15
+ 13  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q16
+ 14  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q17
+
+14 entries on the frontier of runs/praxanto-domain.live, 3 that lead can follow now
+
+# move 8: account:fly:praxanto (rule 3, an account named and unread with a saved read held; five reasons rest on it against one file for each hostname, and an account read can name a repository; also first listed)
+$ uv run python -m lead follow account:fly:praxanto --store runs/praxanto-domain.live
+m8 read-account fly:praxanto
+  folded in all of fixtures/accounts/fly-praxanto.json: Fly.io praxanto, constructed for the Praxanto example; no such account exists, written 2026-12-09 (a constructed read; no account was read)
+  added: 1 account (Fly.io praxanto); 5 apps or projects in the account (praxanto-assistant, praxanto-billing, praxanto-booking, praxanto-gateway, praxanto-reminders)
+  graph: 222 -> 229 nodes, 313 -> 336 relationships
+  frontier: 1 new entry (repo:praxanto-reminders)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  repo:praxanto-reminders  [repository]
+     the Fly.io app praxanto-reminders is built from praxanto/praxanto-reminders, per its running image (constructed read of praxanto, 2026-12-09); a repository of that name is on disk at fixtures/reference-stack/praxanto-reminders
+       evidence: account read fly:praxanto, 2026-12-09
+     move: scan-repo   uv run python -m lead follow repo:praxanto-reminders --store runs/praxanto-domain.live
+  2  host:bedrock-runtime.eu-west-3.amazonaws.com  [hostname]
+     praxanto-assistant writes bedrock-runtime.eu-west-3.amazonaws.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/bedrock_route.py:5
+       evidence: resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
+     move: resolve-host   uv run python -m lead follow host:bedrock-runtime.eu-west-3.amazonaws.com --store runs/praxanto-domain.live
+  3  host:cloud.langfuse.com  [hostname]
+     praxanto-assistant writes cloud.langfuse.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/tracing.py:6
+       evidence: resolve/reads/cloud.langfuse.com.json
+     move: resolve-host   uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+  4  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  5  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+  6  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  7  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  8  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  9  question:q13  [open question, region]
+
+# (the frontier above was cut short by head; printed again in full)
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  repo:praxanto-reminders  [repository]
+     the Fly.io app praxanto-reminders is built from praxanto/praxanto-reminders, per its running image (constructed read of praxanto, 2026-12-09); a repository of that name is on disk at fixtures/reference-stack/praxanto-reminders
+       evidence: account read fly:praxanto, 2026-12-09
+     move: scan-repo   uv run python -m lead follow repo:praxanto-reminders --store runs/praxanto-domain.live
+  2  host:bedrock-runtime.eu-west-3.amazonaws.com  [hostname]
+     praxanto-assistant writes bedrock-runtime.eu-west-3.amazonaws.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/bedrock_route.py:5
+       evidence: resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
+     move: resolve-host   uv run python -m lead follow host:bedrock-runtime.eu-west-3.amazonaws.com --store runs/praxanto-domain.live
+  3  host:cloud.langfuse.com  [hostname]
+     praxanto-assistant writes cloud.langfuse.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/tracing.py:6
+       evidence: resolve/reads/cloud.langfuse.com.json
+     move: resolve-host   uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+  4  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  5  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+  6  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  7  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  8  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  9  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+ 10  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+ 11  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q14
+ 12  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q15
+ 13  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q16
+ 14  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q17
+
+14 entries on the frontier of runs/praxanto-domain.live, 3 that lead can follow now
+
+# move 9: repo:praxanto-reminders (rule 1, a repository on the frontier that an account read shows something built from; outranks the two hostnames)
+$ uv run python -m lead follow repo:praxanto-reminders --store runs/praxanto-domain.live
+m9 scan-repo praxanto-reminders
+  scanned praxanto-reminders (a constructed example) at fixtures/reference-stack/praxanto-reminders (read as data; nothing in it was run)
+  added: 1 repository (praxanto-reminders); 1 service now reached (Resend); 1 organisation now reached (Resend); 3 files; open questions 16 -> 20
+  graph: 229 -> 242 nodes, 336 -> 363 relationships
+  frontier: 4 new entries (question:q19, question:q20, question:q21, question:q18)
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  host:bedrock-runtime.eu-west-3.amazonaws.com  [hostname]
+     praxanto-assistant writes bedrock-runtime.eu-west-3.amazonaws.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/bedrock_route.py:5
+       evidence: resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
+     move: resolve-host   uv run python -m lead follow host:bedrock-runtime.eu-west-3.amazonaws.com --store runs/praxanto-domain.live
+  2  host:cloud.langfuse.com  [hostname]
+     praxanto-assistant writes cloud.langfuse.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/tracing.py:6
+       evidence: resolve/reads/cloud.langfuse.com.json
+     move: resolve-host   uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+  3  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  4  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (7 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+  5  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  6  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  7  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  8  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+  9  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+ 10  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q14
+ 11  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q15
+ 12  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q16
+ 13  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q17
+ 14  question:q19  [open question, region]
+     Where does Resend run for praxanto-reminders? No region is written in the code or config the scan reads. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q19
+ 15  question:q20  [open question, incorporation]
+     Where is Resend incorporated? The pages read for the seed table do not say. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q20
+ 16  question:q21  [open question, operator]
+     Who runs what `env SMS_API_URL` points at in praxanto-reminders? The scan found the setting but no evidence of who is behind it. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q21
+ 17  question:q18  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-reminders? No region is written in the code or config the scan reads. (1 file rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q18
+
+17 entries on the frontier of runs/praxanto-domain.live, 2 that lead can follow now
+
+# move 10: host:bedrock-runtime.eu-west-3.amazonaws.com (rule 3, a hostname named and unread with a saved read held; tie with cloud.langfuse.com at 1 file each, so the first as listed)
+$ uv run python -m lead follow host:bedrock-runtime.eu-west-3.amazonaws.com --store runs/praxanto-domain.live
+m10 resolve-host bedrock-runtime.eu-west-3.amazonaws.com
+  folded in resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json: public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09 (a saved read; no new read was made)
+  it shows: bedrock-runtime.eu-west-3.amazonaws.com: answers in aws:eu-west-3 (2026-12-09)
+  added: 1 public DNS read (bedrock-runtime.eu-west-3.amazonaws.com)
+  graph: 242 -> 244 nodes, 363 -> 369 relationships
+  frontier: 0 new entries
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  host:cloud.langfuse.com  [hostname]
+     praxanto-assistant writes cloud.langfuse.com (1 file); a saved public DNS read of it is held (public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09)
+       evidence: praxanto-assistant app/tracing.py:6
+       evidence: resolve/reads/cloud.langfuse.com.json
+     move: resolve-host   uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+  2  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  3  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (7 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+  4  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  5  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  6  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  7  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+  8  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+  9  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q14
+ 10  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q15
+ 11  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q16
+ 12  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q17
+ 13  question:q19  [open question, region]
+     Where does Resend run for praxanto-reminders? No region is written in the code or config the scan reads. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q19
+ 14  question:q20  [open question, incorporation]
+     Where is Resend incorporated? The pages read for the seed table do not say. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q20
+ 15  question:q21  [open question, operator]
+     Who runs what `env SMS_API_URL` points at in praxanto-reminders? The scan found the setting but no evidence of who is behind it. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q21
+ 16  question:q18  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-reminders? No region is written in the code or config the scan reads. (1 file rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q18
+
+16 entries on the frontier of runs/praxanto-domain.live, 1 that lead can follow now
+
+# move 11: host:cloud.langfuse.com (rule 3, the only entry lead can follow; a hostname named and unread with a saved read held)
+$ uv run python -m lead follow host:cloud.langfuse.com --store runs/praxanto-domain.live
+m11 resolve-host cloud.langfuse.com
+  folded in resolve/reads/cloud.langfuse.com.json: public DNS over HTTPS (dns.google JSON API), asked with no client subnet, read 2026-12-09 (a saved read; no new read was made)
+  it shows: cloud.langfuse.com via prod-eu-loadbalancer-1283300419.eu-west-1.elb.amazonaws.com: answers in aws:eu-west-1; alias of AWS (2026-12-09)
+  added: 1 public DNS read (cloud.langfuse.com)
+  graph: 244 -> 246 nodes, 369 -> 376 relationships
+  frontier: 0 new entries
+
+$ uv run python -m lead frontier --store runs/praxanto-domain.live
+  1  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  2  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (7 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+  3  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  4  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  5  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  6  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+  7  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+  8  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q14
+  9  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q15
+ 10  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q16
+ 11  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q17
+ 12  question:q19  [open question, region]
+     Where does Resend run for praxanto-reminders? No region is written in the code or config the scan reads. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q19
+ 13  question:q20  [open question, incorporation]
+     Where is Resend incorporated? The pages read for the seed table do not say. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q20
+ 14  question:q21  [open question, operator]
+     Who runs what `env SMS_API_URL` points at in praxanto-reminders? The scan found the setting but no evidence of who is behind it. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q21
+ 15  question:q18  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-reminders? No region is written in the code or config the scan reads. (1 file rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q18
+
+15 entries on the frontier of runs/praxanto-domain.live, 0 that lead can follow now
+
+# stop: leads only, and lead can follow nothing (0 that lead can follow now); 11 of 12 moves used
+$ uv run python -m lead frontier --store runs/praxanto-domain.live --all
+  1  question:q10  [open question, incorporation]
+     Where is Clerk incorporated? The pages read for the seed table do not say. (10 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q10
+  2  question:q3  [open question, open]
+     Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright. (7 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q3
+  3  question:q8  [open question, region]
+     Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads. (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q8
+  4  question:q9  [open question, region]
+     Where does Fly.io run for praxanto-web? No region is written in the code or config the scan reads. (settled by the scan) (6 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q9
+  5  question:q1  [open question, open]
+     Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q1
+  6  question:q11  [open question, region]
+     Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q11
+  7  question:q13  [open question, region]
+     Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads. (4 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q13
+  8  question:q12  [open question, region]
+     Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q12
+  9  question:q14  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q14
+ 10  question:q15  [open question, region]
+     Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q15
+ 11  question:q16  [open question, region]
+     Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q16
+ 12  question:q17  [open question, region]
+     Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads. (3 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q17
+ 13  question:q19  [open question, region]
+     Where does Resend run for praxanto-reminders? No region is written in the code or config the scan reads. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q19
+ 14  question:q20  [open question, incorporation]
+     Where is Resend incorporated? The pages read for the seed table do not say. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q20
+ 15  question:q21  [open question, operator]
+     Who runs what `env SMS_API_URL` points at in praxanto-reminders? The scan found the setting but no evidence of who is behind it. (2 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q21
+ 16  question:q18  [open question, region]
+     Where does Aiven for Apache Kafka run for praxanto-reminders? No region is written in the code or config the scan reads. (1 file rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q18
+ 17  question:q2  [open question, open]
+     Which Google company does an EU customer contract with for the Gemini API and Vertex AI? (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q2
+ 18  question:q4  [open question, open]
+     Which Slack company contracts with customers, and under which law? (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q4
+ 19  question:q5  [open question, open]
+     Which company holds Scaleway's shares, and since when? Its about page says 'A subsidiary of the iliad Group' and names neither an entity nor a date. (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q5
+ 20  question:q6  [open question, open]
+     Who holds Mollie B.V.'s shares? It is taken as the group parent because none is stated: GLEIF records the parent as not public. (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q6
+ 21  question:q7  [open question, open]
+     Where does Mollie's payments API run? Its sub-processor list names Google Cloud Platform for disputes, invoicing and receipt capture only. (0 files rest on it)
+     move: memory   uv run python -m memory --store runs/praxanto-domain.live show q7
+
+21 entries on the frontier of runs/praxanto-domain.live, 0 that lead can follow now
+
+$ relate query "MATCH (n) RETURN count(n) AS nodes" --database runs/praxanto-domain.live --read-only --mode table
++-------+
+| nodes |
++-------+
+| 246   |
++-------+
+$ relate query "MATCH ()-[r]->() RETURN count(r) AS relationships" --database runs/praxanto-domain.live --read-only --mode table
++---------------+
+| relationships |
++---------------+
+| 376           |
++---------------+
+$ relate query "MATCH (n) RETURN labels(n) AS labels, count(*) AS n ORDER BY n DESC" --database runs/praxanto-domain.live --read-only --mode table
++----------------+----+
+| labels         | n  |
++----------------+----+
+| ["Service"]    | 52 |
+| ["Org"]        | 33 |
+| ["File"]       | 31 |
+| ["Place"]      | 21 |
+| ["Question"]   | 21 |
+| ["Asset"]      | 19 |
+| ["Region"]     | 16 |
+| ["Move"]       | 12 |
+| ["Feature"]    | 10 |
+| ["Connector"]  | 8  |
+| ["Deployment"] | 7  |
+| ["Repo"]       | 6  |
+| ["Host"]       | 4  |
+| ["Account"]    | 3  |
+| ["Resolution"] | 2  |
+| ["Zone"]       | 1  |
++----------------+----+
+
+$ relate query "MATCH (a)-[r]->(b) RETURN labels(a)[0] AS from, type(r) AS rel, labels(b)[0] AS to, count(*) AS n ORDER BY from, rel" --database runs/praxanto-domain.live --read-only --mode table
++--------------+----------------+--------------+----+
+| from         | rel            | to           | n  |
++--------------+----------------+--------------+----+
+| "Account"    | "HOLDS"        | "Zone"       | 1  |
+| "Account"    | "RUNS"         | "Deployment" | 7  |
+| "Account"    | "WITH"         | "Service"    | 3  |
+| "Asset"      | "IN"           | "Region"     | 8  |
+| "Asset"      | "OBSERVED_AS"  | "Deployment" | 9  |
+| "Asset"      | "OF"           | "Service"    | 19 |
+| "Asset"      | "RESOLVED_AS"  | "Resolution" | 2  |
+| "Connector"  | "READS"        | "Service"    | 11 |
+| "Deployment" | "BUILT_FROM"   | "Repo"       | 7  |
+| "Deployment" | "RUNS_IN"      | "Region"     | 8  |
+| "File"       | "CALLS"        | "Repo"       | 4  |
+| "File"       | "IMPORTS"      | "File"       | 29 |
+| "File"       | "PART_OF"      | "Feature"    | 31 |
+| "File"       | "USES"         | "Service"    | 31 |
+| "Host"       | "POINTS_TO"    | "Deployment" | 4  |
+| "Move"       | "FOUND"        | "Account"    | 3  |
+| "Move"       | "FOUND"        | "Zone"       | 1  |
+| "Move"       | "FOUND"        | "Repo"       | 6  |
+| "Move"       | "FOUND"        | "Resolution" | 2  |
+| "Move"       | "FROM"         | "Move"       | 11 |
+| "Org"        | "ACQUIRED_BY"  | "Org"        | 1  |
+| "Org"        | "OFFICE"       | "Place"      | 31 |
+| "Question"   | "ABOUT"        | "Service"    | 2  |
+| "Question"   | "ABOUT"        | "Org"        | 7  |
+| "Question"   | "ABOUT"        | "Asset"      | 11 |
+| "Question"   | "ABOUT"        | "Repo"       | 1  |
+| "Region"     | "AT"           | "Place"      | 16 |
+| "Repo"       | "DEPLOYS_TO"   | "Service"    | 7  |
+| "Repo"       | "FRONTED_BY"   | "Service"    | 4  |
+| "Repo"       | "HAS"          | "Feature"    | 10 |
+| "Repo"       | "HAS_ASSET"    | "Asset"      | 19 |
+| "Repo"       | "RUNS_ON"      | "Service"    | 2  |
+| "Resolution" | "ALIAS_OF"     | "Service"    | 1  |
+| "Resolution" | "ANSWERS_FROM" | "Org"        | 2  |
+| "Resolution" | "ANSWERS_IN"   | "Region"     | 2  |
+| "Resolution" | "FOR"          | "Service"    | 2  |
+| "Service"    | "HOSTED_ON"    | "Service"    | 10 |
+| "Service"    | "OPERATED_BY"  | "Org"        | 44 |
+| "Service"    | "ROUTES_TO"    | "Service"    | 1  |
+| "Service"    | "SERVES"       | "Service"    | 2  |
+| "Zone"       | "HAS_HOST"     | "Host"       | 4  |
++--------------+----------------+--------------+----+
+
+$ relate query "MATCH (r:Repo) OPTIONAL MATCH (r)-[:HAS_ASSET]->(:Asset)-[:OF]->(s:Service) RETURN r.name AS repo, collect(DISTINCT s.name) AS services ORDER BY repo" --database runs/praxanto-domain.live --read-only --mode table
++----------------------+---------------------------------------------------------------------+
+| repo                 | services                                                            |
++----------------------+---------------------------------------------------------------------+
+| "praxanto-assistant" | ["Qovery AI gateway", "Langfuse Cloud", "Amazon Bedrock", "Fly.io"] |
+| "praxanto-billing"   | ["Payflows", "Aiven for PostgreSQL", "Fly.io"]                      |
+| "praxanto-booking"   | ["Supabase", "Aiven for Apache Kafka", "Fly.io"]                    |
+| "praxanto-gateway"   | ["Clerk", "Fly.io"]                                                 |
+| "praxanto-reminders" | ["Resend", "Aiven for Apache Kafka", "Fly.io"]                      |
+| "praxanto-web"       | ["Fly.io", "Clerk", "Vercel"]                                       |
++----------------------+---------------------------------------------------------------------+
+$ relate query "MATCH (f:File)-[c:CALLS]->(r:Repo), (src:Repo)-[:HAS]->(:Feature)<-[:PART_OF]-(f) RETURN src.name AS caller, f.path AS file, r.name AS callee" --database runs/praxanto-domain.live --read-only --mode table
++--------------------+------------------------------------+----------------------+
+| caller             | file                               | callee               |
++--------------------+------------------------------------+----------------------+
+| "praxanto-web"     | "packages/api-client/src/index.ts" | "praxanto-gateway"   |
+| "praxanto-gateway" | "src/upstreams/assistant.ts"       | "praxanto-assistant" |
+| "praxanto-gateway" | "src/upstreams/booking.ts"         | "praxanto-booking"   |
+| "praxanto-booking" | "app/billing_client.py"            | "praxanto-billing"   |
++--------------------+------------------------------------+----------------------+
+$ relate query "MATCH (r:Repo)-[x:DEPLOYS_TO|FRONTED_BY|RUNS_ON]->(s:Service) RETURN r.name AS repo, type(x) AS rel, s.name AS service ORDER BY repo, rel" --database runs/praxanto-domain.live --read-only --mode table
++----------------------+--------------+--------------+
+| repo                 | rel          | service      |
++----------------------+--------------+--------------+
+| "praxanto-assistant" | "DEPLOYS_TO" | "Fly.io"     |
+| "praxanto-billing"   | "DEPLOYS_TO" | "Fly.io"     |
+| "praxanto-booking"   | "DEPLOYS_TO" | "Fly.io"     |
+| "praxanto-gateway"   | "DEPLOYS_TO" | "Fly.io"     |
+| "praxanto-gateway"   | "FRONTED_BY" | "Cloudflare" |
+| "praxanto-reminders" | "DEPLOYS_TO" | "Fly.io"     |
+| "praxanto-web"       | "DEPLOYS_TO" | "Vercel"     |
+| "praxanto-web"       | "DEPLOYS_TO" | "Vercel"     |
+| "praxanto-web"       | "FRONTED_BY" | "Cloudflare" |
+| "praxanto-web"       | "FRONTED_BY" | "Cloudflare" |
+| "praxanto-web"       | "FRONTED_BY" | "Cloudflare" |
+| "praxanto-web"       | "RUNS_ON"    | "Vercel"     |
+| "praxanto-web"       | "RUNS_ON"    | "Vercel"     |
++----------------------+--------------+--------------+
+$ relate query "MATCH (z:Zone)-[:HAS_HOST]->(h:Host)-[:POINTS_TO]->(d:Deployment) OPTIONAL MATCH (d)-[:BUILT_FROM]->(r:Repo) RETURN h.name AS host, d.name AS deployment, r.name AS repo ORDER BY host" --database runs/praxanto-domain.live --read-only --mode table
++------------------------+--------------------+--------------------+
+| host                   | deployment         | repo               |
++------------------------+--------------------+--------------------+
+| "api.praxanto.example" | "praxanto-gateway" | "praxanto-gateway" |
+| "praxanto.example"     | "praxanto-patient" | "praxanto-web"     |
+| "pro.praxanto.example" | "praxanto-clinic"  | "praxanto-web"     |
+| "www.praxanto.example" | "praxanto-patient" | "praxanto-web"     |
++------------------------+--------------------+--------------------+
+$ relate query "MATCH (a:Account)-[:RUNS]->(d:Deployment) OPTIONAL MATCH (d)-[:BUILT_FROM]->(r:Repo) OPTIONAL MATCH (d)-[:RUNS_IN]->(g:Region) RETURN a.name AS account, d.name AS deployment, r.name AS repo, g.code AS region ORDER BY account, deployment" --database runs/praxanto-domain.live --read-only --mode table
++---------+----------------------+----------------------+--------+
+| account | deployment           | repo                 | region |
++---------+----------------------+----------------------+--------+
+| <null>  | "praxanto-assistant" | "praxanto-assistant" | "cdg"  |
+| <null>  | "praxanto-billing"   | "praxanto-billing"   | "fra"  |
+| <null>  | "praxanto-booking"   | "praxanto-booking"   | "cdg"  |
+| <null>  | "praxanto-clinic"    | "praxanto-web"       | "cdg1" |
+| <null>  | "praxanto-gateway"   | "praxanto-gateway"   | "fra"  |
+| <null>  | "praxanto-gateway"   | "praxanto-gateway"   | "cdg"  |
+| <null>  | "praxanto-patient"   | "praxanto-web"       | "cdg1" |
+| <null>  | "praxanto-reminders" | "praxanto-reminders" | "cdg"  |
++---------+----------------------+----------------------+--------+
+
+$ relate query "MATCH (a:Account) RETURN properties(a) AS account" --database runs/praxanto-domain.live --read-only --mode table
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| account                                                                                                                                                                                                                                                      |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| {by: "constructed for the Praxanto example; no such account exists", constructed: true, key: "fly:praxanto", org: "praxanto", read: "2026-12-09", service: "Fly.io"}                                                                                         |
+| {asked_domains: ["praxanto.example", "www.praxanto.example", "pro.praxanto.example"], by: "constructed for the Praxanto example; no such account exists", constructed: true, key: "vercel:praxanto", org: "praxanto", read: "2026-12-09", service: "Vercel"} |
+| {by: "constructed for the Praxanto example; no such account exists", constructed: true, key: "cloudflare:praxanto", org: "praxanto", read: "2026-12-09", service: "Cloudflare"}                                                                              |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+$ relate query "MATCH (d:Deployment {name: 'praxanto-gateway'})-[x:RUNS_IN]->(g:Region) RETURN d.name AS deployment, g.code AS region, properties(x) AS evidence" --database runs/praxanto-domain.live --read-only --mode table
++--------------------+--------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| deployment         | region | evidence                                                                                                                                                                          |
++--------------------+--------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| "praxanto-gateway" | "fra"  | {evidence: "fly machine list -a praxanto-gateway: constructed for the Praxanto example; no such account exists, written 2026-12-09", machines: 1, read: "2026-12-09", started: 1} |
+| "praxanto-gateway" | "cdg"  | {evidence: "fly machine list -a praxanto-gateway: constructed for the Praxanto example; no such account exists, written 2026-12-09", machines: 2, read: "2026-12-09", started: 2} |
++--------------------+--------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+$ relate query "MATCH (r:Repo)-[:HAS_ASSET]->(:Asset)-[:OF]->(s:Service)-[:OPERATED_BY]->(o:Org) RETURN o.name AS organisation, collect(DISTINCT s.name) AS services, count(DISTINCT r) AS repos ORDER BY repos DESC, organisation" --database runs/praxanto-domain.live --read-only --mode table
++--------------------------+----------------------------------------------------+-------+
+| organisation             | services                                           | repos |
++--------------------------+----------------------------------------------------+-------+
+| "Fly.io"                 | ["Fly.io"]                                         | 6     |
+| "Aiven"                  | ["Aiven for Apache Kafka", "Aiven for PostgreSQL"] | 3     |
+| "Clerk"                  | ["Clerk"]                                          | 2     |
+| "Amazon"                 | ["Amazon Bedrock"]                                 | 1     |
+| "Langfuse"               | ["Langfuse Cloud"]                                 | 1     |
+| "Payflows"               | ["Payflows"]                                       | 1     |
+| "Qovery (BIRDSIGHT SAS)" | ["Qovery AI gateway"]                              | 1     |
+| "Resend"                 | ["Resend"]                                         | 1     |
+| "Supabase, Inc."         | ["Supabase"]                                       | 1     |
+| "Vercel"                 | ["Vercel"]                                         | 1     |
++--------------------------+----------------------------------------------------+-------+
+$ relate query "MATCH (res:Resolution)-[x]->(y) RETURN res.host AS read, type(x) AS rel, coalesce(y.name, y.code) AS to" --database runs/praxanto-domain.live --read-only --mode table
++--------+----------------+------------------+
+| read   | rel            | to               |
++--------+----------------+------------------+
+| <null> | "FOR"          | "Amazon Bedrock" |
+| <null> | "ANSWERS_FROM" | "Amazon"         |
+| <null> | "ANSWERS_IN"   | "eu-west-3"      |
+| <null> | "FOR"          | "Langfuse Cloud" |
+| <null> | "ALIAS_OF"     | "AWS"            |
+| <null> | "ANSWERS_FROM" | "Amazon"         |
+| <null> | "ANSWERS_IN"   | "eu-west-1"      |
++--------+----------------+------------------+
+
+$ uv run python queries.py --store runs/praxanto-domain.live --only what-if --org "Fly.io"
+
+=== 2. What if Fly.io went dark: features that reach it, and the chain that explains why ===
+    (ownership as of 2026-12-09; fallbacks are not subtracted yet; a documented local alternative is flagged)
+
+  praxanto-booking / (root): Fly.io -> Fly.io
+      1 files (medium confidence)
+      all of them only through a candidate (documented, not confirmed by the code or an account): .env.example:8 is the only line that names Fly.io; PRAXANTO_BILLING_URL names no provider, and nothing in the code is Fly.io's (no import, no address)
+      e.g. app/billing_client.py:5  (env PRAXANTO_BILLING_URL)  because  .env.example:8: The billing service, deployed as praxanto-billing.fly.dev.
+  praxanto-gateway / (root): Fly.io -> Fly.io
+      2 files (medium confidence)
+      all of them only through a candidate (documented, not confirmed by the code or an account): .env.example:1 is the only line that names Fly.io; PRAXANTO_BOOKING_URL names no provider, and nothing in the code is Fly.io's (no import, no address)
+      e.g. src/upstreams/assistant.ts:1  (env PRAXANTO_ASSISTANT_URL)  because  .env.example:4: The assistant service, deployed as praxanto-assistant.fly.dev.
+  praxanto-web / packages/api-client: Fly.io -> Fly.io
+      1 files (high confidence)
+      e.g. packages/api-client/src/index.ts:2  (host praxanto-gateway.fly.dev)  because  hostname written in the code
+  Distinct files (a file on two chains is counted once): praxanto-booking 1 (1 only through a candidate), praxanto-gateway 2 (2 only through a candidate), praxanto-web 1
+
+  Deployed on it (a deploy config in the repository; whether that deployment is live today is not in the code,
+  so where an account has been read, what it showed is on the line below):
+      praxanto-assistant: Fly.io -> Fly.io (app: praxanto-assistant); evidence fly.toml
+          account, read 2026-12-09: deployed, 1 of 1 machine started, in cdg x1; last release 2026-12-07
+      praxanto-billing: Fly.io -> Fly.io (app: praxanto-billing); evidence fly.toml
+          account, read 2026-12-09: deployed, 1 of 1 machine started, in fra x1; last release 2026-12-02
+      praxanto-booking: Fly.io -> Fly.io (app: praxanto-booking); evidence fly.toml
+          account, read 2026-12-09: deployed, 2 of 2 machines started, in cdg x2; last release 2026-12-07
+      praxanto-gateway: Fly.io -> Fly.io (app: praxanto-gateway); evidence fly.toml
+          account, read 2026-12-09: deployed, 3 of 3 machines started, in fra x1, cdg x2; last release 2026-12-08
+      praxanto-reminders: Fly.io -> Fly.io (app: praxanto-reminders); evidence fly.toml
+          account, read 2026-12-09: deployed, 1 of 1 machine started, in cdg x1; last release 2026-11-30
+  1 setting with nobody evidenced behind, so possibly further paths: q21
+
+  Behind those files, following imports (a file that imports one of them, and so on):
+      praxanto-booking: 2 more files, by imports away: 1 at 1, 1 at 2
+      praxanto-gateway: 3 more files, by imports away: 2 at 1, 1 at 2
+      praxanto-web: 5 more files, by imports away: 3 at 1, 2 at 2
+
+  Across repositories (a file names the address of an app that another repository deploys;
+  the call reaches whatever that repository's code reaches, which request needs what is not modelled):
+      praxanto-gateway -> praxanto-booking (praxanto-booking): 1 files (medium confidence); 2 more files import them, up to 2 imports away
+          e.g. src/upstreams/booking.ts:1  (env PRAXANTO_BOOKING_URL)  because  .env.example:1: The booking service, deployed as praxanto-booking.fly.dev.; praxanto-booking/fly.toml declares the Fly app praxanto-booking
+      praxanto-web -> praxanto-gateway (praxanto-gateway): 1 files (high confidence); 5 more files import them, up to 2 imports away
+          e.g. packages/api-client/src/index.ts:2  (host praxanto-gateway.fly.dev)  because  praxanto-gateway/fly.toml declares the Fly app praxanto-gateway
+
+  The longest chain, end to end:
+      praxanto-web/apps/patient/src/main.tsx  imports
+      praxanto-web/apps/patient/src/book.tsx  imports
+      praxanto-web/packages/api-client/src/index.ts  calls the app praxanto-gateway  (packages/api-client/src/index.ts:2)
+      praxanto-gateway/src/upstreams/booking.ts  calls the app praxanto-booking  (src/upstreams/booking.ts:1)
+      praxanto-booking/app/billing_client.py  reaches Fly.io  (app/billing_client.py:5, env PRAXANTO_BILLING_URL)
+      Fly.io -> Fly.io
+      (from one call to the next the link is the repository the app is deployed from, not a path through its code)
+
+$ uv run python -m lead replay runs/praxanto-domain.jsonl --store runs/praxanto-domain-replay.live
+replayed runs/praxanto-domain.jsonl into runs/praxanto-domain-replay.live: 11 moves, 6 repositories
+nodes 246, relationships 376
+
+$ uv run python -m lead trail praxanto-reminders --store runs/praxanto-domain.live
+praxanto-reminders (repository), from the first lead:
+  m0  lead          the hostname praxanto.example
+  m1  read-zone     praxanto.example  <- m0
+      the lead names it; a constructed DNS read of the zone praxanto.example is held (Cloudflare, constructed for the Praxanto example; no such account exists, written 2026-12-09)
+      evidence: fixtures/accounts/cloudflare-praxanto.json
+  m8  read-account  fly:praxanto  <- m1
+      praxanto-gateway declares the Fly.io app praxanto-gateway, and the constructed read of the Fly.io organisation praxanto (constructed for the Praxanto example; no such account exists, written 2026-12-09) lists an app of that name (and 4 more reasons)
+      evidence: fixtures/accounts/fly-praxanto.json
+      evidence: praxanto-assistant declares the Fly.io app praxanto-assistant, and the same read lists an app of that name
+      evidence: praxanto-booking declares the Fly.io app praxanto-booking, and the same read lists an app of that name
+      evidence: praxanto-billing declares the Fly.io app praxanto-billing, and the same read lists an app of that name
+      evidence: the same read holds the app praxanto-gateway, which lists the name api.praxanto.example; its DNS record points at praxanto-gateway.fly.dev (Fly.io)
+  m9  scan-repo     praxanto-reminders (a constructed example)  <- m8
+      the Fly.io app praxanto-reminders is built from praxanto/praxanto-reminders, per its running image (constructed read of praxanto, 2026-12-09); a repository of that name is on disk at fixtures/reference-stack/praxanto-reminders
+      evidence: account read fly:praxanto, 2026-12-09
+
+$ relate query "MATCH (q:Question) WHERE q.id IN [\"q9\",\"q12\",\"q1\"] RETURN properties(q) AS question" --database runs/praxanto-domain.live --read-only --mode table
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| question                                                                                                                                                                                                                                                                                                                            |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| {id: "q1", key: "open:which-aws-region-runs-the-bedrock-models-behind-the-qovery-a", kind: "open", looks: 0, opened: "2026-12-07", opened_by: "seed", status: "open", subject: "Qovery AI gateway", text: "Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it."}                  |
+| {id: "q9", key: "region:praxanto-web:Fly.io::-", kind: "region", looks: 0, opened: "2026-12-09", opened_by: "scan", repo: "praxanto-web", status: "settled by the scan", subject: "Fly.io", text: "Where does Fly.io run for praxanto-web? No region is written in the code or config the scan reads."}                             |
+| {id: "q12", key: "region:praxanto-assistant:Langfuse Cloud::-", kind: "region", looks: 0, opened: "2026-12-09", opened_by: "scan", repo: "praxanto-assistant", status: "open", subject: "Langfuse Cloud", text: "Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads."} |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+$ uv run python compare.py runs/praxanto-domain.live --workspace reference-stack --journal runs/praxanto-domain.jsonl
+
+=== What of the key does runs/praxanto-domain.live hold? ===
+    key: /Users/alexbeverage/Code/Hackathons/neo4j-hackathon/stack.rl    scope: workspace reference-stack: Praxanto (a constructed example)
+    matched by the graph's own keys; tests and spike scripts are included, because this compares what
+    the stores hold, not what an answer counts
+
+  repositories                                                     6 of 6  
+  repository reaches hosted service                               18 of 18    and 2 the key does not have
+      not in the key: praxanto-gateway -> Cloudflare
+      not in the key: praxanto-web -> Cloudflare
+  hosted services, with those behind them                         14 of 14    and 1 the key does not have
+      not in the key: Cloudflare
+  hops between services                                            4 of 4  
+  organisations behind them                                       12 of 12    and 1 the key does not have
+      not in the key: Cloudflare
+  calls between repositories                                       4 of 4  
+  files that make those calls                                      4 of 4  
+  assets                                                          19 of 19 
+  assets placed in a region                                        8 of 8  
+  account reads                                                    0 of 0     and 3 the key does not have
+      not in the key: cloudflare:praxanto
+      not in the key: fly:praxanto
+      not in the key: vercel:praxanto
+  deployments an account shows                                     0 of 0     and 7 the key does not have
+      not in the key: fly:praxanto:praxanto-assistant
+      not in the key: fly:praxanto:praxanto-billing
+      not in the key: fly:praxanto:praxanto-booking
+      not in the key: fly:praxanto:praxanto-gateway
+      not in the key: fly:praxanto:praxanto-reminders
+      not in the key: vercel:praxanto:praxanto-clinic
+      not in the key: vercel:praxanto:praxanto-patient
+  DNS zones                                                        0 of 0     and 1 the key does not have
+      not in the key: praxanto.example
+  hostnames                                                        0 of 0     and 4 the key does not have
+      not in the key: api.praxanto.example
+      not in the key: praxanto.example
+      not in the key: pro.praxanto.example
+      not in the key: www.praxanto.example
+  what an account read puts in front of, or under, a repository    0 of 0     and 6 the key does not have
+      not in the key: praxanto-gateway -[FRONTED_BY]-> Cloudflare (api.praxanto.example)
+      not in the key: praxanto-web -[FRONTED_BY]-> Cloudflare (praxanto.example)
+      not in the key: praxanto-web -[FRONTED_BY]-> Cloudflare (pro.praxanto.example)
+      not in the key: praxanto-web -[FRONTED_BY]-> Cloudflare (www.praxanto.example)
+      not in the key: praxanto-web -[RUNS_ON]-> Vercel (praxanto-clinic)
+      not in the key: praxanto-web -[RUNS_ON]-> Vercel (praxanto-patient)
+
+  every row together                                              89 of 89    and 25 the key does not have
+
+  The agent's store also holds 21 questions (20 open), 0 checked facts and 0 recorded searches that found nothing.
+  Its journal, runs/praxanto-domain.jsonl: the lead is host praxanto.example; 11 moves (4 find-app, 2 read-account, 1 read-zone, 2 resolve-host, 2 scan-repo); memory lines: 21 open.
+  From one lead and 11 moves, this store holds 89 of the 89 things the key holds in this scope.
+
+
+$ uv run python compare.py runs/praxanto-domain-replay.live --workspace reference-stack --journal runs/praxanto-domain.jsonl
+
+=== What of the key does runs/praxanto-domain-replay.live hold? ===
+    key: /Users/alexbeverage/Code/Hackathons/neo4j-hackathon/stack.rl    scope: workspace reference-stack: Praxanto (a constructed example)
+    matched by the graph's own keys; tests and spike scripts are included, because this compares what
+    the stores hold, not what an answer counts
+
+  repositories                                                     6 of 6  
+  repository reaches hosted service                               18 of 18    and 2 the key does not have
+      not in the key: praxanto-gateway -> Cloudflare
+      not in the key: praxanto-web -> Cloudflare
+  hosted services, with those behind them                         14 of 14    and 1 the key does not have
+      not in the key: Cloudflare
+  hops between services                                            4 of 4  
+  organisations behind them                                       12 of 12    and 1 the key does not have
+      not in the key: Cloudflare
+  calls between repositories                                       4 of 4  
+  files that make those calls                                      4 of 4  
+  assets                                                          19 of 19 
+  assets placed in a region                                        8 of 8  
+  account reads                                                    0 of 0     and 3 the key does not have
+      not in the key: cloudflare:praxanto
+      not in the key: fly:praxanto
+      not in the key: vercel:praxanto
+  deployments an account shows                                     0 of 0     and 7 the key does not have
+      not in the key: fly:praxanto:praxanto-assistant
+      not in the key: fly:praxanto:praxanto-billing
+      not in the key: fly:praxanto:praxanto-booking
+      not in the key: fly:praxanto:praxanto-gateway
+      not in the key: fly:praxanto:praxanto-reminders
+      not in the key: vercel:praxanto:praxanto-clinic
+      not in the key: vercel:praxanto:praxanto-patient
+  DNS zones                                                        0 of 0     and 1 the key does not have
+      not in the key: praxanto.example
+  hostnames                                                        0 of 0     and 4 the key does not have
+      not in the key: api.praxanto.example
+      not in the key: praxanto.example
+      not in the key: pro.praxanto.example
+      not in the key: www.praxanto.example
+  what an account read puts in front of, or under, a repository    0 of 0     and 6 the key does not have
+      not in the key: praxanto-gateway -[FRONTED_BY]-> Cloudflare (api.praxanto.example)
+      not in the key: praxanto-web -[FRONTED_BY]-> Cloudflare (praxanto.example)
+      not in the key: praxanto-web -[FRONTED_BY]-> Cloudflare (pro.praxanto.example)
+      not in the key: praxanto-web -[FRONTED_BY]-> Cloudflare (www.praxanto.example)
+      not in the key: praxanto-web -[RUNS_ON]-> Vercel (praxanto-clinic)
+      not in the key: praxanto-web -[RUNS_ON]-> Vercel (praxanto-patient)
+
+  every row together                                              89 of 89    and 25 the key does not have
+
+  The agent's store also holds 21 questions (20 open), 0 checked facts and 0 recorded searches that found nothing.
+  Its journal, runs/praxanto-domain.jsonl: the lead is host praxanto.example; 11 moves (4 find-app, 2 read-account, 1 read-zone, 2 resolve-host, 2 scan-repo); memory lines: 21 open.
+  From one lead and 11 moves, this store holds 89 of the 89 things the key holds in this scope.
+
+
+$ relate query "MATCH (r:Repo)-[x:FRONTED_BY|RUNS_ON]->(s:Service) RETURN r.name AS repo, type(x) AS rel, s.name AS service, properties(x) AS props" --database runs/praxanto-domain.live --read-only --mode table
++--------------------+--------------+--------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| repo               | rel          | service      | props                                                                                                                                                                                                                                                                                                                          |
++--------------------+--------------+--------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| "praxanto-web"     | "FRONTED_BY" | "Cloudflare" | {app: "praxanto-patient", evidence: "DNS record in the zone praxanto.example: constructed for the Praxanto example; no such account exists, written 2026-12-09", host: "praxanto.example", mode: "dns only", read: "2026-12-09"}                                                                                               |
+| "praxanto-web"     | "FRONTED_BY" | "Cloudflare" | {app: "praxanto-clinic", evidence: "DNS record in the zone praxanto.example: constructed for the Praxanto example; no such account exists, written 2026-12-09", host: "pro.praxanto.example", mode: "dns only", read: "2026-12-09"}                                                                                            |
+| "praxanto-web"     | "FRONTED_BY" | "Cloudflare" | {app: "praxanto-patient", evidence: "DNS record in the zone praxanto.example: constructed for the Praxanto example; no such account exists, written 2026-12-09", host: "www.praxanto.example", mode: "dns only", read: "2026-12-09"}                                                                                           |
+| "praxanto-web"     | "RUNS_ON"    | "Vercel"     | {app: "praxanto-clinic", basis: "account read", evidence: "the account shows the project praxanto-clinic, built from praxanto/praxanto-web per the project's git link (root directory apps/clinic): constructed for the Praxanto example; no such account exists, written 2026-12-09", read: "2026-12-09", status: "ready"}    |
+| "praxanto-web"     | "RUNS_ON"    | "Vercel"     | {app: "praxanto-patient", basis: "account read", evidence: "the account shows the project praxanto-patient, built from praxanto/praxanto-web per the project's git link (root directory apps/patient): constructed for the Praxanto example; no such account exists, written 2026-12-09", read: "2026-12-09", status: "ready"} |
+| "praxanto-gateway" | "FRONTED_BY" | "Cloudflare" | {app: "praxanto-gateway", evidence: "DNS record in the zone praxanto.example: constructed for the Praxanto example; no such account exists, written 2026-12-09", host: "api.praxanto.example", mode: "proxied", read: "2026-12-09"}                                                                                            |
++--------------------+--------------+--------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+
+$ relate query "MATCH (r:Repo)-[:HAS_ASSET]->(a:Asset)-[x:IN]->(g:Region) OPTIONAL MATCH (a)-[:OF]->(s:Service) RETURN r.name AS repo, s.name AS service, g.code AS region, x.source AS source ORDER BY repo" --database runs/praxanto-domain.live --read-only --mode table
++----------------------+------------------+-------------+--------+
+| repo                 | service          | region      | source |
++----------------------+------------------+-------------+--------+
+| "praxanto-assistant" | "Amazon Bedrock" | "eu-west-3" | <null> |
+| "praxanto-assistant" | "Fly.io"         | "cdg"       | <null> |
+| "praxanto-billing"   | "Fly.io"         | "fra"       | <null> |
+| "praxanto-booking"   | "Fly.io"         | "cdg"       | <null> |
+| "praxanto-gateway"   | "Fly.io"         | "cdg"       | <null> |
+| "praxanto-reminders" | "Fly.io"         | "cdg"       | <null> |
+| "praxanto-web"       | "Vercel"         | "cdg1"      | <null> |
+| "praxanto-web"       | "Vercel"         | "cdg1"      | <null> |
++----------------------+------------------+-------------+--------+
+
+$ relate query "MATCH (f:File)-[:USES]->(s:Service {name: \"Cloudflare\"}) RETURN count(f) AS files_using_cloudflare" --database runs/praxanto-domain.live --read-only --mode table
++------------------------+
+| files_using_cloudflare |
++------------------------+
+| 0                      |
++------------------------+
+

@@ -123,7 +123,7 @@ Beside the code graph, as nodes in the same store:
 - **Coverage.** Per workspace, each hosted service is read, read in part, or not read. The unread ones
   are ranked by how much of your code rests on them: that list is where to connect next.
 
-The committed store, `stack.rl`: 5,907 nodes, 18,479 relationships, 24 repositories in four workspaces
+The committed store, `stack.rl`: 5,909 nodes, 18,488 relationships, 24 repositories in four workspaces
 (15 real, 9 in two constructed examples), 33 organisations.
 
 ## Why a graph, and why Relate
@@ -143,31 +143,93 @@ pattern in the same query, not a join between two systems.
 
 ## Try it
 
-You need [`uv`](https://docs.astral.sh/uv/).
+Discovery needs the world: accounts, DNS, a model. The evidence does not. Every read the agent folds in
+is a dated file in this repository, so what you can run depends only on what you bring. Each step
+below adds one thing.
+
+| You bring | You can run |
+|---|---|
+| Nothing | The [hosted version](#the-hosted-version): the page, and the graph in Cypher |
+| A clone and [`uv`](https://docs.astral.sh/uv/) | The page, the questions, a recorded agent run replayed with no model, and its trail. No key, no network. |
+| A model key | The agent itself, on a constructed stack whose account and DNS reads are committed: every kind of move, offline |
+| Your own code | The agent on your repository, and public DNS reads of the hostnames it writes (network, no key) |
+| Your own accounts | New reads of your Fly.io, Cloudflare and Vercel accounts, read-only, for the agent to follow |
 
 ```bash
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
 ```
 
-The page, What breaks and Where it runs as two views, served from the committed store at
-`http://127.0.0.1:8765/` (or open `index.html` from disk: the same page, baked from `stack.rl` by `pages.py`):
+**With a clone.** The page, What breaks and Where it runs as two views, served from the committed store
+at `http://127.0.0.1:8765/` (or open `index.html` from disk: the same page, baked from `stack.rl`):
 
 ```bash
 uv run python serve.py --store stack.rl
 ```
 
-A recorded agent run, rebuilt from its journal, then the trail behind one answer:
+What breaks if one company goes dark, in the terminal, with the chain behind each answer:
 
 ```bash
-uv run python -m lead replay runs/praxanto.jsonl --store runs/replay.live
+uv run python queries.py --only what-if --org "Amazon"
+```
+
+A recorded agent run, rebuilt from its journal with no model, then how it came to know one thing. The
+run started from a domain alone and used every kind of move: a DNS zone, two accounts, six repositories,
+two public DNS reads ([the record](runs/praxanto-domain.md)):
+
+```bash
+uv run python -m lead replay runs/praxanto-domain.jsonl --store runs/replay.live
 ```
 
 ```bash
-uv run python -m lead trail Amazon --store runs/replay.live
+uv run python -m lead trail praxanto-reminders --store runs/replay.live
 ```
 
-To run the agent yourself, open this folder in a coding agent and paste a prompt from
-[`agent/START.md`](agent/START.md). The instructions name no particular agent.
+**With a model key: run the agent.** The agent is [Claude Code](https://claude.com/claude-code)
+following one instruction file, [`agent/stack-scout/SKILL.md`](agent/stack-scout/SKILL.md). The
+provider is Anthropic; it was built with Claude Opus 5.5 (`claude-opus-5-5`). The key goes where
+Claude Code looks for it: sign in when it starts, or set `ANTHROPIC_API_KEY` in the shell you start it
+from. Nothing in this repository reads the key. Open this folder in Claude Code and paste:
+
+> Follow agent/stack-scout/SKILL.md. The lead is the domain praxanto.example. Your budget is twelve
+> moves. Leads only: leave the questions open. Build the store in runs/mine.live with the journal
+> runs/mine.jsonl. Before each move, say which frontier entry you chose and why. When you stop, say
+> where nobody has looked.
+
+Then ask it: *How do you know about praxanto-reminders?* Praxanto is a constructed example, and so are
+its three account reads (under [`fixtures/accounts/`](fixtures/accounts/), labelled as constructed in
+every piece of evidence they produce). The two DNS reads are real. The agent makes no new read: it only
+folds in saved files, so this runs offline apart from the model. More prompts:
+[`agent/START.md`](agent/START.md).
+
+**With your own code.** Clone a repository into `demo-repos/` (git ignores that folder) and name it as
+the lead, in the prompt above or by hand. Every move is one command, so no model is needed:
+
+```bash
+uv run python -m lead start repo <your-repo> --store runs/mine.live --journal runs/mine.jsonl
+```
+
+```bash
+uv run python -m lead follow repo:<your-repo> --store runs/mine.live
+```
+
+`lead frontier --store runs/mine.live` lists what is left to follow. To read where a hostname your code
+writes answers, ask public DNS (network, no key). The read is saved under `resolve/reads/`, and the
+frontier then offers it:
+
+```bash
+uv run python -m resolve <hostname> --no-sync
+```
+
+**With your own accounts.** Each reader is read-only, keeps setting names but never values, and saves
+its read under `account/snapshots/`, where `lead` finds it. Fly.io uses the login the `fly` command
+holds, Vercel the login the `vercel` command holds, and Cloudflare a token in `CLOUDFLARE_API_TOKEN`:
+
+```bash
+uv run python -m account cloudflare <your-zone> --no-sync
+```
+
+Then start from your domain: `uv run python -m lead start host <your-zone> --store runs/mine.live --journal runs/mine.jsonl`.
+These reads are of real accounts, so they stay on your machine: do not commit them.
 
 ## The hosted version
 
@@ -194,9 +256,9 @@ stopped with an error, and the query service starts again within a few seconds; 
 apart from it and stay up.
 
 **A copy goes to Neo4j Aura** for browsing in Neo4j's own tools: every node but packages, and the files
-that reach a service or another repository (841 nodes). Relate stays the store; the copy is pushed by
+that reach a service or another repository (886 nodes). Relate stays the store; the copy is pushed by
 [`hosted/aura_copy.py`](hosted/aura_copy.py) after a change. The copy there now is the store of
-8 December.
+9 December, the same one the hosted version serves.
 
 **How it is built.** One container ([`Dockerfile`](Dockerfile), [`fly.toml`](fly.toml)) on one Fly.io
 machine in Paris, behind Fly's TLS. [`hosted/start.sh`](hosted/start.sh) runs `relate serve --http`
@@ -211,7 +273,7 @@ same container runs locally:
 docker build -t sovereign-stack . && docker run --rm -p 8080:8080 sovereign-stack
 ```
 
-Live agent runs on the visitor's own key are designed, not built: [`docs/LIVE-RUNS.md`](docs/LIVE-RUNS.md).
+Agent runs in the browser, on the visitor's own key, are designed, not built: [`docs/LIVE-RUNS.md`](docs/LIVE-RUNS.md).
 
 ## More
 

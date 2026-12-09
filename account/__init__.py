@@ -5,7 +5,9 @@ their machines run, when they were last released, which settings are set (names 
 and which repository and commit each running image was built from.
 
 A read is saved as one file under account/snapshots/ and folded into the store by `sync`, which every
-scan calls, so the store can be rebuilt from a clone without access to the account. What the account
+scan calls, so the store can be rebuilt from a clone without access to the account. A constructed
+example's reads live apart, under fixtures/accounts/, carry "constructed": true and say so in every piece
+of evidence; no scan folds them in, only a run of the lead that follows them. What the account
 shows is kept beside what the code declares and never overwrites it: where the two differ, the
 queries say so.
 
@@ -32,6 +34,11 @@ STATED = Path(__file__).resolve().parent / "stated.json"
 CONSTRAINTS = {"Account": "key", "Deployment": "key", "Zone": "name", "Host": "name"}
 
 
+def provenance(snap: dict) -> str:
+    """Who made a read and when, as evidence says it. A constructed read (an example's, never a real account's) says so."""
+    return f"{snap['by']}, written {snap['read']}" if snap.get("constructed") else f"{snap['by']}, read {snap['read']}"
+
+
 def snapshots(folder: Path = SNAPSHOTS) -> list[dict]:
     return [json.loads(p.read_text()) for p in sorted(folder.glob("*.json"))]
 
@@ -49,8 +56,9 @@ def sync(conn, seed=None, folder: Path = SNAPSHOTS, stated: Path = STATED) -> di
     for snap in sorted(snapshots(folder), key=lambda s: s["cloud"] == "cloudflare"):
         account = f"{snap['cloud']}:{snap['org']}"
         conn.execute("MATCH (s:Service {name: $service}) MERGE (c:Account {key: $key}) "
-                     "SET c.service = $service, c.org = $org, c.read = $read, c.by = $by MERGE (c)-[:WITH]->(s)",
-                     {"key": account, "service": snap["service"], "org": snap["org"], "read": snap["read"], "by": snap["by"]})
+                     "SET c.service = $service, c.org = $org, c.read = $read, c.by = $by, c.constructed = $constructed MERGE (c)-[:WITH]->(s)",
+                     {"key": account, "service": snap["service"], "org": snap["org"], "read": snap["read"], "by": snap["by"],
+                      "constructed": bool(snap.get("constructed"))})
         done["accounts"] += 1
         if snap["cloud"] == "cloudflare":
             done["apps"] += _apps(conn, snap, account, _pages(snap))
@@ -100,7 +108,7 @@ def _projects(snap: dict) -> list[dict]:
 
 def _vercel(conn, snap: dict, account: str) -> None:
     """What a Vercel read adds beyond an app: regions, the basis of each join, and the repository as running on the service."""
-    how = f"{snap['by']}, read {snap['read']}"
+    how = provenance(snap)
     conn.execute("MATCH (c:Account {key: $key}) SET c.asked_domains = $domains",
                  {"key": account, "domains": (snap.get("asked") or {}).get("domains") or []})
     more, places = [], []
@@ -200,7 +208,7 @@ def _serves(conn, said: dict) -> int:
 
 
 def _apps(conn, snap: dict, account: str, listed: list[dict]) -> int:
-    how = f"{snap['by']}, read {snap['read']}"
+    how = provenance(snap)
     apps, places, stores = [], [], []
     for app in listed:
         key = f"{account}:{app['name']}"
@@ -245,7 +253,7 @@ def _apps(conn, snap: dict, account: str, listed: list[dict]) -> int:
 
 def _hosts(conn, snap: dict, account: str, seed) -> int:
     """Hostnames a DNS account holds, each joined to what it leads to when something read says so."""
-    how = f"{snap['by']}, read {snap['read']}"
+    how = provenance(snap)
     deployments = [dict(d) for d in conn.execute("MATCH (d:Deployment) RETURN d.key AS key, d.name AS name, d.hostnames AS hostnames, d.account AS account, d.kind AS kind")]
     by_host = {h: d["key"] for d in deployments for h in d["hostnames"] or []}
     projects = {d["key"] for d in deployments if d["kind"] == "project"}

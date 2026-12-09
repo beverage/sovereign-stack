@@ -141,7 +141,7 @@ OPTIONAL MATCH (d)-[:BUILT_FROM]->(b:Repo)
 WITH c, s, collect(DISTINCT d.name) AS apps, collect(DISTINCT a.repo) + collect(DISTINCT b.name) AS shows,
      collect(DISTINCT CASE WHEN a IS NULL AND b IS NULL THEN d.name END) AS undeclared
 OPTIONAL MATCH (c)-[:HOLDS]->(z:Zone)
-RETURN c.key AS key, c.org AS org, c.read AS read, c.by AS by, s.name AS service, apps, shows, undeclared, collect(DISTINCT z.name) AS zones
+RETURN c.key AS key, c.org AS org, c.read AS read, c.by AS by, c.constructed AS constructed, s.name AS service, apps, shows, undeclared, collect(DISTINCT z.name) AS zones
 ORDER BY service, org
 """
 _CONNECTORS = """
@@ -290,7 +290,7 @@ def coverage(store) -> dict:
                 tied = (set(a["shows"]) & repos) | {x["repo"] for x in seen_here if x["zone"] in nobodys}
                 if a["key"] in g["held"] or zones or (tied and home is None):
                     whole = a["key"] in g["held"] or not zones
-                    counts.append({"org": a["org"], "read": a["read"], "by": a["by"], "held": a["key"] in g["held"] or bool(zones),
+                    counts.append({"org": a["org"], "read": a["read"], "by": a["by"], "constructed": a.get("constructed"), "held": a["key"] in g["held"] or bool(zones),
                                    "zones": [] if a["key"] in g["held"] else zones, "apps": a["apps"] if whole else [],
                                    "undeclared": a["undeclared"] if whole else []})
                 else:
