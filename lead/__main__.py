@@ -1,6 +1,7 @@
 """Grow a store from one lead: the agent chooses what to follow, code does every read and every check.
 
     uv run python -m lead start repo praxanto-web [--store grown.live] [--journal runs/praxanto-web.jsonl]
+    uv run python -m lead start github beverage [--store grown.live] [--folder runs/beverage]
     uv run python -m lead frontier [--store grown.live] [--json] [--all]
     uv run python -m lead follow app:praxanto-gateway [--store grown.live]
     uv run python -m lead trail "Amazon Cognito" [--store grown.live]
@@ -12,12 +13,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
-from . import (DEFAULT_STORE, KIND_WORDS, ROOT, RUNS, Refused, constructed, counts, follow, frontier, journal_of, labelled,
-               moves_of, read_journal, replay, shown, start, trail)
+import github
+
+from . import (DEFAULT_STORE, DEFAULT_WORLD, KIND_WORDS, ROOT, RUNS, Refused, constructed, counts, follow, frontier, journal_of,
+               labelled, moves_of, read_journal, replay, run_world, shown, start, trail)
 
 
 def _n(n: int, one: str, many: str | None = None) -> str:
@@ -28,12 +33,56 @@ def _new(before: list[str], after: list[str]) -> list[str]:
     return [x for x in after if x not in set(before)]
 
 
+def _token() -> str | None:
+    """GITHUB_TOKEN from the shell, if it is set. It is passed to GitHub and never printed or written."""
+    return os.environ.get("GITHUB_TOKEN") or None
+
+
+def _lead_words(kind: str, value: str) -> str:
+    if kind == "github":
+        return f"the GitHub {'repository' if '/' in value else 'owner'} {value}"
+    return f"the {'repository' if kind == 'repo' else 'hostname'} {value}"
+
+
+def _run_folder(folder: Path, force: bool) -> Path:
+    """A run's own folder, ready: refused if it already holds another run's downloads or reads, unless --force empties them."""
+    folder = folder.resolve()
+    if ROOT.is_relative_to(folder):
+        raise Refused(f"{folder} holds this repository; a run's folder is a folder of its own (default: runs/<name>/)")
+    held = [p for p in (folder / "repos", folder / "reads") if p.is_dir() and any(p.iterdir())]
+    if held and not force:
+        raise Refused(f"{shown(folder)} already holds a run's downloads or reads; choose another --folder, "
+                      "or pass --force to start over (it empties the folder's repos/ and reads/)")
+    for p in held:
+        shutil.rmtree(p)
+    return folder
+
+
 def cmd_start(args) -> None:
-    journal = Path(args.journal) if args.journal else RUNS / (re.sub(r"[^a-z0-9.-]+", "-", args.value.lower()) + ".jsonl")
-    entry = start(args.kind, args.value, Path(args.store), journal, args.force)
+    plain = args.value
+    if args.kind == "github":
+        try:
+            owner, repo = github.parse(args.value)
+        except github.Refused as why:
+            raise Refused(str(why)) from None
+        plain = f"{owner}-{repo}" if repo else owner
+    journal = Path(args.journal) if args.journal else RUNS / (re.sub(r"[^a-z0-9.-]+", "-", plain.lower()) + ".jsonl")
+    folder = Path(args.folder) if args.folder else journal.with_suffix("") if args.kind == "github" else None
+    world = run_world(_run_folder(folder, args.force)) if folder is not None else DEFAULT_WORLD
+    token = _token() if args.kind == "github" else None
+    entry = start(args.kind, args.value, Path(args.store), journal, args.force, world=world, token=token)
     have = counts(Path(args.store))
-    what = "repository" if entry["kind"] == "repo" else "hostname"
-    print(f"started {shown(journal)}: the lead is the {what} {entry['value']}")
+    print(f"started {shown(journal)}: the lead is {_lead_words(entry['kind'], entry['value'])}")
+    if entry.get("listed"):
+        left = entry["listing"]
+        print(f"GitHub lists {_n(left['seen'], 'public repository', 'public repositories')} of {entry['value']}; "
+              f"{_n(len(entry['listed']), 'is', 'are')} on the frontier (left out: {_n(left['forks'], 'fork')}, {left['archived']} archived; "
+              f"at most the {github.LISTED} most recently pushed are kept)")
+    if entry.get("folder"):
+        print(f"the run's folder is {entry['folder']}: repositories are downloaded into its repos/ when followed"
+              + (", and new public DNS reads are saved into its reads/dns/" if entry.get("live") else ""))
+    if args.kind == "github" and not token:
+        print(f"note: {github.NO_TOKEN}")
     print(f"store {shown(args.store)}: provider knowledge only ({_n(have['labels'].get('Org', 0), 'organisation')}, "
           f"{_n(have['labels'].get('Service', 0), 'service')}), {_n(len(have['repos']), 'repository', 'repositories')}")
     n = len(frontier(Path(args.store)))
@@ -54,13 +103,14 @@ def cmd_frontier(args) -> None:
             print(f"       evidence: {line}")
         if len(e["evidence"]) > 3:
             print(f"       evidence: and {len(e['evidence']) - 3} more (--json lists all)")
-        print(f"     move: {e['move'] or 'none'}" + (f"   {e['command']}" if e["command"] else "   (nothing to run: no read is held, and nothing is cloned)"))
+        print(f"     move: {e['move'] or 'none'}" + (f"   {e['command']}" if e["command"] else "   (not downloaded: the reason is above)" if e.get("github")
+                                                      else "   (nothing to run: no read is held, and nothing is cloned)"))
     can = sum(1 for e in entries if e["follow"] and not e["searched"])
     print(f"\n{_n(len(entries), 'entry', 'entries')} on the frontier of {shown(args.store)}, {can} that lead can follow now")
 
 
 def cmd_follow(args) -> None:
-    done = follow(args.id, Path(args.store))
+    done = follow(args.id, Path(args.store), token=_token())
     move, was, now = done["move"], done["before"], done["after"]
     print(f"{move['id']} {move['move']} {move['target']}")
     for line in done["said"]:
@@ -107,7 +157,7 @@ def cmd_trail(args) -> None:
         print(f"{found['name']}, from the first lead:")
     for m in found["moves"]:
         if m["kind"] == "lead":
-            print(f"  {m['id']:<4}{'lead':<14}the {'repository' if m['lead_kind'] == 'repo' else 'hostname'} {m['target']}")
+            print(f"  {m['id']:<4}{'lead':<14}{_lead_words(m['lead_kind'], m['target'])}")
             continue
         target = labelled(m["target"], m["path"]) if m["path"] else m["target"]
         print(f"  {m['id']:<4}{m['kind']:<14}{target}" + (f"  <- {m['from']}" if m["from"] else ""))
@@ -134,9 +184,13 @@ def main() -> None:
     store = lambda p, required=False: p.add_argument("--store", default=None if required else DEFAULT_STORE, required=required,
                                                     help=f"the grown store, a directory (default: {DEFAULT_STORE})")
     p = sub.add_parser("start", help="empty the store, load provider knowledge only, record the lead")
-    p.add_argument("kind", choices=("repo", "host")), p.add_argument("value")
+    p.add_argument("kind", choices=("repo", "host", "github")), p.add_argument("value", help="a directory name on disk (repo), "
+                   "a domain (host), or a public GitHub owner, owner/repo or github.com/owner/repo (github)")
     p.add_argument("--journal", help="the run's journal (default: runs/<value>.jsonl)")
-    p.add_argument("--force", action="store_true", help="start over a journal that already exists")
+    p.add_argument("--folder", help="give the run a folder of its own: repositories downloaded from GitHub and new public DNS "
+                   "reads go there, and the run looks only there and in fixtures/ (default for github: the journal's path "
+                   "without .jsonl; without it, a repo or host run reads only saved files, as before)")
+    p.add_argument("--force", action="store_true", help="start over a journal (and a folder) that already holds a run")
     store(p)
     p = sub.add_parser("frontier", help="what could be followed next, read from the graph, ranked")
     p.add_argument("--json", action="store_true"), p.add_argument("--all", action="store_true", help="also questions that are closed")

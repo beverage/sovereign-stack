@@ -2,15 +2,22 @@
 
 The journal is the source and the store is what it produces: `follow` checks a move, appends one line to
 the run's journal and rebuilds the store from the whole journal. Repositories are parsed as data; nothing
-in them is run. Account and DNS reads are only ever the saved files under account/snapshots/ (and, for a
-constructed example, fixtures/accounts/, labelled as constructed), and public DNS reads the saved files
-under resolve/reads/. Those are the default World; an investigation (investigations.py) has its own.
+in them is run. In the default World, account and DNS reads are only ever the saved files under
+account/snapshots/ (and, for a constructed example, fixtures/accounts/, labelled as constructed), public DNS
+reads the saved files under resolve/reads/, and nothing is downloaded.
+
+A run with a folder of its own (run_world: an investigation, or `start github`) can do two things more, and
+only when a move is followed: download a public GitHub repository into the folder (github.py: checked, within
+limits, nothing in it run), and make a new public DNS read of a hostname, saved into the folder. The journal
+records both, and a replay reads what was saved and never touches the network.
 """
 from __future__ import annotations
 
 import glob
 import json
+import re
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -18,6 +25,7 @@ from pathlib import Path
 import relate
 
 import connectors
+import github
 import memory
 import resolve
 from account import SNAPSHOTS, provenance
@@ -63,12 +71,55 @@ class World:
     repos: tuple[str, ...]      # glob patterns, absolute, each matching repository directories
     accounts: tuple[Path, ...]  # folders of saved account reads, real reads before a constructed example's
     dns: Path                   # the folder of saved public DNS reads
+    folder: Path | None = None  # the run's own folder: public GitHub repositories are downloaded into its repos/. None: nothing is downloaded
+    live_dns: bool = False      # resolve-host makes a new public DNS read when none is saved, and saves it into `dns`. False: saved reads only
 
     def described(self) -> str:
         return ", ".join(shown(Path(p)) for p in self.repos)
 
 
 DEFAULT_WORLD = World(repos=tuple(str(ROOT / p) for p in ON_DISK), accounts=(SNAPSHOTS, CONSTRUCTED), dns=resolve.READS)
+
+
+def run_world(folder: Path, live: bool = True) -> World:
+    """A run with a folder of its own: its repos/ and reads/, and the constructed examples under fixtures/.
+
+    It never reaches account/snapshots/ or demo-repos/, which hold the owner's real account reads and cloned private
+    repositories. Repositories downloaded from GitHub go into folder/repos/; with `live`, new public DNS reads go into
+    folder/reads/dns/. investigations.py gives each investigation one of these.
+    """
+    folder = Path(folder).resolve()
+    return World(repos=(str(ROOT / "fixtures" / "*" / "*"), str(folder / "repos" / "*")),
+                 accounts=(CONSTRUCTED, folder / "reads" / "accounts"), dns=folder / "reads" / "dns", folder=folder, live_dns=live)
+
+
+def world_of(lead: dict) -> World:
+    """The World a run was started in, from its first move: its own folder's when it records one, else the default."""
+    return run_world(ROOT / lead["folder"], live=bool(lead.get("live"))) if lead.get("folder") else DEFAULT_WORLD
+
+
+# A hostname a live public DNS read may be made of: letters, digits and hyphens, a dot at least, not an address, and
+# not under a name kept for examples, tests or local networks (RFC 2606, 6761, 6762, 7686, 8375, and .internal).
+HOSTNAME = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+NOT_PUBLIC = {"example", "test", "invalid", "localhost", "local", "internal", "onion", "arpa"}
+
+
+def public_name(host: str) -> bool:
+    host = host.lower().rstrip(".")
+    return bool(HOSTNAME.fullmatch(host)) and host.rsplit(".", 1)[-1] not in NOT_PUBLIC
+
+
+_RANGES: list = []
+
+
+def live_read(host: str, today: str | None = None) -> dict:
+    """A new public DNS read of one hostname (resolve.read). The providers' published lists are read once and kept six hours."""
+    try:
+        if not _RANGES or time.monotonic() - _RANGES[0] > 6 * 3600:
+            _RANGES[:] = [time.monotonic(), resolve.Ranges().load()]
+        return resolve.read(host, _RANGES[1], today=today)
+    except (OSError, ValueError, KeyError) as err:  # URLError and timeouts are OSErrors
+        raise Refused(f"the public DNS read of {host} failed ({getattr(err, 'reason', None) or err}); nothing was saved") from None
 
 
 def on_disk(world: World = DEFAULT_WORLD) -> dict[str, Path]:
@@ -165,10 +216,19 @@ def build(store: Path, entries: list[dict], journal: Path, record: Path | None =
     """
     seed = Seed.load(DEFAULT_SEED)
     moves = moves_of(entries)
+    for m in moves:
+        if m.get("github") and not (ROOT / m["path"]).is_dir():
+            raise Refused(f"{m['path']} is not on disk: the run downloaded github.com/{m['github']['repo']} at commit {m['github']['commit']} "
+                          "there, and a rebuild reads only what was downloaded (nothing is fetched)")
     conn = open_fresh(Path(store))
     try:
         load_seed(conn, seed)
         scanned = load_repos(conn, seed, [ROOT / m["path"] for m in moves if m.get("path")], say=quiet)
+        for m in moves:
+            if m.get("github"):  # a downloaded archive has no .git folder: where it came from is in the journal
+                conn.execute("MATCH (r:Repo {name: $name}) SET r.url = $url, r.commit = $commit, r.downloaded = $when",
+                             {"name": Path(m["path"]).name, "url": github.url(m["github"]["repo"]),
+                              "commit": (m["github"]["commit"] or "")[:12] or None, "when": m["github"]["downloaded"]})
         load_links(conn, scanned, say=quiet)
         with tempfile.TemporaryDirectory() as tmp:
             for snap in _followed_reads(moves, world):
@@ -208,7 +268,12 @@ def _write_moves(conn, moves: list[dict], journal: str) -> None:
              "evidence": m.get("evidence") or [], "on": m["on"], "nothing": bool(m.get("nothing")), "path": m.get("path"),
              "found": m.get("found") or [], "journal": journal if m["op"] == "lead" else None,
              "lead_kind": m.get("kind") if m["op"] == "lead" else None, "lead_value": m.get("value"),
-             "read": m.get("read"), "note": m.get("note")} for m in moves]
+             "read": m.get("read"), "note": m.get("note"), "folder": m.get("folder"), "live": m.get("live"),
+             "listed": [x["name"] for x in m["listed"]] if m.get("listed") else None,
+             "listed_pushed": [x["pushed"] for x in m["listed"]] if m.get("listed") else None,
+             "listed_kb": [x["size_kb"] for x in m["listed"]] if m.get("listed") else None,
+             "github": m["github"]["repo"] if m.get("github") else None,
+             "commit": m["github"]["commit"] if m.get("github") else None} for m in moves]
     conn.execute("UNWIND $rows AS r MERGE (m:Move {id: r.id}) SET m += r", {"rows": rows})
     conn.execute("UNWIND $rows AS r MATCH (a:Move {id: r.id}), (b:Move {id: r.from}) MERGE (a)-[:FROM]->(b)",
                  {"rows": [{"id": m["id"], "from": m["from"]} for m in moves if m.get("from")]})
@@ -262,8 +327,8 @@ def counts(store: Path) -> dict:
 
 # ---- the frontier
 
-def frontier(store: Path, include_closed: bool = False, world: World = DEFAULT_WORLD) -> list[dict]:
-    """What could be followed next, read from the graph, ranked."""
+def frontier(store: Path, include_closed: bool = False, world: World | None = None) -> list[dict]:
+    """What could be followed next, read from the graph, ranked. `world` defaults to the one the run was started in."""
     conn = relate.connect(str(store), read_only=True)
     try:
         return _frontier(conn, shown(store), include_closed, world)
@@ -271,11 +336,13 @@ def frontier(store: Path, include_closed: bool = False, world: World = DEFAULT_W
         conn.close()
 
 
-def _frontier(conn, store: str, include_closed: bool, world: World = DEFAULT_WORLD) -> list[dict]:
+def _frontier(conn, store: str, include_closed: bool, world: World | None = None) -> list[dict]:
     q = lambda cypher, **params: [dict(r) for r in conn.execute(cypher, params)]
-    lead = next(iter(q("MATCH (m:Move {id: 'm0'}) RETURN m.lead_kind AS kind, m.lead_value AS value")), None)
+    lead = next(iter(q("MATCH (m:Move {id: 'm0'}) RETURN m.lead_kind AS kind, m.lead_value AS value, m.on AS on, m.listed AS listed, "
+                       "m.listed_pushed AS listed_pushed, m.listed_kb AS listed_kb, m.folder AS folder, m.live AS live")), None)
     if lead is None:
         raise Refused(f"{store} was not grown from a lead; start one with: uv run python -m lead start")
+    world = world or world_of(lead)
     repos = {r["name"] for r in q("MATCH (r:Repo) RETURN r.name AS name")}
     found_by = {(r["label"], r["key"]): r["id"] for r in q(
         "MATCH (m:Move)-[:FOUND]->(x) RETURN labels(x)[0] AS label, coalesce(x.name, x.key) AS key, m.id AS id ORDER BY m.n DESC")}
@@ -295,6 +362,25 @@ def _frontier(conn, store: str, include_closed: bool, world: World = DEFAULT_WOR
         add("repo", lead["value"], "scan-repo" if path else None,
             f"the lead names it; on disk at {shown(path)}" + (" (a constructed example)" if constructed(path) else "") if path
             else "the lead names it; no repository of that name is on disk, and nothing is cloned", [], "m0", path=shown(path) if path else None)
+    listed: list[str] = []
+    if lead["kind"] == "github":
+        owner, one = github.parse(lead["value"])
+        listed = [] if one else list(lead["listed"] or [])
+        for n, (name, pushed, kb) in enumerate([(one, None, 0)] if one else zip(listed, lead["listed_pushed"] or [""] * len(listed), lead["listed_kb"] or [0] * len(listed))):
+            if name in repos:
+                continue
+            full = f"{owner}/{name}"
+            why = ("the lead names it: a public repository on GitHub" if one else
+                   f"GitHub lists it among {owner}'s public repositories (listed {lead['on']}; forks and archived ones left out, "
+                   f"at most the {github.LISTED} most recently pushed); last pushed {pushed}")
+            if kb > github.MAX_REPO_KB:
+                why += f"; GitHub counts it at {kb / 1024:.0f} MB, over the {github.MAX_REPO_KB // 1024} MB this reads, so it is not downloaded"
+            elif world.folder:
+                why += "; following it downloads it from GitHub into this run's folder (its files are read as data; nothing in it is installed, built or run)"
+            else:
+                why += "; nothing is downloaded in this World"
+            add("repo", full, "scan-repo" if world.folder and kb <= github.MAX_REPO_KB else None, why,
+                [github.url(full)], "m0", github=full, path=None, order=n)
     for d in q("MATCH (c:Account)-[:RUNS]->(d:Deployment) WHERE d.built_from IS NOT NULL "
                "RETURN d.name AS app, d.kind AS kind, d.built_from AS built_from, d.built_from_basis AS basis, d.read AS read, "
                "c.key AS account, c.service AS service, c.org AS org, c.constructed AS constructed, d.status AS status ORDER BY app"):
@@ -323,6 +409,8 @@ def _frontier(conn, store: str, include_closed: bool, world: World = DEFAULT_WOR
               (f", {len(files) - len(counted)} of them tests, benchmarks or spikes" if len(counted) < len(files) else "") + ")"
         if a["searched_on"]:
             why += f"; searched on {a['searched_on']}: {a['note']}"
+        if a["app"] in listed and a["app"] not in repos:
+            why += f"; GitHub's listing of {lead['value']} holds a repository named {a['app']} (repo:{lead['value']}/{a['app']}), not downloaded yet"
         add("app", a["app"], "find-app", why, [f"{f['repo']} {f['evidence']} ({f['via']})" for f in files],
             origin, len(behind({f["key"] for f in counted})), searched=bool(a["searched_on"]))
 
@@ -385,7 +473,8 @@ def _frontier(conn, store: str, include_closed: bool, world: World = DEFAULT_WOR
                 [read["path"]] + [r.replace(what, "the same read") for r, _ in reasons[1:]], origin, len(reasons),
                 snapshot=read["file"], **({"projects": sorted(led)} if read["cloud"] == "vercel" else {}))
 
-    # 5. hostnames the graph holds that a saved public DNS read covers: written in a scanned file, or a name in a zone read
+    # 5. hostnames the graph holds: written in a scanned file, or a name in a zone read. The default World lists only those a
+    #    saved public DNS read covers; a World that reads DNS live lists every public one, and the lead's own hostname
     folded_dns = {r["name"] for r in q("MATCH (n:Resolution) RETURN n.name AS name")}
     dns_reads = {s["host"]: s for s in resolve.saved(world.dns)}
     written: dict[str, list[dict]] = {}
@@ -393,16 +482,24 @@ def _frontier(conn, store: str, include_closed: bool, world: World = DEFAULT_WOR
                "RETURN substring(u.via, 5) AS host, f.key AS key, f.repo AS repo, u.evidence AS evidence ORDER BY host, repo, evidence"):
         written.setdefault(f["host"], []).append(f)
     named = {h["host"]: h["zone"] for h in q("MATCH (z:Zone)-[:HAS_HOST]->(h:Host) WHERE NOT h.name STARTS WITH '_' RETURN h.name AS host, z.name AS zone")}
-    for host in sorted((set(written) | set(named)) & set(dns_reads) - folded_dns):
-        snap, files = dns_reads[host], written.get(host, [])
+    asked = {lead["value"]: "the lead names it"} if lead["kind"] == "host" and world.live_dns else {}
+    held = set(written) | set(named) | set(asked)
+    todo = ({h for h in held if public_name(h)} | (held & set(dns_reads))) - folded_dns if world.live_dns else held & set(dns_reads) - folded_dns
+    for host in sorted(todo):
+        snap, files = dns_reads.get(host), written.get(host, [])
         callers = sorted({f["repo"] for f in files})
         because = (f"{', '.join(callers)} write{'s' if len(callers) == 1 else ''} {host} ({len(files)} file{'s' if len(files) != 1 else ''})" if files
-                   else f"{host} is a name in the zone {named[host]}")
+                   else f"{host} is a name in the zone {named[host]}" if host in named else asked[host])
         origin = min((found_by[("Repo", r)] for r in callers if ("Repo", r) in found_by), key=lambda i: int(i[1:]), default=None) \
-            or found_by.get(("Zone", named.get(host)))
-        add("host", host, "resolve-host", f"{because}; a saved public DNS read of it is held ({snap['by']}, read {snap['read']})",
-            [f"{f['repo']} {f['evidence']}" for f in files] + [shown(world.dns / snap["file"])], origin,
-            len(behind({f["key"] for f in files})), snapshot=snap["file"])
+            or found_by.get(("Zone", named.get(host))) or ("m0" if host in asked else None)
+        if snap:
+            add("host", host, "resolve-host", f"{because}; a saved public DNS read of it is held ({snap['by']}, read {snap['read']})",
+                [f"{f['repo']} {f['evidence']}" for f in files] + [shown(world.dns / snap["file"])], origin,
+                len(behind({f["key"] for f in files})), snapshot=snap["file"])
+        else:
+            add("host", host, "resolve-host", f"{because}; no public DNS read of it is held, so following it makes one now "
+                f"({resolve.RESOLVERS['google'][3]}) and saves it into {shown(world.dns)}",
+                [f"{f['repo']} {f['evidence']}" for f in files], origin, len(behind({f["key"] for f in files})), snapshot=None)
 
     # 6. open questions, by how much rests on each
     for qn in _questions(conn, behind, include_closed):
@@ -414,7 +511,7 @@ def _frontier(conn, store: str, include_closed: bool, world: World = DEFAULT_WOR
             [], None, qn["rests"], searched=bool(qn["looks"]), question_kind=qn["kind"], status=qn["status"],
             command=f"uv run python -m memory --store {store} show {qn['id']}")
 
-    entries.sort(key=lambda e: (e["searched"], not e["follow"] and e["kind"] != "question", ORDER[e["kind"]], -e["rests"], e["id"]))
+    entries.sort(key=lambda e: (e["searched"], not e["follow"] and e["kind"] != "question", ORDER[e["kind"]], -e["rests"], e.get("order", 0), e["id"]))
     return [{"rank": n, **e} for n, e in enumerate(entries, 1)]
 
 
@@ -459,27 +556,89 @@ def _questions(conn, behind, include_closed: bool) -> list[dict]:
 # ---- the commands
 
 def start(kind: str, value: str, store: Path, journal: Path, force: bool = False, today: str | None = None,
-          world: World = DEFAULT_WORLD) -> dict:
+          world: World = DEFAULT_WORLD, token: str | None = None) -> dict:
+    """Empty the store, load provider knowledge only, and record the lead as move m0.
+
+    A github lead (an owner, or owner/repo) needs a World with a folder of its own, and asks GitHub now: for a
+    repository, that it is public and not too large; for an owner, its public repositories, which the journal
+    records so that neither the frontier nor a replay asks again. `token` is a GitHub token: it is sent with those
+    requests and never written anywhere. A run with a folder records the folder in m0, so its World can be found again.
+    """
     check_targets(store, journal)
-    if kind not in ("repo", "host"):
-        raise Refused("a lead is a repo (a directory name on disk) or a host (a domain)")
+    if kind not in ("repo", "host", "github"):
+        raise Refused("a lead is a repo (a directory name on disk), a host (a domain) or github (a public GitHub owner, or owner/repo)")
     if kind == "repo" and value not in on_disk(world):
         raise Refused(f"no repository named {value!r} is on disk under {world.described().replace(', ', ' or ')}; nothing is cloned")
+    if kind == "host" and world.live_dns and not public_name(value):
+        raise Refused(f"{value!r} is not a public hostname, and a live public DNS read is made only of one")
+    if kind == "github" and world.folder is None:
+        raise Refused("a GitHub lead needs a folder of its own to download into (uv run python -m lead start github <owner or owner/repo> --folder <dir>)")
     if journal.exists() and not force:
         raise Refused(f"{shown(journal)} already holds a run; choose another --journal, or pass --force to start it over")
+    entry = {"op": "lead", "id": "m0", "kind": kind, "value": value.lower() if kind == "host" else value, "on": today or date.today().isoformat()}
+    if world.folder is not None:
+        entry.update(folder=shown(world.folder), live=world.live_dns)
+    if kind == "github":
+        entry.update(_github_lead(value, token))
     journal.parent.mkdir(parents=True, exist_ok=True)
     journal.write_text("")
-    entry = memory.append({"op": "lead", "id": "m0", "kind": kind, "value": value.lower() if kind == "host" else value,
-                           "on": today or date.today().isoformat()}, journal)
+    memory.append(entry, journal)
     build(store, [entry], journal, world=world)
     return entry
 
 
-def follow(frontier_id: str, store: Path, today: str | None = None, world: World = DEFAULT_WORLD) -> dict:
-    """Make one move. Returns the journal entry, with `before` and `after` counts and the frontier it left."""
+def _github_lead(value: str, token: str | None) -> dict:
+    """What a github lead records: the repository's own name, or the owner's public repositories as GitHub lists them now."""
+    try:
+        owner, repo = github.parse(value)
+        if repo:
+            return {"value": github.repository(f"{owner}/{repo}", token)["repo"]}
+        got = github.listing(owner, token)
+    except github.Refused as why:
+        raise Refused(str(why)) from None
+    if not got["repos"]:
+        raise Refused(f"GitHub lists no public repositories of {got['owner']} that are not forks or archived")
+    return {"value": got["owner"], "listed": got["repos"], "listing": {k: got[k] for k in ("seen", "forks", "archived")}}
+
+
+def _download(full: str, world: World, token: str | None) -> tuple[str, dict, list[str]]:
+    """Download a public GitHub repository into the World's folder. Returns its path, what the journal records, and what to say."""
+    if world.folder is None:
+        raise Refused(f"nothing is downloaded in this World, so github.com/{full} is not")
+    name, into = full.split("/")[1], world.folder / "repos"
+    clash = [Path(p) for pattern in world.repos for p in glob.glob(pattern)
+             if Path(p).name == name and Path(p).is_dir() and not Path(p).resolve().is_relative_to(into.resolve())]
+    if clash:
+        raise Refused(f"a repository named {name} is already on disk at {shown(clash[0])}; two repositories of one name cannot be "
+                      f"told apart, so github.com/{full} is not downloaded")
+    into.mkdir(parents=True, exist_ok=True)
+    try:
+        got = github.download(full, into / name, token)
+    except github.Refused as why:
+        raise Refused(str(why)) from None
+    path = shown(into / name)
+    said = [f"downloaded github.com/{got['repo']} at commit {(got['commit'] or 'unknown')[:12]} into {path}: {got['files']} files, "
+            f"{got['bytes'] / 1e6:.1f} MB unpacked; nothing in it was installed, built or run"]
+    if got["left_out"]:
+        said.append("left out: " + ", ".join(f"{kind} ({n})" for kind, n in got["left_out"].items()))
+    if got["stopped"]:
+        said.append(f"{got['stopped']}: the rest was not unpacked, so the scan covers only part of the repository")
+    if not token:
+        said.append(f"note: {github.NO_TOKEN}")
+    return path, got, said
+
+
+def follow(frontier_id: str, store: Path, today: str | None = None, world: World | None = None, token: str | None = None) -> dict:
+    """Make one move. Returns the journal entry, with `before` and `after` counts and the frontier it left.
+
+    `world` defaults to the one the run was started in. `token` is a GitHub token for a download: it is sent to
+    api.github.com and never written anywhere.
+    """
     check_targets(store)
     journal = journal_of(store)
     check_targets(store, journal)
+    entries = read_journal(journal)
+    world = world or world_of(entries[0] if entries else {})
     before = frontier(store, world=world)
     entry = next((e for e in before if e["id"] == frontier_id), None)
     if entry is None:
@@ -490,12 +649,16 @@ def follow(frontier_id: str, store: Path, today: str | None = None, world: World
         raise Refused(f"{frontier_id}: {entry['why']}")
     if entry["searched"]:
         raise Refused(f"{frontier_id} was already searched and no repository on disk declares it: {entry['why']}")
-    entries = read_journal(journal)
     move = {"op": "move", "id": f"m{len(moves_of(entries))}", "move": entry["move"], "target": frontier_id.split(":", 1)[1],
             "frontier": frontier_id, "from": entry["from"], "why": entry["why"], "evidence": entry["evidence"],
             "on": today or date.today().isoformat()}
     said: list[str] = []
-    if entry["move"] == "scan-repo":
+    if entry["move"] == "scan-repo" and entry.get("github"):
+        move["path"], move["github"], more = _download(entry["github"], world, token)
+        if move["github"]["stopped"]:
+            move["note"] = f"{move['github']['stopped']}; the rest of the repository was not unpacked"
+        said += more
+    elif entry["move"] == "scan-repo":
         move["path"] = entry["path"]
     elif entry["move"] == "find-app":
         declared, searched = declared_on_disk(move["target"], world)
@@ -520,6 +683,14 @@ def follow(frontier_id: str, store: Path, today: str | None = None, world: World
             move["projects"] = entry["projects"]
             what = f"the project{'s' if len(entry['projects']) != 1 else ''} {', '.join(entry['projects'])} from"
         said.append(f"folded in {what} {read['path']}: {read['service']} {read['org']}, {provenance(read)} ({kept(read)})")
+    elif entry["move"] == "resolve-host" and entry["snapshot"] is None:
+        if not world.live_dns or not public_name(move["target"]):
+            raise Refused(f"{frontier_id}: no public DNS read of it is held, and this World makes no new one")
+        snap = live_read(move["target"], today)
+        path = resolve.save(snap, Path(world.dns))
+        move.update(snapshot=path.name, read=snap["read"], new_read=True)
+        said.append(f"made a public DNS read of {move['target']}: {snap['by']}, read {snap['read']}; saved to {shown(path)}")
+        said.append(f"it shows: {resolve.summary(snap, Seed.load(DEFAULT_SEED))}")
     elif entry["move"] == "resolve-host":
         snap = next(s for s in resolve.saved(world.dns) if s["file"] == entry["snapshot"])
         move.update(snapshot=snap["file"], read=snap["read"])
@@ -535,14 +706,19 @@ def follow(frontier_id: str, store: Path, today: str | None = None, world: World
             "new_frontier": [e["id"] for e in after if e["id"] not in {b["id"] for b in before}]}
 
 
-def replay(journal: Path, store: Path, world: World = DEFAULT_WORLD) -> dict:
-    """Rebuild a store from a journal. The journal is read and not written: the memory appends to a copy."""
+def replay(journal: Path, store: Path, world: World | None = None) -> dict:
+    """Rebuild a store from a journal. The journal is read and not written: the memory appends to a copy.
+
+    `world` defaults to the one the run was started in. Nothing is downloaded or read from the network: a
+    repository the run downloaded, and a DNS read it made, are read from where the run saved them.
+    """
     check_targets(store)
     if not Path(journal).is_file():
         raise Refused(f"no journal at {shown(journal)}")
     entries = read_journal(journal)
     if not entries or entries[0].get("op") != "lead":
         raise Refused(f"{shown(journal)} does not begin with a lead; it is not a run's journal")
+    world = world or world_of(entries[0])
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / Path(journal).name
         copy.write_text(Path(journal).read_text(encoding="utf-8"), encoding="utf-8")
