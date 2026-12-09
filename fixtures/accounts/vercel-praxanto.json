@@ -1,0 +1,98 @@
+{
+ "service": "Vercel",
+ "cloud": "vercel",
+ "org": "praxanto",
+ "read": "2026-12-09",
+ "by": "constructed for the Praxanto example; no such account exists",
+ "constructed": true,
+ "about": "A constructed example, written by hand on 9 December 2026 for the Praxanto stack (fixtures/reference-stack/SPEC.md). No such account, zone, app or project exists, and nothing here was read from a provider. It has the shape of a saved read so that the lead can follow it with no network and no key.",
+ "asked": {
+  "domains": [
+   "praxanto.example",
+   "www.praxanto.example",
+   "pro.praxanto.example"
+  ],
+  "projects": [],
+  "repos": []
+ },
+ "found_nothing_for": {
+  "domains": [],
+  "projects": [],
+  "repos": []
+ },
+ "projects": [
+  {
+   "name": "praxanto-clinic",
+   "found_by": [
+    "the domain pro.praxanto.example"
+   ],
+   "built_from": "praxanto/praxanto-web",
+   "built_from_basis": "the project's git link (root directory apps/clinic)",
+   "branch": "main",
+   "paused": null,
+   "default_region": "cdg1",
+   "domains": [
+    {
+     "name": "praxanto-clinic.vercel.app",
+     "redirect": null
+    },
+    {
+     "name": "pro.praxanto.example",
+     "redirect": null
+    }
+   ],
+   "env_names": [
+    "VITE_CLERK_PUBLISHABLE_KEY"
+   ],
+   "production": {
+    "at": "2026-12-08",
+    "state": "READY",
+    "commit": "a71e0c4d92b3",
+    "source": "git",
+    "dirty": null,
+    "regions": [
+     "cdg1"
+    ]
+   }
+  },
+  {
+   "name": "praxanto-patient",
+   "found_by": [
+    "the domain praxanto.example",
+    "the domain www.praxanto.example"
+   ],
+   "built_from": "praxanto/praxanto-web",
+   "built_from_basis": "the project's git link (root directory apps/patient)",
+   "branch": "main",
+   "paused": null,
+   "default_region": "cdg1",
+   "domains": [
+    {
+     "name": "praxanto-patient.vercel.app",
+     "redirect": null
+    },
+    {
+     "name": "praxanto.example",
+     "redirect": null
+    },
+    {
+     "name": "www.praxanto.example",
+     "redirect": "praxanto.example"
+    }
+   ],
+   "env_names": [
+    "VITE_CLERK_PUBLISHABLE_KEY"
+   ],
+   "production": {
+    "at": "2026-12-08",
+    "state": "READY",
+    "commit": "a71e0c4d92b3",
+    "source": "git",
+    "dirty": null,
+    "regions": [
+     "cdg1"
+    ]
+   }
+  }
+ ]
+}

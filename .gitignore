@@ -26,3 +26,7 @@ stack.live.auth-token
 # Stores an agent grows from one lead (python -m lead); rebuilt from the run's journal under runs/
 grown.live/
 runs/*.live/
+
+# The scratch runs the README (runs/mine.*) and agent/START.md (runs/stage.*) suggest; kept runs are named
+runs/mine.jsonl
+runs/stage.jsonl

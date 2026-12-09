@@ -581,7 +581,7 @@ def memory(conn, ws: dict | None = None) -> None:
 ACCOUNTS = """
 MATCH (c:Account)-[:WITH]->(s:Service) OPTIONAL MATCH (c)-[:RUNS]->(d:Deployment)
 WITH c, s, count(d) AS apps OPTIONAL MATCH (c)-[:HOLDS]->(z:Zone) OPTIONAL MATCH (z)-[:HAS_HOST]->(h:Host)
-RETURN c.org AS org, s.name AS service, c.read AS read, c.by AS by, apps, count(DISTINCT z) AS zones, count(DISTINCT h) AS hosts
+RETURN c.org AS org, s.name AS service, c.read AS read, c.by AS by, c.constructed AS constructed, apps, count(DISTINCT z) AS zones, count(DISTINCT h) AS hosts
 ORDER BY service, org
 """
 ZONES = "MATCH (z:Zone) RETURN z.name AS zone, z.mail AS mail, z.senders AS senders ORDER BY zone"
@@ -772,7 +772,7 @@ def account(conn, ws: dict | None = None) -> None:
     for c in accounts:
         holds = f"{c['zones']} zones, {c['hosts']} hostnames" + (f", {c['apps']} Pages projects" if c["apps"] else "") if c["zones"] else f"{c['apps']} {'projects' if c['service'] == 'Vercel' else 'apps'}"
         part = "" if c["whole"] else "; of this account, only the zones this workspace holds"
-        print(f"    {c['service']} {'account' if c['zones'] else 'team' if c['service'] == 'Vercel' else 'organisation'} {c['org']}: {holds}, {c['by']}, read {c['read']}{part}")
+        print(f"    {c['service']} {'account' if c['zones'] else 'team' if c['service'] == 'Vercel' else 'organisation'} {c['org']}: {holds}, {c['by']}, {'written' if c['constructed'] else 'read'} {c['read']}{part}")
     rows = ask(conn, OBSERVED, None, ws)
     print("\n  Running, and declared by a scanned repository:")
     for d in (d for d in rows if d["repos"]):
@@ -964,7 +964,8 @@ def _read(s: dict) -> str:
         holds = f"zone{'s' if len(a['zones']) != 1 else ''} {', '.join(a['zones'])}" if a["zones"] else \
             _n(len(a["apps"]), "project" if unit == "team" else "app")
         loose = "" if a["held"] else "; held by no workspace"
-        out.append(f"{unit} {a['org']} ({holds}), read {a['read']} by {a['by']}{loose}")
+        out.append(f"{unit} {a['org']} ({holds}), {a['by']}, written {a['read']}{loose}" if a.get("constructed") else
+                   f"{unit} {a['org']} ({holds}), read {a['read']} by {a['by']}{loose}")
     return "; ".join(out)
 
 
