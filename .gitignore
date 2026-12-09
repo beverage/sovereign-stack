@@ -30,3 +30,6 @@ runs/*.live/
 # The scratch runs the README (runs/mine.*) and agent/START.md (runs/stage.*) suggest; kept runs are named
 runs/mine.jsonl
 runs/stage.jsonl
+
+# Investigations a local serve.py --data grows, each in a folder of its own (investigations.py)
+investigations/

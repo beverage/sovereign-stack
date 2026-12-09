@@ -4,12 +4,14 @@ The journal is the source and the store is what it produces: `follow` checks a m
 the run's journal and rebuilds the store from the whole journal. Repositories are parsed as data; nothing
 in them is run. Account and DNS reads are only ever the saved files under account/snapshots/ (and, for a
 constructed example, fixtures/accounts/, labelled as constructed), and public DNS reads the saved files
-under resolve/reads/.
+under resolve/reads/. Those are the default World; an investigation (investigations.py) has its own.
 """
 from __future__ import annotations
 
+import glob
 import json
 import tempfile
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
@@ -50,11 +52,30 @@ def shown(path: Path) -> str:
     return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
 
 
-def on_disk() -> dict[str, Path]:
-    """Repositories that can be found: directories under demo-repos/ and fixtures/*/. A name two directories share is left out."""
+@dataclass(frozen=True)
+class World:
+    """Where a run may look: the folders its repositories are found in, and the folders its saved reads are read from.
+
+    The default is this repository's own folders, as the command line has always used them. An investigation
+    (investigations.py, for serve.py --data) has its own: its folder and fixtures/, and never account/snapshots/
+    or demo-repos/, which hold the owner's real account reads and cloned private repositories.
+    """
+    repos: tuple[str, ...]      # glob patterns, absolute, each matching repository directories
+    accounts: tuple[Path, ...]  # folders of saved account reads, real reads before a constructed example's
+    dns: Path                   # the folder of saved public DNS reads
+
+    def described(self) -> str:
+        return ", ".join(shown(Path(p)) for p in self.repos)
+
+
+DEFAULT_WORLD = World(repos=tuple(str(ROOT / p) for p in ON_DISK), accounts=(SNAPSHOTS, CONSTRUCTED), dns=resolve.READS)
+
+
+def on_disk(world: World = DEFAULT_WORLD) -> dict[str, Path]:
+    """Repositories that can be found: by default directories under demo-repos/ and fixtures/*/. A name two directories share is left out."""
     seen: dict[str, list[Path]] = {}
-    for pattern in ON_DISK:
-        for folder in sorted(p for p in ROOT.glob(pattern) if p.is_dir() and not p.name.startswith(".")):
+    for pattern in world.repos:
+        for folder in sorted(p for p in map(Path, glob.glob(pattern)) if p.is_dir() and not p.name.startswith(".")):
             seen.setdefault(folder.name, []).append(folder)
     return {name: where[0] for name, where in seen.items() if len(where) == 1}
 
@@ -67,9 +88,9 @@ def labelled(name: str, path: Path | str | None) -> str:
     return f"{name} (a constructed example)" if path is not None and constructed(path) else name
 
 
-def declared_on_disk(app: str) -> tuple[list[tuple[str, str, int]], int]:
+def declared_on_disk(app: str, world: World = DEFAULT_WORLD) -> tuple[list[tuple[str, str, int]], int]:
     """Repositories on disk whose deploy files declare the Fly app: (repository, file, line). Files are parsed, nothing is run."""
-    found, repos = [], on_disk()
+    found, repos = [], on_disk(world)
     for name, root in repos.items():
         for path in (p for p in walk(root) if FLY_CONFIG.match(p.name)):
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -79,10 +100,10 @@ def declared_on_disk(app: str) -> tuple[list[tuple[str, str, int]], int]:
     return found, len(repos)
 
 
-def saved_reads() -> list[dict]:
+def saved_reads(world: World = DEFAULT_WORLD) -> list[dict]:
     """The saved account reads, each with the name of its file and its path: real reads, then a constructed example's."""
     reads = [{**json.loads(p.read_text()), "file": p.name, "path": shown(p)}
-             for folder in (SNAPSHOTS, CONSTRUCTED) for p in sorted(folder.glob("*.json"))]
+             for folder in world.accounts for p in sorted(Path(folder).glob("*.json"))]
     names = [r["file"] for r in reads]
     if len(set(names)) < len(names):
         raise Refused(f"two saved reads share a file name ({', '.join(sorted({n for n in names if names.count(n) > 1}))}); a move names a read by its file")
@@ -135,11 +156,12 @@ def journal_of(store: Path) -> Path:
     return ROOT / row["journal"]
 
 
-def build(store: Path, entries: list[dict], journal: Path, record: Path | None = None) -> None:
+def build(store: Path, entries: list[dict], journal: Path, record: Path | None = None, world: World = DEFAULT_WORLD) -> None:
     """Rebuild the store from the journal: seed, repositories followed, saved reads followed, memory, then the moves themselves.
 
     `journal` is where the memory appends the questions the store raises; `record` is the path written on the
-    first move as the run's journal (the same file, except in a replay, which appends to a copy).
+    first move as the run's journal (the same file, except in a replay, which appends to a copy). `world` is where
+    the saved reads the moves name are found.
     """
     seed = Seed.load(DEFAULT_SEED)
     moves = moves_of(entries)
@@ -149,11 +171,11 @@ def build(store: Path, entries: list[dict], journal: Path, record: Path | None =
         scanned = load_repos(conn, seed, [ROOT / m["path"] for m in moves if m.get("path")], say=quiet)
         load_links(conn, scanned, say=quiet)
         with tempfile.TemporaryDirectory() as tmp:
-            for snap in _followed_reads(moves):
+            for snap in _followed_reads(moves, world):
                 snap.pop("path", None)
                 (Path(tmp) / snap.pop("file")).write_text(json.dumps(snap))
             sync_account(conn, seed, folder=Path(tmp), stated=Path(tmp) / "no-statements.json")
-        resolve.sync(conn, seed, only={m["target"] for m in moves if m.get("move") == "resolve-host"})
+        resolve.sync(conn, seed, folder=world.dns, only={m["target"] for m in moves if m.get("move") == "resolve-host"})
         connectors.sync(conn)
         memory.sync(conn, seed, journal=Path(journal))
         _write_moves(conn, moves, shown(record or journal))
@@ -161,9 +183,9 @@ def build(store: Path, entries: list[dict], journal: Path, record: Path | None =
         conn.close()
 
 
-def _followed_reads(moves: list[dict]) -> list[dict]:
+def _followed_reads(moves: list[dict], world: World = DEFAULT_WORLD) -> list[dict]:
     """The saved reads the moves folded in. A DNS read is cut down to the zones that were followed."""
-    reads = {r["file"]: r for r in saved_reads()}
+    reads = {r["file"]: r for r in saved_reads(world)}
     out: dict[str, dict] = {}
     for m in moves:
         if m.get("move") == "read-account" and "projects" in m:
@@ -240,16 +262,16 @@ def counts(store: Path) -> dict:
 
 # ---- the frontier
 
-def frontier(store: Path, include_closed: bool = False) -> list[dict]:
+def frontier(store: Path, include_closed: bool = False, world: World = DEFAULT_WORLD) -> list[dict]:
     """What could be followed next, read from the graph, ranked."""
     conn = relate.connect(str(store), read_only=True)
     try:
-        return _frontier(conn, shown(store), include_closed)
+        return _frontier(conn, shown(store), include_closed, world)
     finally:
         conn.close()
 
 
-def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
+def _frontier(conn, store: str, include_closed: bool, world: World = DEFAULT_WORLD) -> list[dict]:
     q = lambda cypher, **params: [dict(r) for r in conn.execute(cypher, params)]
     lead = next(iter(q("MATCH (m:Move {id: 'm0'}) RETURN m.lead_kind AS kind, m.lead_value AS value")), None)
     if lead is None:
@@ -257,7 +279,7 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
     repos = {r["name"] for r in q("MATCH (r:Repo) RETURN r.name AS name")}
     found_by = {(r["label"], r["key"]): r["id"] for r in q(
         "MATCH (m:Move)-[:FOUND]->(x) RETURN labels(x)[0] AS label, coalesce(x.name, x.key) AS key, m.id AS id ORDER BY m.n DESC")}
-    disk, reads, behind = on_disk(), saved_reads(), _behind(conn)
+    disk, reads, behind = on_disk(world), saved_reads(world), _behind(conn)
     entries: list[dict] = []
 
     def add(kind: str, name: str, move: str | None, why: str, evidence: list[str], origin: str | None, rests: int = 0, **more) -> None:
@@ -365,7 +387,7 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
 
     # 5. hostnames the graph holds that a saved public DNS read covers: written in a scanned file, or a name in a zone read
     folded_dns = {r["name"] for r in q("MATCH (n:Resolution) RETURN n.name AS name")}
-    dns_reads = {s["host"]: s for s in resolve.saved()}
+    dns_reads = {s["host"]: s for s in resolve.saved(world.dns)}
     written: dict[str, list[dict]] = {}
     for f in q("MATCH (f:File)-[u:USES]->(s:Service {kind: 'hosted'}) WHERE u.via STARTS WITH 'host ' AND NOT f.test AND NOT f.probe "
                "RETURN substring(u.via, 5) AS host, f.key AS key, f.repo AS repo, u.evidence AS evidence ORDER BY host, repo, evidence"):
@@ -379,7 +401,7 @@ def _frontier(conn, store: str, include_closed: bool) -> list[dict]:
         origin = min((found_by[("Repo", r)] for r in callers if ("Repo", r) in found_by), key=lambda i: int(i[1:]), default=None) \
             or found_by.get(("Zone", named.get(host)))
         add("host", host, "resolve-host", f"{because}; a saved public DNS read of it is held ({snap['by']}, read {snap['read']})",
-            [f"{f['repo']} {f['evidence']}" for f in files] + [f"resolve/reads/{snap['file']}"], origin,
+            [f"{f['repo']} {f['evidence']}" for f in files] + [shown(world.dns / snap["file"])], origin,
             len(behind({f["key"] for f in files})), snapshot=snap["file"])
 
     # 6. open questions, by how much rests on each
@@ -436,28 +458,29 @@ def _questions(conn, behind, include_closed: bool) -> list[dict]:
 
 # ---- the commands
 
-def start(kind: str, value: str, store: Path, journal: Path, force: bool = False, today: str | None = None) -> dict:
+def start(kind: str, value: str, store: Path, journal: Path, force: bool = False, today: str | None = None,
+          world: World = DEFAULT_WORLD) -> dict:
     check_targets(store, journal)
     if kind not in ("repo", "host"):
         raise Refused("a lead is a repo (a directory name on disk) or a host (a domain)")
-    if kind == "repo" and value not in on_disk():
-        raise Refused(f"no repository named {value!r} is on disk under {' or '.join(ON_DISK)}; nothing is cloned")
+    if kind == "repo" and value not in on_disk(world):
+        raise Refused(f"no repository named {value!r} is on disk under {world.described().replace(', ', ' or ')}; nothing is cloned")
     if journal.exists() and not force:
         raise Refused(f"{shown(journal)} already holds a run; choose another --journal, or pass --force to start it over")
     journal.parent.mkdir(parents=True, exist_ok=True)
     journal.write_text("")
     entry = memory.append({"op": "lead", "id": "m0", "kind": kind, "value": value.lower() if kind == "host" else value,
                            "on": today or date.today().isoformat()}, journal)
-    build(store, [entry], journal)
+    build(store, [entry], journal, world=world)
     return entry
 
 
-def follow(frontier_id: str, store: Path, today: str | None = None) -> dict:
+def follow(frontier_id: str, store: Path, today: str | None = None, world: World = DEFAULT_WORLD) -> dict:
     """Make one move. Returns the journal entry, with `before` and `after` counts and the frontier it left."""
     check_targets(store)
     journal = journal_of(store)
     check_targets(store, journal)
-    before = frontier(store)
+    before = frontier(store, world=world)
     entry = next((e for e in before if e["id"] == frontier_id), None)
     if entry is None:
         raise Refused(f"{frontier_id} is not on the frontier of {shown(store)} (list it: uv run python -m lead frontier --store {shown(store)})")
@@ -475,9 +498,9 @@ def follow(frontier_id: str, store: Path, today: str | None = None) -> dict:
     if entry["move"] == "scan-repo":
         move["path"] = entry["path"]
     elif entry["move"] == "find-app":
-        declared, searched = declared_on_disk(move["target"])
-        disk = on_disk()
-        said.append(f"searched the deploy files of {searched} repositories on disk ({', '.join(ON_DISK)}); nothing was run")
+        declared, searched = declared_on_disk(move["target"], world)
+        disk = on_disk(world)
+        said.append(f"searched the deploy files of {searched} repositories on disk ({world.described()}); nothing was run")
         if len({repo for repo, _, _ in declared}) == 1:
             repo, file, line = declared[0]
             move["path"] = shown(disk[repo])
@@ -490,7 +513,7 @@ def follow(frontier_id: str, store: Path, today: str | None = None) -> dict:
                             "which repository is behind the address is not known, so none was scanned")
             said.append(f"found nothing: {move['note']}. Nobody has looked beyond the disk")
     elif entry["move"] in ("read-zone", "read-account"):
-        read = next(r for r in saved_reads() if r["file"] == entry["snapshot"])
+        read = next(r for r in saved_reads(world) if r["file"] == entry["snapshot"])
         move.update(snapshot=read["file"], read=read["read"], account=f"{read['cloud']}:{read['org']}")
         what = f"the zone {move['target']} from" if entry["move"] == "read-zone" else "all of"
         if "projects" in entry:
@@ -498,21 +521,21 @@ def follow(frontier_id: str, store: Path, today: str | None = None) -> dict:
             what = f"the project{'s' if len(entry['projects']) != 1 else ''} {', '.join(entry['projects'])} from"
         said.append(f"folded in {what} {read['path']}: {read['service']} {read['org']}, {provenance(read)} ({kept(read)})")
     elif entry["move"] == "resolve-host":
-        snap = next(s for s in resolve.saved() if s["file"] == entry["snapshot"])
+        snap = next(s for s in resolve.saved(world.dns) if s["file"] == entry["snapshot"])
         move.update(snapshot=snap["file"], read=snap["read"])
-        said.append(f"folded in resolve/reads/{snap['file']}: {snap['by']}, read {snap['read']} (a saved read; no new read was made)")
+        said.append(f"folded in {shown(world.dns / snap['file'])}: {snap['by']}, read {snap['read']} (a saved read; no new read was made)")
         said.append(f"it shows: {resolve.summary(snap, Seed.load(DEFAULT_SEED))}")
     if move.get("path"):
         move["found"] = [Path(move["path"]).name]
     was = counts(store)
     memory.append(move, journal)
-    build(store, entries + [move], journal)
-    after = frontier(store)
+    build(store, entries + [move], journal, world=world)
+    after = frontier(store, world=world)
     return {"move": move, "said": said, "before": was, "after": counts(store),
             "new_frontier": [e["id"] for e in after if e["id"] not in {b["id"] for b in before}]}
 
 
-def replay(journal: Path, store: Path) -> dict:
+def replay(journal: Path, store: Path, world: World = DEFAULT_WORLD) -> dict:
     """Rebuild a store from a journal. The journal is read and not written: the memory appends to a copy."""
     check_targets(store)
     if not Path(journal).is_file():
@@ -523,7 +546,7 @@ def replay(journal: Path, store: Path) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / Path(journal).name
         copy.write_text(Path(journal).read_text(encoding="utf-8"), encoding="utf-8")
-        build(store, entries, copy, record=journal)
+        build(store, entries, copy, record=journal, world=world)
         added = len(read_journal(copy)) - len(entries)
     return {"moves": len(moves_of(entries)) - 1, "counts": counts(store), "questions_not_in_journal": added}
 

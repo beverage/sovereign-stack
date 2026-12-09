@@ -29,12 +29,19 @@ reached by any name has nothing behind it that such a page could reach. `--relat
 Neo4j's Query API (everything under /db/, and the discovery document a client asks for at / with
 `Accept: application/json`) to a `relate serve --http` on the same machine, so the pages and the
 query API share one address and one port.
+
+`--data DIR` turns on investigations (investigations.py): /me lists them and starts one from a lead, and
+each is served at /i/<id>/ from a store of its own, with the same page. It is for this machine only for
+now: one person, no sign-in, and a server that listens beyond loopback refuses it, until sign-in with
+GitHub is built (docs/plans/hosted-accounts.md, B3). A form is accepted only from this server's own
+pages, so another web page cannot start or delete an investigation here.
 """
 from __future__ import annotations
 
 import argparse
 import datetime
 import hashlib
+import html
 import http.client
 import ipaddress
 import json
@@ -48,6 +55,7 @@ from urllib.parse import parse_qs, urlsplit
 import relate
 
 import blast
+import investigations
 import map as map_page  # the data of Where it runs, not the built-in
 
 HERE = Path(__file__).resolve().parent
@@ -164,8 +172,135 @@ class Feed:
                     ',"data":' + (self.body if fresh else "null") + "}")
 
 
-def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None) -> type[BaseHTTPRequestHandler]:
+# ---- investigations (--data): the same page, at /i/<id>/, and the page that lists them, /me
+
+LOCAL = "local"  # the one person an investigation belongs to on a server for this machine only
+FORM = 4096      # a form here is a word or two; a body past this is refused
+
+# Additions to the page's header when investigations are on: the brand leads home, and a crumb or a link on the right.
+SHELL_STYLE = """<style>
+  #top a.brand { flex: none; color: inherit; text-decoration: none; white-space: nowrap; }
+  #top nav, #top nav a { flex: none; white-space: nowrap; }
+  #top .crumb { align-self: center; flex: 0 1 auto; min-width: 0; max-width: 40ch; margin-left: -14px; color: var(--text-2); font-size: 12.5px;
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #top .crumb b { color: var(--text); font-weight: 600; }
+  #top a.build { align-self: center; flex: none; color: var(--text); font-size: 12.5px; text-decoration: none;
+                 border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; }
+  #top a.build:hover { border-color: var(--text-2); }
+  @media (max-width: 599px) { #top .crumb { display: none; } }
+</style>
+</head>"""
+
+
+def shell(crumb: str = "", right: str = "", title: str | None = None) -> bytes:
+    """The page's template with the header additions for investigations. Everything passed in is already escaped."""
+    page = (HERE / "index.template.html").read_text(encoding="utf-8")
+    for old, new in (("</head>", SHELL_STYLE),
+                     ('<span class="brand">sovereign-stack</span>', '<a class="brand" href="/">sovereign-stack</a>' + crumb),
+                     ('<span class="grow"></span>', '<span class="grow"></span>' + right),
+                     ("<title>What breaks if it goes dark</title>", f"<title>{title} · sovereign-stack</title>" if title else None)):
+        if new is not None:
+            assert page.count(old) == 1, f"index.template.html no longer has exactly one {old!r}"
+            page = page.replace(old, new, 1)
+    return page.encode("utf-8")
+
+
+def lead_words(meta: dict) -> str:
+    what = "the domain" if meta["kind"] == "host" else "the repository"
+    return f"{what} {meta['value']}"
+
+
+ME_STYLE = """
+  :root { color-scheme: dark; --surface: #191919; --line: #3a3a3a; --text: #efefef; --text-2: #9c9c9c; --eu: #338ced; --out: #e76624; }
+  :root[data-theme="light"] { color-scheme: light; --surface: #ffffff; --line: #d9d9d9; --text: #191919; --text-2: #666666; --eu: #257de0; --out: #f47230; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #top { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  #top a.brand { color: inherit; text-decoration: none; font-weight: 650; }
+  #top .crumb { color: var(--text-2); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 15px; margin: 36px 0 12px; }
+  p { margin: 0 0 10px; }
+  .lede { color: var(--text-2); max-width: 62ch; }
+  .note { color: var(--text-2); font-size: 12.5px; }
+  .refused { border: 1px solid var(--out); border-radius: 8px; padding: 10px 12px; margin: 18px 0 0; }
+  .demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .demo { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .demo h3 { font-size: 14px; margin: 0; }
+  .demo p { color: var(--text-2); margin: 0; }
+  .demo .tag { font-size: 12px; color: var(--text-2); }
+  .demo form { margin-top: auto; }
+  button { font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 5px 12px; cursor: pointer; }
+  button:hover { border-color: var(--text-2); }
+  button.primary { border-color: var(--eu); }
+  button.quiet { color: var(--text-2); font-size: 12.5px; padding: 3px 9px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+  th { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  td.n { font-variant-numeric: tabular-nums; }
+  td a { color: var(--text); }
+  td form { margin: 0; text-align: right; }
+"""
+
+
+def me_page(rows: list[dict], data: Path, local: bool, refused: str | None = None) -> bytes:
+    """The list of the owner's investigations, and the demos to start one from. Every value is escaped here."""
+    e = html.escape
+    demos = "".join(
+        f'<div class="demo"><h3>{e(d["title"])}</h3><p>{e(d["about"])}</p>'
+        f'<span class="tag">A constructed example: no such company or account exists.</span>'
+        f'<form method="post" action="/i"><input type="hidden" name="demo" value="{e(key)}">'
+        f'<button class="primary" type="submit">Start from {e(d["value"])}</button></form></div>'
+        for key, d in investigations.DEMOS.items())
+    if rows:
+        body = "".join(
+            f'<tr><td><a href="/i/{e(m["id"])}/">{e(m["title"])}</a></td><td>{e(lead_words(m))}</td>'
+            f'<td class="n">{m["moves"]}</td><td class="n">{e(m["started"][:16].replace("T", " "))} UTC</td>'
+            f'<td><form method="post" action="/i/{e(m["id"])}/delete"><button class="quiet" type="submit" '
+            f'aria-label="Delete {e(m["title"])}">Delete</button></form></td></tr>'
+            for m in rows)
+        table = ('<table><thead><tr><th scope="col">Investigation</th><th scope="col">Lead</th><th scope="col">Moves</th>'
+                 f'<th scope="col">Started</th><th scope="col"><span class="sr-only">Delete</span></th></tr></thead><tbody>{body}</tbody></table>')
+    else:
+        table = '<p class="note">None yet. Start one above.</p>'
+    folder = data.relative_to(HERE).as_posix() + "/" if data.is_relative_to(HERE) else str(data)
+    where = (f"On this machine, each investigation is a folder under <code>{e(folder)}</code>: its journal, its store, and what it read."
+             if local else "")
+    page = f"""<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your investigations · sovereign-stack</title>
+<script>try {{ const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; }} catch (e) {{}}</script>
+<style>{ME_STYLE}  .sr-only {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }}
+</style>
+</head>
+<body>
+<header id="top"><a class="brand" href="/">sovereign-stack</a><span class="crumb">· Your investigations</span></header>
+<main>
+<h1>Build your own graph</h1>
+<p class="lede">An investigation starts from one lead and grows one checked move at a time. It has a store of its own,
+and it reads only what it finds and the constructed examples.</p>
+{f'<p class="refused" role="alert">{e(refused)}</p>' if refused else ''}
+<h2>Start one</h2>
+<div class="demos">{demos}</div>
+<h2>Your investigations</h2>
+{table}
+<p class="note" style="margin-top:14px">{where}</p>
+</main>
+</body>
+</html>
+"""
+    return page.encode("utf-8")
+
+
+def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
+            data: Path | None = None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
+    rooms: dict[str, dict[str, Feed]] = {}  # an investigation's two feeds, by its id, made when its page first asks
+    rooms_lock = threading.Lock()
     pages = {"/": "index.template.html", "/index.html": "index.template.html",
              "/blast.html": "blast.html", "/map.html": "map.html"}  # the old addresses: redirects to a view
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -233,6 +368,89 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             if upstream and self.path.startswith("/db/"):
                 self.forward()
+            elif data is not None and (self.path == "/i" or self.path.startswith("/i/")):
+                self.act()
+            else:
+                self.send(404, "text/plain; charset=utf-8", b"not here\n")
+
+        # ---- investigations
+
+        def owner(self) -> str:
+            return LOCAL  # one person, on this machine; sign-in will name who it is
+
+        def from_here(self) -> bool:
+            """A form sent by this server's own pages: same origin, as the browser says."""
+            site = self.headers.get("Sec-Fetch-Site")
+            if site is not None and site not in ("same-origin", "none"):
+                return False
+            origin = self.headers.get("Origin")
+            return origin is None or urlsplit(origin).netloc == self.headers.get("Host")
+
+        def form(self) -> dict[str, str] | None:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return None
+            if not 0 <= length <= FORM:
+                return None
+            fields = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+            return {k: v[0] for k, v in fields.items()}
+
+        def see_other(self, where: str) -> None:
+            self.send(303, "text/plain; charset=utf-8", b"", Location=where)
+
+        def act(self) -> None:
+            """POST /i (start an investigation) and POST /i/<id>/delete."""
+            if not self.from_here():
+                self.send(403, "text/plain; charset=utf-8", b"a form here is accepted only from this server's own pages\n")
+                return
+            fields = self.form()
+            if fields is None:
+                self.send(413, "text/plain; charset=utf-8", b"a form of up to 4 KiB, with a Content-Length\n")
+                return
+            if self.path == "/i":
+                try:
+                    meta = investigations.start_demo(data, self.owner(), fields.get("demo", ""), limit=None if not public else 5)
+                except investigations.Refused as why:
+                    self.send(409, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public, str(why)))
+                    return
+                print(f"{datetime.datetime.now():%H:%M:%S}  started {meta['id']}: {meta['title']}", flush=True)
+                self.see_other(f"/i/{meta['id']}/")
+                return
+            parts = self.path.split("/")  # ['', 'i', '<id>', 'delete']
+            if len(parts) == 4 and parts[3] == "delete" and investigations.remove(data, self.owner(), parts[2]):
+                with rooms_lock:
+                    rooms.pop(parts[2], None)
+                self.see_other("/me")
+            else:
+                self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
+
+        def investigation(self, url) -> None:
+            """GET /i/<id>/ (the page), /i/<id>/blast.json and /i/<id>/map.json (its data)."""
+            parts = url.path.split("/")  # ['', 'i', '<id>', rest]
+            found = investigations.get(data, self.owner(), parts[2]) if len(parts) >= 3 else None
+            if found is None:
+                self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
+                return
+            folder, meta = found
+            rest = "/".join(parts[3:]) if len(parts) > 3 else None
+            if rest is None:  # the page's own fetches are relative, so it must be asked for under its folder
+                self.send(301, "text/plain; charset=utf-8", b"", Location=f"/i/{meta['id']}/")
+            elif rest in ("", "index.html"):
+                e = html.escape
+                label = " (a constructed example)" if meta.get("constructed") else ""
+                self.send(200, "text/html; charset=utf-8", shell(
+                    crumb=f'<span class="crumb">· <b>{e(meta["title"])}</b>{label}, from {e(lead_words(meta))}</span>',
+                    right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"])))
+            elif "/" + rest in feeds:
+                with rooms_lock:
+                    room = rooms.setdefault(meta["id"], {"/blast.json": Feed(f"{meta['id']} what breaks", read_blast),
+                                                         "/map.json": Feed(f"{meta['id']} the map", read_map)})
+                have = parse_qs(url.query).get("have", [None])[0]
+                answer = room["/" + rest].answer(investigations.store_of(folder, meta), have)
+                self.send(200, "application/json; charset=utf-8", answer.encode("utf-8"))
+            elif rest == "favicon.ico":
+                self.send(204, "image/x-icon", b"")
             else:
                 self.send(404, "text/plain; charset=utf-8", b"not here\n")
 
@@ -252,6 +470,12 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 pass
             elif upstream and (url.path.startswith("/db/") or (url.path == "/" and self.wants_discovery())):
                 self.forward()
+            elif data is not None and url.path in ("/", "/index.html"):
+                self.send(200, "text/html; charset=utf-8", shell(right='<a class="build" href="/me">Build your own</a>'))
+            elif data is not None and url.path == "/me":
+                self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public))
+            elif data is not None and url.path.startswith("/i/"):
+                self.investigation(url)
             elif url.path in pages:  # the template as it is (with no data baked in, the page asks for it), or an old address
                 self.send(200, "text/html; charset=utf-8", (HERE / pages[url.path]).read_bytes())
             elif url.path in feeds:
@@ -279,13 +503,22 @@ def main() -> None:
                     help="the address to listen on (default 127.0.0.1); any other makes the server public: see the note above")
     ap.add_argument("--relate", metavar="URL",
                     help="forward Neo4j's Query API to this `relate serve --http` (for example http://127.0.0.1:7474)")
+    ap.add_argument("--data", type=Path, nargs="?", const=HERE / "investigations", metavar="DIR",
+                    help="turn on investigations, each a folder under DIR (default: investigations/); this machine only, for now")
     args = ap.parse_args()
     store = args.store or next((HERE / name for name in DEFAULTS if (HERE / name).exists()), HERE / DEFAULTS[-1])
     try:
         public = not ipaddress.ip_address(args.host).is_loopback
     except ValueError:  # a name, not an address
         public = args.host != "localhost"
-    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate))
+    if args.data is not None and public:
+        sys.exit("--data is for this machine only until sign-in with GitHub is built (docs/plans/hosted-accounts.md, B3): "
+                 "listen on 127.0.0.1, or leave --data out")
+    data = None
+    if args.data is not None:
+        data = args.data.resolve()
+        data.mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data))
     shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
@@ -294,6 +527,8 @@ def main() -> None:
     print(f"  where it runs  http://{shown}:{args.port}/#view=where", flush=True)
     if args.relate:
         print(f"  Query API      http://{shown}:{args.port}/db/neo4j/query/v2, forwarded to {args.relate}", flush=True)
+    if data is not None:
+        print(f"  investigations http://{shown}:{args.port}/me, kept in {data}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

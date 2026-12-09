@@ -1,0 +1,267 @@
+# Plan: one page that judges can build their own graphs on, locally and hosted
+
+Alex chose the "Friday morning line" on 9 December 2026 at about 16:00 Paris. He reordered it the same
+afternoon. Features freeze on Friday 11 December in the morning, Paris time. The rest of Friday goes to
+the video and the Devpost submission, which is due at 18:00 PST (Saturday 03:00 Paris).
+
+This plan replaces the browser-side design in `docs/LIVE-RUNS.md`, and it takes in C1 (leads from a
+GitHub owner or a repository URL).
+
+## 1. The idea
+
+**One page, with three ways to drive it:**
+
+- **Follow:** click an entry on the frontier, and code makes that one checked move. Needs no key.
+- **Let the agent choose:** a Mistral model picks the moves, within a budget. Needs a key.
+- **Ask:** questions in plain language. Needs a key. This comes after the line (section 5).
+
+Exploring the two views and querying in Cypher need no key, as today.
+
+**The same page runs in two places:**
+
+| | Locally, from a clone | Hosted |
+|---|---|---|
+| Who | One judge, on their own machine | Anyone who signs in with GitHub |
+| Keys | The judge's own, from their shell: `MISTRAL_API_KEY`; optionally `CLOUDFLARE_API_TOKEN` and `GITHUB_TOKEN` | Ours for the model (a Fly secret, with caps). The judge's own Cloudflare token, pasted in a form, if they want |
+| Discovery | Every kind of move | Every kind of move |
+| Accounts | None | Only to keep visitors' graphs apart |
+
+**The local run matters most.** The rules grade "how easily judges can follow the instructions, run the
+project, and explore it". They also say judges supply their own keys, and that setup instructions must
+name the provider, the model and where the key goes. The hosted site is the demo link. If the hosted part
+slips, the site stays read-only and the video shows the agent working, which the rules accept.
+
+**The order follows from that.** Part A serves both places and comes first. Part B is hosted only and
+comes last.
+
+## 2. What carries over unchanged
+
+- **The public page and the Query API on the committed store.** Same address, same limits, no sign-in.
+- **The moves.** Code does every read and every check. The judge, or the agent, only chooses among
+  them. They are the moves `lead` already makes (`lead/README.md`). Nothing a judge names is ever run.
+- **What the page promises.** Evidence on every edge. Constructed examples carry their label. Nothing is
+  labelled sovereign.
+- **The command line.** `python -m lead` and `serve.py --store` behave as they do today. Everything new
+  is opt-in.
+
+## 3. How it is built
+
+- **Standard library only for the server**, as `serve.py` already is:
+  - sign-in is two HTTPS calls to GitHub;
+  - sessions are an HMAC-signed cookie;
+  - storage is `sqlite3`;
+  - unpacking uses `tarfile` with its `data` filter (Python 3.12).
+  - The Mistral API is one HTTPS call per turn. A client library is optional.
+- **One mode switch: `serve.py --data DIR`** turns on investigations.
+  - Locally, with no GitHub sign-in configured and listening on 127.0.0.1, there is one user and no
+    sign-in. `DIR` defaults to `investigations/`, which is git-ignored.
+  - Hosted, sign-in is required.
+  - Both run the same code.
+- **An investigation lives in `DIR/<id>/`** (`investigations.py`, built in A1):
+  - `meta.json`: who started it, from which lead, and when;
+  - `<lead>.live/`: its Relate store, named after its lead so the page says what it reads from;
+  - `journal.jsonl`: its journal;
+  - `repos/`: the repositories it downloaded;
+  - `reads/accounts/` and `reads/dns/`: its account and public DNS reads.
+  - Hosted, `DIR` is the volume. `app.sqlite` beside it will hold users and sessions (B3); an
+    investigation's owner stays in its `meta.json`.
+- **`lead` learns about places.** Today `on_disk()`, `saved_reads()` and `resolve.saved()` read fixed
+  folders under the repository. They take a `World` instead: the folders to find repositories in and the
+  folders to read saved reads from. The default `World` is today's folders, so the command line is
+  unchanged.
+  - An investigation's `World` is its own `repos/` and `reads/`, plus `fixtures/`.
+  - **It never includes `account/snapshots/` or `demo-repos/`.** Those hold Alex's real account reads
+    and cloned private repositories.
+- **Each move records who chose it.** A journal entry gains `chosen_by`: `click`, or `agent:<model>`.
+  The moves are nodes in the graph, so "who decided to look there" becomes part of the trail.
+- **The page needs no rewrite.** The template already fetches `blast.json` and `map.json` relative to
+  its own address, so serving it at `/i/<id>/` points it at that investigation's data.
+- **The hosted image needs more of the repository.** `.dockerignore` adds `lead/`, `scan/`,
+  `resolve/*.py`, `account/*.py`, `memory/` and `fixtures/`. It still leaves out `account/snapshots/` and
+  `demo-repos/`.
+
+| Route | What it does |
+|---|---|
+| `GET /` | As now: the committed store. Gains a "Build your own" link. |
+| `GET /me` | Your investigations, and a form to start one |
+| `POST /i` | Start an investigation from a lead |
+| `GET /i/<id>/`, `/i/<id>/blast.json`, `/i/<id>/map.json` | The page and its data for one investigation |
+| `GET /i/<id>/frontier.json`, `POST /i/<id>/follow` | The frontier; make one move |
+| `POST /i/<id>/agent`, `POST /i/<id>/agent/stop` | Start or stop the agent on this investigation |
+| `POST /i/<id>/cloudflare` | Read named zones with a pasted token (hosted) |
+| `GET /auth/github`, `GET /auth/github/callback`, `POST /auth/signout`, `POST /me/delete` | Hosted only |
+
+## 4. The steps, in order
+
+Each step can ship on its own. The hours are estimates. Part A comes to about 14.5 hours, and Part B to
+about 7.
+
+### Part A: both places
+
+#### A1. Investigations in their own folders (3 h)
+
+- Build `World`, `serve.py --data`, `POST /i`, and one `Feed` per investigation.
+- The demo button starts from the lead `host praxanto.example`, as the recorded run
+  `runs/praxanto-domain.md` does. That run uses every kind of move, and its 11 moves reach the whole
+  answer key. Its Cloudflare, Fly and Vercel reads are the constructed ones in `fixtures/accounts/`. Its
+  two DNS reads are real public reads, saved under `resolve/reads/`, so the demo's `World` includes those
+  two files as well.
+- **Done when** a local run starts the demo from the page, and nothing in `account/snapshots/` or
+  `demo-repos/` can reach the investigation. A test checks the second part.
+- **Built on 9 December.** `uv run python serve.py --data` serves `/me`, which starts the Praxanto or
+  Flanova demo and lists and deletes investigations. Each is served at `/i/<id>/`. A form is accepted
+  only from the server's own pages, and `--data` is refused on a public address until B3.
+  `tests/test_investigations.py` checks four things:
+  - the `World` never reaches `account/snapshots/` or `demo-repos/`;
+  - an investigation is seen only by its owner;
+  - the limit on investigations is enforced;
+  - following the recorded run's 11 moves one by one gives the same graph as its replay.
+
+#### A2. Public GitHub repositories and live DNS as leads (3.5 h)
+
+- **A new lead kind, `github`:** `owner/repo`, or `owner`.
+- **Only `github.com/<owner>/<repo>`**, checked against a pattern.
+- **Scanning a repository downloads it, and runs nothing.** In order:
+  1. The repository's size comes from the API first. Over 50 MB is refused.
+  2. `GET /repos/{owner}/{repo}/tarball`. Locally it uses `GITHUB_TOKEN` if it is set; hosted it uses the
+     judge's sign-in token.
+  3. It unpacks into the investigation's `repos/`:
+     - with `tarfile`'s `data` filter, which refuses links, absolute paths and `..`;
+     - files over 1 MB are skipped;
+     - it stops at 20,000 files or 256 MB;
+     - it gives up after 60 seconds.
+  4. Nothing in it is installed, built or run. Its text is data.
+- **An owner lead** lists the owner's public repositories:
+  - not forks or archived ones;
+  - the 20 most recently pushed;
+  - each becomes a frontier entry, `repo:<owner>/<name>`, downloaded only when followed.
+- `find-app` looks through the repositories the investigation has downloaded.
+- **`resolve-host` makes a live public DNS read** and saves it into the investigation's `reads/`, where
+  today it folds in a saved one. That makes a bare domain a working lead.
+- **Without the GitHub API's limit lifted** (no token), a judge gets 60 calls an hour. The page says so.
+- **This step can go to its own session** once A1's `World` is in.
+- **Done when** a public owner with several services can be grown one repository at a time, from the
+  command line and from the page.
+
+#### A3. Follow (3 h)
+
+- The side panel gains the frontier. Each entry shows its why, its evidence and a "Follow" button.
+- `POST /i/<id>/follow` calls `lead.follow`, one move at a time per investigation.
+- The existing poll redraws the views. The moves list already comes with the data.
+- The panel's design follows `docs/plans/shared-shell.md`.
+- **Done when** clicking the 11 moves of `runs/praxanto-domain.jsonl` gives the same store as
+  `lead replay` of that journal, and `compare.py` gives the same counts (6 of 6 repositories, 18 of 18
+  services reached, and so on). `find-app` will search fewer repositories than the recorded run did,
+  because `demo-repos/` is not in the `World`. The repositories it finds are the same: all six are under
+  `fixtures/`.
+
+#### A4. The agent, on Mistral (3.5 h)
+
+- **A loop on the server, never in the browser,** so a key never reaches a page.
+- **It has four tools and no shell:**
+  - `frontier()`;
+  - `follow(entry_id)`, which refuses an id that is not on the frontier;
+  - `trail(name)`;
+  - `read_cypher(statement)`, read-only, under the Query API's limits.
+- **Text from scanned repositories reaches the model only as frontier entries and quoted evidence.** The
+  worst it can do is choose a poor entry, within the budget.
+- **The budget:** 12 moves at most. Each turn's reasoning line and token count are shown beside the move
+  it chose.
+- **The same loop runs from the command line:** `python -m lead auto --budget 12 --store …`. That is the
+  agent the setup instructions name: provider Mistral, the model, and `MISTRAL_API_KEY` in the shell.
+- **The model:** a Mistral model with function calling. It is chosen after a test against the Praxanto
+  domain run, and the README names it.
+- **Hosted, it runs on our key, with caps:**
+  - signed-in users only;
+  - 3 runs per user per day;
+  - a daily cap for the whole site;
+  - `AGENT=off` turns it off.
+- **Done when** the agent, started from the demo, reaches the whole answer key within 12 moves, or the
+  page shows honestly where it stopped and why.
+
+#### A5. Cloudflare as a move (1.5 h)
+
+- `account.cloudflare.collect(zones, token=...)` takes the token as an argument. The command line still
+  reads `CLOUDFLARE_API_TOKEN`.
+- An account read saves its snapshot into the investigation's `reads/`, and the zone appears on the
+  frontier as `read-zone`.
+- Locally, the page reads with the token from the shell.
+- **Done when** a read of one of Alex's own zones, with a read-only token, shows on the map of an
+  investigation.
+
+### Part B: hosted only
+
+#### B1. The address (0.5 h)
+
+- **Alex:** in the `beverage.me` zone on Cloudflare, add a CNAME `stack` → `sovereign-stack.fly.dev`,
+  **DNS only**.
+- **Then, on Alex's go:** `fly certs add stack.beverage.me`.
+- `sovereign-stack.fly.dev` keeps answering.
+- **Done when** `https://stack.beverage.me` serves the page.
+
+#### B2. The volume (1 h)
+
+- **On Alex's go:** `fly volumes create data --region cdg --size 1`.
+- `fly.toml` gains `[mounts]` and moves to 2 GB of memory.
+- To check: that a machine with a volume can still suspend. If it can't, use `auto_stop_machines = "stop"`.
+- **Done when** a restart keeps `app.sqlite` and the investigations.
+
+#### B3. Sign in with GitHub (3 h)
+
+- **Alex:** create two GitHub OAuth Apps:
+  - for development, with the callback `http://localhost:8765/auth/github/callback`;
+  - for the hosted version, with the callback `https://stack.beverage.me/auth/github/callback`.
+- **The request asks for no scopes.**
+- **Kept:** GitHub's numeric id, the login, and when the user was first and last seen. No email address.
+- **The GitHub token** is held in memory only, for the session. It is never written to disk.
+- The pages show a privacy note: what is kept, where (Fly, Paris), for how long, and a delete button.
+- **Done when** a user can sign in, see `/me`, sign out, and delete everything they made.
+
+#### B4. Each user's own investigations, and the caps (1.5 h)
+
+- At most 5 investigations per user. An investigation is seen only by its owner.
+- On the machine: two moves at once, and 30 an hour per user.
+- The agent's caps from A4.
+- **Fly secrets, set by Alex:** `MISTRAL_API_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
+  `SESSION_KEY`.
+- **Done when** two users each grow a graph, neither can open the other's, and a third agent run in a
+  day is refused with a message that says why.
+
+#### B5. The Cloudflare form (1 h)
+
+- **The form:** a password field for the token, and the zone names. The page names the permissions to
+  give the token, Zone read and DNS read, and links to where such a token is made.
+- The server reads the zones, then drops the token. It is never written to SQLite, a log, the folder or
+  a cookie.
+- **Done when** a search of the volume and the logs for the token finds nothing.
+
+## 5. Past the line, if time allows, in this order
+
+- **Ask:** questions in plain language. The model writes read-only Cypher, and the answer cites the
+  evidence. About 2–3 h.
+- **A score against the answer key** on demo investigations, with `compare.py`. About 1.5 h.
+- **GitHub deployments and environments**, which tie a repository to its live addresses. Workflow
+  secret names. GitHub Actions as a deploy path that runs on Microsoft. About 3 h.
+- **The site's own stack as a workspace:** Fly (in Paris), Cloudflare DNS, GitHub sign-in (Microsoft),
+  and Mistral, whose API our own graph records as running in part on Microsoft and CoreWeave. About 1 h.
+- **Not by Friday:**
+  - private repositories (a GitHub App);
+  - sharing an investigation;
+  - Cypher on an investigation's store (to check first: whether the Python binding enforces the same
+    timeouts and memory caps as `relate serve`);
+  - an Aura copy of investigations.
+
+## 6. What only Alex can do
+
+- **Now, to test A4:** a Mistral API key, exported as `MISTRAL_API_KEY` in his shell.
+- **Before B1 and B3:** the CNAME in Cloudflare, and the two GitHub OAuth Apps.
+- **Before B4:** setting the Fly secrets.
+- **For testing A5:** a read-only Cloudflare token on one of his zones, exported in his shell.
+- **A go each time** for `fly volumes create`, `fly certs add` and every deploy.
+- Each commit and push.
+
+## 7. Open
+
+- **The name of the address.** `stack.beverage.me` unless Alex picks another.
+- **When hosted investigations are deleted.** Proposed: at the end of judging.
+- **Whether A2 goes to its own session** as soon as A1 is in.
