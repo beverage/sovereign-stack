@@ -90,6 +90,7 @@
   .lede h1 { grid-column: 1 / -1; font-size: 20px; line-height: 1.25; margin: 0; font-weight: 650; }
   .lede .answer { grid-column: 1; margin: 2px 0 0; max-width: 66ch; color: var(--text); }
   .lede .answer b { font-weight: 600; }
+  .lede .answer .also { display: block; margin-top: 4px; color: var(--text-2); font-size: 12.5px; }
   .lede .answer a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
   .lede .answer a:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
   /* The panel's detail: one line to start from, then each section folded behind its name and count */
@@ -140,8 +141,9 @@
   .next button:disabled { opacity: .55; cursor: default; }
   .next button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   .next .hint { color: var(--text-2); margin: 8px 0 0; }
-  .next .agent-row { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
-  .next .agent-row .hint { margin: 0; }
+  .next .agent-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 0 0 12px; }
+  .next .agent-row button { flex: none; }
+  .next .agent-row .hint { margin: 0; flex: 1 1 16em; }  /* under the button when the panel is narrow */
   .next li.look { padding: 3px 0; border-top: 0; color: var(--text-2); }
   .next .step .ev { flex: none; }
   /* the browser's own surfaces, in the page's colours */
@@ -163,7 +165,48 @@
   .view .legend li { display: inline-flex; align-items: center; gap: 7px; }
   .view .legend svg { flex: none; overflow: visible; color: var(--text-2); }
   .view .legend[hidden], body[data-show="table"] .view .legend { display: none; }
+  /* the key folds to one line where the screen is short of room: the picture gets the height, the key is a click away */
+  .view .legend li.fold { display: none; }
+  .view .legend .fold button { font: inherit; color: var(--text); background: transparent; border: 0; padding: 2px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+  .view .legend .fold button::after { content: ""; width: 6px; height: 6px; margin: 0 2px 0 1px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(2px) rotate(225deg); }
+  .view .legend.open .fold button::after { transform: translateY(-2px) rotate(45deg); }
+  .view .legend .fold button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  .view .legend .fold .n { color: var(--text-2); }
+  .view .legend .fold button:hover .n { color: var(--text); }
+  @media (min-width: 900px) and (max-width: 1239px), (min-width: 900px) and (max-height: 819px) {
+    .view .legend li.fold { display: inline-flex; flex-basis: 100%; }
+    .view .legend:not(.open) li:not(.fold) { display: none; }
+    .view .legend:not(.open) { min-height: 0 !important; padding-top: 8px; padding-bottom: 8px; }
+    .view .legend.open { box-shadow: 0 -6px 18px -8px rgb(0 0 0 / .35); }
+  }
+  /* what the graph holds below the fold, said at its foot until it is scrolled to */
+  #b-more { position: fixed; left: 0; right: 330px; bottom: var(--key); z-index: 1; padding: 22px 28px 8px; pointer-events: none; font-size: 12px; color: var(--text-2);
+            background: linear-gradient(transparent, var(--surface) 60%); }
+  #b-more[hidden], body[data-show="table"] #b-more { display: none; }
+  #b-wrap:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
+  /* the table's rows, one group a repository: beside the panel each row names its repository and the group line is
+     not drawn; on a phone the group is one card, opened to its files */
+  #b-table tr.sum { display: none; }
+  #b-table .sum button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 10px 0; font: inherit;
+                         font-weight: 600; color: var(--text); background: transparent; border: 0; text-align: left; cursor: pointer; }
+  #b-table .sum button .n { grid-column: 1; font-weight: 400; font-size: 12px; color: var(--text-2); }
+  #b-table .sum button::after { content: ""; grid-column: 2; grid-row: 1; width: 6px; height: 6px; margin-right: 3px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2);
+                                transform: translateY(-2px) rotate(45deg); }
+  #b-table tbody.open .sum button::after { transform: translateY(2px) rotate(225deg); }
+  #b-table .sum button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  /* on a phone the companies on the map are named in a list under it, by the place they share */
+  #w-names { display: none; }
   @media (max-width: 1239px) { .view .lede { grid-template-columns: minmax(0, 1fr); } .lede .stats { grid-column: 1; margin-top: 8px; } }
+  /* beside the panel on a laptop the numbers take one row, each with its words beside it, so the picture keeps the height */
+  @media (min-width: 900px) and (max-width: 1239px) {
+    .view .lede { padding: 14px 28px 12px; }
+    .lede .stats { flex-direction: row; flex-wrap: wrap; gap: 6px 28px; margin-top: 4px; }
+    .lede .grp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; }
+    .lede .cap { flex-basis: 100%; }
+    .lede .stat { display: flex; align-items: baseline; gap: 7px; }
+    .lede .stat b { display: inline; font-size: 22px; }
+    .lede .stat span { min-height: 0; max-width: 12.5em; }
+  }
   /* ==== What breaks */
   #v-breaks .eu { --c: var(--eu); }
   #v-breaks .out { --c: var(--out); }
@@ -320,7 +363,7 @@
     body { overflow: visible; }
     #top { position: sticky; height: auto; flex-wrap: wrap; gap: 0 12px; padding: 0 14px; }
     #top nav a { min-height: 44px; padding: 0 8px; }
-    #top .live { order: 9; flex-basis: 100%; margin: -4px 0 8px; }
+    #top .live { order: 9; flex-basis: 100%; margin: 2px 0 8px; white-space: normal; line-height: 1.35; }
     #theme { min-height: 34px; }
     .view[inert] { display: none; }
     .view { display: flex; flex-direction: column; }
@@ -337,15 +380,31 @@
     .view .choices { order: 2; padding: 14px 16px 2px; border-bottom: 1px solid var(--line); }
     #v-breaks #b-wrap { order: 3; height: min(72vh, 640px); min-height: 400px; }
     #v-where #w-map { order: 3; height: 62vh; min-height: 360px; touch-action: pan-y; }
-    .view .sheet { order: 3; padding: 12px 16px 20px; overflow-x: auto; }
+    .view .sheet { order: 5; padding: 12px 16px 20px; overflow-x: auto; }
     body[data-show="table"] #v-breaks #b-wrap, body[data-show="table"] #v-where #w-map { display: none; }
-    .view .told { order: 4; padding: 14px 16px 32px; }
+    .view .told { order: 4; padding: 14px 16px 18px; }
     /* in one column nothing sits beside the note to keep still: it takes only its own lines */
     #b-lensnote > span:not(.is), #w-note > span:not(.is) { display: none; }
     /* a table too wide for the screen becomes one card a row, each value under its column's name */
     #v-breaks .sheet :is(table, tbody, tr, td), #v-where .sheet :is(table, tbody, tr, td) { display: block; }
     #v-breaks .sheet tr:has(th), #v-where .sheet tr:has(th) { display: none; }
     #v-breaks .sheet tr, #v-where .sheet tr { padding: 9px 0; border-bottom: 1px solid var(--line); }
+    #b-table tr.sum { display: block; padding: 0; }
+    #b-table tr.sum td { display: block; }
+    #b-table tr.sum td::before { content: none; }
+    #b-table tbody.grp:not(.open) tr:not(.sum) { display: none; }
+    #b-table tbody.grp tr:not(.sum) { padding-left: 12px; }
+    #b-table tbody.grp tr:not(.sum) td:first-child { display: none; }
+    #v-where .legend { min-height: 0 !important; }
+    body:not([data-show="table"]) #w-names:not(:empty) { display: block; order: 3; margin: 0; padding: 4px 16px 14px; list-style: none; border-bottom: 1px solid var(--line); }
+    #w-names li { padding: 8px 0 4px; }
+    #w-names .at { margin: 0 0 4px; font-size: 12px; color: var(--text-2); }
+    #w-names .co { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+    #w-names button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--text);
+                      background: transparent; border: 1px solid var(--line); border-radius: 16px; cursor: pointer; }
+    #w-names button[aria-pressed="true"] { border-color: var(--text); }
+    #w-names button .aside { color: var(--text-2); }
+    #w-names button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
     #v-breaks .sheet td, #v-where .sheet td { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 1px 0; border: 0; overflow-wrap: anywhere; }
     #v-breaks .sheet td::before, #v-where .sheet td::before { content: attr(data-label); color: var(--text-2); font-size: 11.5px; padding-top: 1px; }
     #v-breaks .sheet td:first-child, #v-where .sheet td:first-child { font-weight: 600; }
@@ -376,7 +435,8 @@
   <p class="answer" id="b-answer"></p>
   <div class="stats" id="b-stats"></div>
 </header>
-<div id="b-wrap"><svg id="b-g" tabindex="-1" role="group" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why" aria-describedby="b-howto"></svg></div>
+<div id="b-wrap" tabindex="0" role="region" aria-label="The graph. It scrolls when it is larger than the screen."><svg id="b-g" tabindex="-1" role="group" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why" aria-describedby="b-howto"></svg></div>
+<p id="b-more" aria-hidden="true" hidden></p>
 <ul class="legend" id="b-legend" aria-label="How to read the graph" hidden></ul>
 <p class="sr-only" id="b-howto">Left and right arrows move between columns, up and down through the bars in one. Each one's detail is in the panel. Enter keeps it open, Escape lets it go.</p>
 <div class="sheet" role="region" tabindex="0" id="b-table" aria-label="Every file on the path, as a table"></div>
@@ -428,6 +488,7 @@
   <g id="w-pins"></g>
   <g id="w-who"></g>
 </svg>
+<ul id="w-names" aria-label="The companies on the map, by place"></ul>
 <ul class="legend" id="w-legend" aria-label="How to read the map" hidden></ul>
 
 <p class="sr-only" id="w-howto">Arrow keys move to the nearest dependency or company that way on the map. Each one's detail is in the panel. Enter keeps it open, Escape lets it go. Plus and minus zoom.</p>
@@ -491,7 +552,11 @@ const SHELL = (() => {
     a.href = '#' + tidy(h);
     if (a.dataset.view === shell.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  let shown = null;
   const show = () => {
+    // on a phone the page scrolls: the other view starts from its question, not from where this one was left
+    if (shown && shown !== shell.view && narrow.matches) scrollTo(0, 0);
+    shown = shell.view;
     document.querySelectorAll('.view').forEach(v => { v.inert = v.dataset.view !== shell.view; });
     document.body.dataset.view = shell.view; document.title = VIEWS[shell.view] + (named ? ' · ' + named.content : ''); tabs(); reflect();
     shell.say(shell.view, answer(shell.view));
@@ -598,7 +663,13 @@ const SHELL = (() => {
   })).observe(sheet, { childList: true }));
   // A legend: [glyph, words] pairs, the glyph an SVG fragment in a 28 by 14 box, drawn in the secondary text colour
   shell.legend = (view, items) => { const el = document.getElementById(view[0] + '-legend'); el.hidden = !items.length;
-    el.innerHTML = items.map(([glyph, words]) => `<li><svg width="28" height="14" viewBox="0 0 28 14" aria-hidden="true">${glyph}</svg>${words}</li>`).join(''); };
+    el.innerHTML = `<li class="fold"><button type="button" aria-expanded="${el.classList.contains('open')}">Key to the marks <span class="n">${items.length}</span></button></li>` +
+      items.map(([glyph, words]) => `<li><svg width="28" height="14" viewBox="0 0 28 14" aria-hidden="true">${glyph}</svg>${words}</li>`).join(''); };
+  // opening the key lays it over the foot of the picture: nothing under it moves
+  document.addEventListener('click', e => { const b = e.target.closest('.legend .fold button'); if (!b) return;
+    const el = b.closest('.legend'), open = el.classList.toggle('open'); b.setAttribute('aria-expanded', open); });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const el = e.target.closest && e.target.closest('.legend.open'); if (!el) return;
+    el.classList.remove('open'); const b = el.querySelector('.fold button'); b.setAttribute('aria-expanded', false); b.focus(); });
   // the glyphs both views share
   shell.glyph = {
     ribbon: (extra = '') => `<path d="M0,3C12,3 16,6 28,6L28,11C16,11 12,8 0,8Z" fill="currentColor" ${extra}/>`,
@@ -610,7 +681,8 @@ const SHELL = (() => {
   addEventListener('hashchange', () => { shell.view = viewOf(read()); shell.show = showOf(read()); show(); relayout(); });
   addEventListener('DOMContentLoaded', show);
   const theme = document.getElementById('theme');
-  const paint = () => theme.setAttribute('aria-pressed', document.documentElement.dataset.theme === 'dark');
+  const paint = () => { const dark = document.documentElement.dataset.theme === 'dark';
+    theme.setAttribute('aria-pressed', dark); theme.textContent = dark ? 'Dark theme: on' : 'Dark theme: off'; };
   theme.addEventListener('click', () => {
     const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; paint();
     try { localStorage.setItem('theme', r.dataset.theme); } catch (e) {}
@@ -949,7 +1021,9 @@ function marks(m) {
   const rail = dash => G.line(`stroke-width="4.2"${dash}`) + '<path d="M0,7H28" stroke="var(--surface)" stroke-width="1.6"/>';
   if (fronts.some(l => l.through)) items.push([rail(''), 'a hostname an account read: requests pass through it']);
   if (fronts.some(l => !l.through)) items.push([rail(' stroke-dasharray="5 5"'), 'a hostname an account read: it answers the name only']);
-  if (m.nodes.some(n => (n.dots || []).some(d => d.n))) items.push([[[4, 4, .9], [10, 4, .7], [4, 10, .9], [10, 10, .5], [16, 7, .35]].map(([x, y, o]) => `<circle cx="${x}" cy="${y}" r="2" fill="currentColor" opacity="${o}"/>`).join(''),
+  if (m.nodes.some(n => (n.dots || []).some(d => d.n))) items.push(m.compact
+    ? ['<text x="2" y="11" font-size="11" fill="currentColor">+N</text>', 'files that import their way in']
+    : [[[4, 4, .9], [10, 4, .7], [4, 10, .9], [10, 10, .5], [16, 7, .35]].map(([x, y, o]) => `<circle cx="${x}" cy="${y}" r="2" fill="currentColor" opacity="${o}"/>`).join(''),
     '+N files that import their way in, fainter further off']);
   if (m.nodes.some(n => n.q.length || n.settings)) items.push([G.mark('?'), 'not known: an open question']);
   if (m.nodes.some(n => n.kind === 'region')) items.push([G.mark('✓'), 'found by the agent, checked in the file']);
@@ -980,9 +1054,30 @@ function layout(m) {
   const need = Array.from({ length: nCols - 1 }, (_, c) => BAR + 22 + Math.min(c === 1 && !hasHosts ? 90 : LABEL, Math.max(40, ...m.nodes.filter(n => n.col === c).map(wants))));
   const org = m.nodes.find(n => n.col === nCols - 1);
   const right = org ? Math.min(RIGHT, BAR + 14 + Math.max(textWidth(org.label, 12, 650), org.ext ? textWidth(`${org.files.size}, and ${org.ext} more by region`, 11) : textWidth(' · ' + org.v, 11) + textWidth(org.label, 12, 650))) : RIGHT;
-  const lx = m.nodes.some(n => n.dotN) ? LEFT : 90, sum = need.reduce((a, b) => a + b, 0);
-  const W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + sum * .85)), span = W - lx - right;
-  const gaps = need.map(g => span >= sum ? g + (span - sum) / (nCols - 1) : g * span / sum);
+  const sum = need.reduce((a, b) => a + b, 0), dots = m.nodes.some(n => n.dotN);
+  // Where the dots would push the organisation off the side, the files that import their way in are said as a count
+  // beside each repository: the column gives up its width, and the answer stays on screen.
+  m.compact = dots && LEFT + right + sum * .85 > box.clientWidth;
+  if (m.compact) m.nodes.forEach(n => { n.dotRows = n.dotCols = 0; });
+  const lx = !dots ? 90 : m.compact ? 104 : LEFT;
+  let W, gaps;
+  if (m.compact) {
+    // Short of room, the folders and the provider chain give up width first, to 60% of what they want; the
+    // repositories' names, which say whose code it is, give up at most a tenth. Past that the graph scrolls sideways.
+    const floor = need.map((g, c) => g * (c ? .6 : .9));
+    let short = Math.max(0, sum - (box.clientWidth - lx - right));
+    gaps = need.slice();
+    for (const cs of [need.map((_, c) => c).filter(c => c), [0]]) {
+      const give = cs.reduce((t, c) => t + gaps[c] - floor[c], 0); if (!short || !give) continue;
+      const k = Math.min(1, short / give); cs.forEach(c => gaps[c] -= (gaps[c] - floor[c]) * k); short -= give * k;
+    }
+    const spare = box.clientWidth - lx - right - gaps.reduce((a, b) => a + b, 0);
+    if (spare > 0) gaps = gaps.map(g => g + spare / gaps.length);
+    W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + gaps.reduce((a, b) => a + b, 0)));
+  } else {
+    W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + sum * .85)); const span = W - lx - right;
+    gaps = need.map(g => span >= sum ? g + (span - sum) / (nCols - 1) : g * span / sum);
+  }
   m.colX = [lx]; gaps.forEach(g => m.colX.push(m.colX[m.colX.length - 1] + g));
   const x0 = lx, x1 = m.colX[nCols - 1];
   m.nodes.forEach(n => n.x = m.colX[n.col]);
@@ -1050,9 +1145,17 @@ function render(animate) {
   const delay = col => `--d:${((m.nCols - 1 - col) * 0.16).toFixed(2)}s`;
   let h = '';
   // column heads
-  const head = (x, text, anchor = 'start') => `<text class="head" x="${x}" y="${TOP - 34}" text-anchor="${anchor}">${text}</text>`;
   const colX = col => m.colX[col];
-  if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, 'files that import them', 'end');
+  // a head keeps to its own column: where the next column starts too close, its words wrap upward, onto lines that fit
+  const headW = t => textWidth(t.toUpperCase(), 10.5) + t.length * 10.5 * .05;
+  const head = (x, text, anchor = 'start') => {
+    const next = anchor === 'start' ? m.colX.find(cx => cx > x + 1) : undefined, room = next === undefined ? Infinity : next - x - 12;
+    const lines = [];
+    for (const w of text.split(' ')) { const last = lines[lines.length - 1]; if (last && headW(last + ' ' + w) <= room) lines[lines.length - 1] = last + ' ' + w; else lines.push(w); }
+    return `<text class="head" x="${x}" y="${TOP - 34 - (lines.length - 1) * 12}" text-anchor="${anchor}">` +
+      lines.map((l, i) => `<tspan x="${x}"${i ? ' dy="12"' : ''}>${l}</tspan>`).join('') + '</text>';
+  };
+  if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, m.compact ? 'imported by' : 'files that import them', 'end');
   const hosts = m.nodes.some(n => n.kind === 'host'), features = m.nodes.some(n => n.kind === 'feature');
   const named = m.nodes.filter(n => n.col === 2), inCode = named.some(n => n.in.some(l => l.kind !== 'front')), inFront = named.some(n => n.in.some(l => l.kind === 'front'));
   h += head(colX(0), 'repository') + head(colX(1), hosts ? (features ? 'folder · hostname' : colX(1) - colX(0) > 210 ? 'hostname, by an account' : 'hostname') : 'folder') +
@@ -1086,15 +1189,15 @@ function render(animate) {
   }
   for (const n of m.nodes) {
     // one dot per file that imports its way to a file on the path; nearest first, fainter with distance
-    if (n.dotN) {
+    if (n.dotN && !m.compact) {
       const depth = n.dots.slice().sort((a, b) => a.hops - b.hops).flatMap(d => Array(d.n).fill(d.hops));
       const y0 = n.top + (n.slot - n.dotRows * PITCH) / 2;
       depth.forEach((hops, i) => {
         const cx = n.x - 8 - Math.floor(i / n.dotRows) * PITCH - PITCH / 2, cy = y0 + (i % n.dotRows) * PITCH + PITCH / 2;
         h += `<circle class="dot" data-node="${esc(n.id)}" cx="${cx}" cy="${cy}" r="2" style="opacity:${hops ? Math.max(.25, .95 - hops * .2) : .5};--d:${(m.nCols * 0.16 + (hops || 1) * 0.18).toFixed(2)}s"/>`;
       });
-      h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     }
+    if (n.dotN) h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     const kind = n.kind === 'elsewhere' || n.elsewhere ? 'hollow elsewhere' : n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
     h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : lc(n)}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
     const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
@@ -1133,7 +1236,10 @@ function render(animate) {
     });
   }
   if (!m.nodes.length) h = `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2}" text-anchor="middle">Nothing in ${state.ws ? esc(wsLabel(state.ws)) : 'the scanned code'} reaches ${esc(state.org)}.</text>`;
-  svg.innerHTML = h;
+  svg.innerHTML = h; more();
+  // on a phone the graph is wider than the screen: it opens at its right, on the organisation the page asks about
+  const wrap = $('#b-wrap');
+  if (SHELL.narrow.matches && wrap.clientWidth && wrap.dataset.at !== state.org) { wrap.scrollLeft = wrap.scrollWidth; wrap.dataset.at = state.org; }
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     SHELL.fadeIn(svg);
   }
@@ -1271,13 +1377,15 @@ const made = (files, n) => { if (state.ws || state.repo || !files) return '';
 function lede() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
   const n = files ? files.files.size : 0, unsure = files ? [...files.files].filter(f => !m.links.some(l => l.sure.has(f))).length : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
-  const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
+  const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size, projects = reachers(A);
   $('#b-h1').textContent = `What breaks if ${state.org} goes dark`;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
   const none = !m.nodes.length;  // nothing reaches it: no path, so nothing on one to count
   // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
   $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length ? '<p class="cap">In the code</p>' : '') +
-    [[n, n === 1 ? 'file reaches it' : 'files reach it'], [none ? '—' : behind, behind === 1 ? 'more file imports its way to them' : 'more files import their way to them'], [none ? '—' : questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') + '</div>' +
+    [state.repo ? null : [none ? '—' : projects.length, projects.length === 1 ? 'project reaches it' : 'projects reach it'], [n, n === 1 ? 'file reaches it' : 'files reach it'],
+     state.repo ? [none ? '—' : behind, behind === 1 ? 'more file imports its way to them' : 'more files import their way to them'] : null,
+     [none ? '—' : questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].filter(Boolean).map(stat).join('') + '</div>' +
     (fronts.length ? `<div class="grp"><p class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</p>` +
       [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') + '</div>' : '');
   // the sentence: how many files, in what, and the first company on their way to it, most files first
@@ -1294,9 +1402,11 @@ function lede() {
       : 'No code in any workspace does: the store knows it as a provider only.')
     : !n
     ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
-    : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` + made(files, n) +
+    : (state.repo ? `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`
+      : `<b>${plural(projects.length, 'project', 'projects')}</b> in ${scope} ${projects.length === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`) +
+      `<span class="also">${state.repo ? '' : `${plural(n, 'file', 'files')} reach it${behind ? `, and ${behind} more import their way to them` : ''}.`}` + made(files, n) +
       (unsure ? ` ${unsure === n ? (n === 1 ? 'It reaches' : 'All of them reach') : unsure + ' of the ' + n + ' reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms.` : '') +
-      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
+      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '') + '</span>';
 }
 // The longest chain on screen: imports up to the file that calls, each further call from the called app's repository,
 // then the file that reaches the provider. The panel lists it; the graph can light its path.
@@ -1353,12 +1463,20 @@ function detail() {
   const n = sel && sel.node && M.byId.get(sel.node), l = sel && sel.link && M.links.find(l => l.id === sel.link);
   $('#b-detail').innerHTML = n ? nodeDetail(n) : l ? linkDetail(l) : overview();
 }
+// the repositories opened in the table on a phone stay open as it is drawn again
+const openRepos = new Set();
+$('#b-table').addEventListener('click', e => { const b = e.target.closest('.sum button'); if (!b) return;
+  const g = b.closest('tbody'), open = g.classList.toggle('open'); b.setAttribute('aria-expanded', open);
+  open ? openRepos.add(g.dataset.repo) : openRepos.delete(g.dataset.repo); });
 function table() {
   const rows = M.A.rows.filter(r => inView(r.repo));
   const L = LENSES[state.lens], lensName = $(`#b-panel [data-lens="${state.lens}"]`).textContent.trim();
   const lensCell = r => { const c = tint({ origins: new Set([r.repo + '|' + r.chain[0]]) }); return `<td class="lens ${c}"><span><i class="sw"></i>${esc(L.labels[['eu', 'out', 'unk'].indexOf(c)])}</span></td>`; };
-  $('#b-table').innerHTML = `<table><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>${esc(lensName)}</th><th>How</th><th>Evidence</th></tr>` +
-    rows.map(r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td>${lensCell(r)}<td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`).join('') + '</table>' +
+  const groups = new Map(); rows.forEach(r => (groups.get(r.repo) || groups.set(r.repo, []).get(r.repo)).push(r));
+  const row = r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td>${lensCell(r)}<td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`;
+  $('#b-table').innerHTML = `<table><thead><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>${esc(lensName)}</th><th>How</th><th>Evidence</th></tr></thead>` +
+    [...groups].map(([repo, rs]) => `<tbody class="grp${openRepos.has(repo) ? ' open' : ''}" data-repo="${esc(repo)}"><tr class="sum"><td colspan="7"><button type="button" aria-expanded="${openRepos.has(repo)}">${esc(repo)}` +
+      `<span class="n">${plural(new Set(rs.map(r => r.file)).size, 'file', 'files')}, through ${esc([...new Set(rs.map(r => r.chain[0]))].join(', '))}</span></button></td></tr>` + rs.map(row).join('') + '</tbody>').join('') + '</table>' +
     (rows.length ? '' : '<p class="hint">No file calls it.</p>');
   const fronts = frontsOf(M.A);
   if (fronts.length) $('#b-table').innerHTML += '<p class="hint" style="margin:14px 0 0">In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys).</p>' +
@@ -1379,7 +1497,7 @@ function nothing() {
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.classList.remove('dim', 'pre');
   const read = D.repos.length > 0, waiting = LIVE && !heard;  // waiting: the first answer is not back, so nothing is known either way
-  svg.innerHTML = `<text class="label quiet" x="${w / 2}" y="${h / 2}" text-anchor="middle">${waiting ? 'Reading the store' : read ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet'}</text>`;
+  more(); svg.innerHTML = `<text class="label quiet" x="${w / 2}" y="${h / 2}" text-anchor="middle">${waiting ? 'Reading the store' : read ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet'}</text>`;
   $('#b-org').innerHTML = '<option value="">No organisation reached yet</option>';
   $('#b-repo').innerHTML = `<option value="">All projects (${D.repos.length})</option>`;
   $('#b-note').textContent = ''; $('#b-scope').hidden = true;
@@ -1392,10 +1510,12 @@ function nothing() {
         : 'This store holds no provider knowledge and no repository.') + '</p>' +
       (LIVE ? '<p class="hint">This page asks again every few seconds and draws what it finds.</p>' : '');
 }
+// the projects whose code reaches the organisation, in the workspace chosen: by a file, a deployment, a region or a hostname
+const reachers = A => [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].filter(inWs).sort();
 function refresh(animate) {
   const A = D.answers[state.org];
   if (!A) return nothing();
-  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].filter(inWs).sort();
+  const repos = reachers(A);
   if (state.repo && !repos.includes(state.repo)) state.repo = '';
   // only the projects whose code reaches the organisation: with none, there is nothing to choose
   $('#b-repo').disabled = !repos.length;
@@ -1413,7 +1533,7 @@ function refresh(animate) {
   if (!chosen && !examples.length && fixed.length) { $('#b-scope').hidden = false;
     $('#b-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Counted with the rest.`; }
   SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, lens: state.lens });
-  M = build(); lede(); marks(M); layout(M);
+  M = build(); lede(); layout(M); marks(M); layout(M);
   // what was pointed at or kept open may be gone from a store read again
   const there = sel => !sel || (sel.chain ? !!longest() : sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
   if (!there(state.pinned)) state.pinned = null;
@@ -1503,7 +1623,14 @@ const rove = SHELL.rove(svg, '[data-rove]', {
   keep: el => { state.pinned = el ? { node: el.dataset.node } : null; highlight(); detail();
     SHELL.say('breaks', el ? el.getAttribute('aria-label') + ': kept open in the panel.' : 'Nothing kept open. The panel shows the whole graph again.'); },
 }, { columns: true });
-addEventListener('resize', () => { if (M) { layout(M); render(false); } else nothing(); });
+addEventListener('resize', () => { if (M) { const was = M.compact; layout(M); if (M.compact !== was) { marks(M); layout(M); } render(false); } else nothing(); });
+// What the graph holds below what is on screen: how many repositories, said at its foot until scrolled to
+function more() {
+  const el = $('#b-more'), wrap = $('#b-wrap'); if (!M) { el.hidden = true; return; }
+  const bottom = wrap.scrollTop + wrap.clientHeight, under = M.nodes.filter(n => n.col === 0 && n.y > bottom - 6).length;
+  el.hidden = !under; if (under) el.textContent = `${plural(under, 'more repository', 'more repositories')} below`;
+}
+$('#b-wrap').addEventListener('scroll', more, { passive: true });
 // the legend under the graph says what each mark is; this says only what no mark can
 const FOOT = () => 'A file on two chains is one file: its bands overlap on the bar rather than stack.' + (READS.length ? ` Hostnames are not in the code: a connected account (read ${READS.join(', ')}) shows a hostname leading to an app the repository deploys. They are counted as hostnames, never as files, and their bars have no size.` : '');
 
@@ -1515,7 +1642,7 @@ const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], 
   return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
 function say(r) {
   const el = $('#live-breaks'); el.hidden = false;
-  if (!r) { el.textContent = 'The local server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
+  if (!r) { el.textContent = 'The server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
   el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
     (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
 }
@@ -1537,7 +1664,7 @@ async function ask() {
 take(BAKED || { as_of: '', eu: [], answers: {}, orgs: {}, acquired: [], services: {}, questions: [], repos: [], workspaces: null });
 if (BAKED) SHELL.share('breaks', D);
 settle(); fromLink(); refresh(true);
-if (LIVE) { $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'Asking the local server for the store.'; SHELL.start('breaks', ask); }
+if (LIVE) { $('#live-breaks').hidden = false; $('#live-breaks').textContent = 'Asking the server for the store.'; SHELL.start('breaks', ask); }
 })();
 // ==== Where it runs
 (function () {
@@ -1621,19 +1748,44 @@ function fit(box, pad) {
 const margin = (most, part) => Math.min(most, (W - PANEL) * part);
 const namePen = document.createElement('canvas').getContext('2d');  // a name, measured as it will be drawn
 const measure = (text, px) => { namePen.font = `${px}px system-ui, -apple-system, "Segoe UI", sans-serif`; return namePen.measureText(text).width; };
+// The shelf along the foot of the map is no place for a pin or a name: the highest a name there may reach
+const SHELF = 80, shelfTop = () => H - SHELF;
+let blind = false;  // the view was fitted before there were pins to fit it around: the first store read fits it again
+// Pins that share a place stack downwards from it. Where the deepest stack would reach the shelf, the view moves up
+// as far as the pins above leave room, and only then draws back: zooming out would take the pins' names away.
+function clearOfShelf(box, pad) {
+  let v = fit(box, pad);
+  blind = !nodes.length;
+  if (!nodes.some(n => !n.located)) return v;
+  const count = new Map(); nodes.filter(n => n.located).forEach(n => count.set(n.place, (count.get(n.place) || 0) + 1));
+  for (let i = 0; i < 3; i++) {
+    let low = -Infinity, high = Infinity;
+    for (const [place, c] of count) {
+      const [x, y] = proj(D.places[place].lon, D.places[place].lat), sx = x * v.k + v.tx, sy = y * v.k + v.ty;
+      if (sx < 0 || sx > W - PANEL || sy < 0 || sy > H) continue;
+      low = Math.max(low, sy + (c - 1) * (v.k > 900 ? 24 : 13) + 12); high = Math.min(high, sy);
+    }
+    const over = low - (shelfTop() - 4); if (!(over > 0)) break;
+    const up = Math.max(0, Math.min(over, high - 24));
+    if (up) { v = { ...v, ty: v.ty - up }; continue; }
+    pad = { ...pad, b: pad.b + over }; v = fit(box, pad);
+  }
+  return v;
+}
 const VIEWS = {
   // the companies of the US west coast are named to its left: the world keeps room for a column of names there
-  world: () => fit([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
-  europe: () => fit([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
+  world: () => clearOfShelf([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
+  europe: () => clearOfShelf([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
 };
 // Only the latest flight moves the map: one begun while another is under way stops it.
 let flight = 0;
 function flyTo(name, done) {
   state.zoom = name; $('#w-zoom').textContent = name === 'europe' ? 'Show the world' : 'Show Europe';
-  const from = state.view, to = VIEWS[name](), start = performance.now(), ms = from ? 900 : 0, turn = ++flight;
-  let landed = false;
+  const from = state.view, start = performance.now(), ms = from ? 900 : 0, turn = ++flight;
+  let landed = false, to = null;
   const step = now => {
     if (turn !== flight || landed) return;
+    to ||= VIEWS[name]();  // at the first frame: a store read under way by then has its pins in place to fit around
     const t = ms ? Math.min(1, (now - start) / ms) : 1, e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     // zoom along the logarithm of the scale, so the motion reads as steady
     const k = from ? Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e) : to.k;
@@ -1804,8 +1956,10 @@ function layout() {
     order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
   const sets = SET_ORDER.map(k => shelf.filter(n => setOf(n.service) === k)).filter(g => g.length);
   // between groups, room for their labels: at least 96px, however tightly the dots are packed
-  const gaps = Math.max(0, sets.length - 1), room = W - PANEL - 120, steps = Math.max(1, shelf.length - sets.length);
-  const pitch = Math.max(4, Math.min(26, (room - 96 * gaps) / steps)), gap = Math.max(4 * pitch, 96);
+  // (a phone's shelf takes the whole width, its groups a little closer: every dot and every group's name stays on screen)
+  const thin = SHELL.narrow.matches, least = thin ? 84 : 96;
+  const gaps = Math.max(0, sets.length - 1), room = W - PANEL - (thin ? 72 : 120), steps = Math.max(1, shelf.length - sets.length);
+  const pitch = Math.max(thin ? 2.5 : 4, Math.min(26, (room - least * gaps) / steps)), gap = Math.max(4 * pitch, least);
   const width = pitch * (shelf.length - sets.length) + gap * gaps;
   let x = (W - PANEL) / 2 - width / 2;
   shelf.groups = sets.map(g => {
@@ -1876,21 +2030,27 @@ function render(animate) {
   if (shelf.length) {
     const xa = shelf[0].x - 16, xb = shelf[shelf.length - 1].x + 16;
     dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 6}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
-    for (const g of shelf.groups) {
+    // each group's name under its middle, as a row: pushed apart where two would touch, and kept on screen
+    const half = shelf.groups.map(g => measure(SETS[g.set].tag, 10) / 2 + 4), mids = shelf.groups.map(g => (g.xa + g.xb) / 2);
+    mids.forEach((m, i) => { mids[i] = Math.max(i ? mids[i - 1] + half[i - 1] + half[i] : half[i], m); });
+    for (let i = mids.length - 1; i >= 0; i--) mids[i] = Math.min(i < mids.length - 1 ? mids[i + 1] - half[i + 1] - half[i] : W - PANEL - half[i], mids[i]);
+    shelf.groups.forEach((g, i) => {
       dock += `<line x1="${g.xa - 9}" x2="${g.xb + 9}" y1="${H - 40}" y2="${H - 40}" stroke="var(--line)"/>`;
-      dock += `<text class="label quiet small" x="${(g.xa + g.xb) / 2}" y="${H - 26}" text-anchor="middle">${esc(SETS[g.set].tag)}</text>`;
-    }
+      dock += `<text class="label quiet small" x="${mids[i]}" y="${H - 26}" text-anchor="middle">${esc(SETS[g.set].tag)}</text>`;
+    });
   }
   $('#w-dock').innerHTML = dock;
 
   // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
-  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`, taken = [];
+  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`,
+    taken = shelf.length ? [{ x0: -1e9, x1: 1e9, y0: shelfTop(), y1: 1e9 }] : [];
   const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
   if (close) for (const n of nodes.filter(n => n.located).sort((a, b) => a.y - b.y || a.x - b.x)) {
     const r = radius(n), w = measure(n.service, 12) + measure(tail(n), 11), wp = n.first ? measure(n.place, 11) : 0;
     const boxes = dy => [{ x0: n.x + r + 5, x1: n.x + r + 9 + w, y0: n.y + dy - 9, y1: n.y + dy + 5 }, ...(wp ? [{ x0: n.x - r - 11 - wp, x1: n.x - r - 7, y0: n.y + dy - 9, y1: n.y + dy + 5 }] : [])];
-    let dy = 0; while (dy < 84 && !boxes(dy).every(clear)) dy += 14;
-    n.dy = dy; taken.push(...boxes(dy), { x0: n.x - r, x1: n.x + r, y0: n.y - r, y1: n.y + r });
+    // half-line steps first, so one name moved does not push every name under it down a whole line
+    const tries = [0, 7, -7, 14, -14, 21, -21, 28, -28, 42, -42, 56, 70, 84];
+    n.dy = tries.find(dy => boxes(dy).every(clear)) ?? 0; const dy = n.dy; taken.push(...boxes(dy), { x0: n.x - r, x1: n.x + r, y0: n.y - r, y1: n.y + r });
   }
   let pins = '';
   for (const n of nodes) {
@@ -1953,15 +2113,30 @@ function render(animate) {
   }
   // a column of names on one side can still reach one on the other: the lower moves down, on a leader, until they are clear
   const span = c => ({ x0: c.left ? c.lx - c.wide - 8 : c.lx - 8, x1: c.left ? c.lx + 8 : c.lx + c.wide + 8, y0: c.ly - 12, y1: c.ly + c.h - 8 });
-  const set = [];
+  // beside the panel the shelf is kept clear of names; a phone's map has too little height for that, and its names
+  // run down over the shelf as they always have
+  const set = shelf.length && !SHELL.narrow.matches ? [{ x0: -1e9, x1: 1e9, y0: shelfTop(), y1: 1e9 }] : [];
   for (const c of clusters.filter(c => c.lines.length).sort((a, b) => a.ly - b.ly)) {
-    const hits = () => { const b = span(c); return set.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1); };
-    while (hits() && c.ly + c.h < H - 60) { c.ly += 15; c.lead = true; }
+    const hits = () => { const b = span(c); return set.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1); }, was = c.ly;
+    const room = () => SHELL.narrow.matches ? c.ly + c.h < H - 60 : span(c).y1 < H - 8;
+    while (hits() && room()) { c.ly += 15; c.lead = true; }
+    if (hits() && !SHELL.narrow.matches) { c.ly = was; while (hits() && c.ly > 14) { c.ly -= 15; c.lead = true; } }
     set.push(span(c));
   }
   let who = '';
+  // A phone's map has no room for columns of names: the markers stay on it, and the names go in a list under it
+  const listed = SHELL.narrow.matches;
+  // under Runs in the map has no companies: what it places is dependencies, so those are listed, by place
+  const pinned = listed && state.lens === 'runs' ? [...new Set(nodes.filter(n => n.located).map(n => n.place))] : [];
+  $('#w-names').innerHTML = !listed ? '' : pinned.length ? pinned.map(place => { const here = nodes.filter(n => n.located && n.place === place);
+    return `<li><p class="at">${esc(place)}</p><div class="co">` + here.map(n => `<button type="button" data-node="${esc(n.id)}" aria-pressed="false">` +
+      `<i class="sw" style="--c:var(--${nodeClass(n)})"></i>${esc(n.service)}<span class="aside"> · ${esc(n.code)}</span></button>`).join('') + '</div></li>'; }).join('') : clusters.filter(c => c.lines.length).sort((a, b) => b.lines.length - a.lines.length).map(c => {
+    const [place, near] = placeLine(c.lines);
+    return `<li><p class="at">${esc(place)}${near ? ', ' + esc(near) : ''}</p><div class="co">` + c.lines.map(t => `<button type="button" data-target="${esc(t.key)}" aria-pressed="false">` +
+      `<i class="sw" style="--c:var(--${cls(t.country)})"></i>${via(t) ? `<span class="aside">${esc(via(t))}</span>` : ''}${esc(t.name)}${elsewhere(t) ? `<span class="aside"> · incorporated in ${esc(t.country)}</span>` : ''}</button>`).join('') + '</div></li>';
+  }).join('');
   for (const c of clusters) {
-    const left = c.left, x = c.lx, y0 = c.ly, lines = c.lines;
+    const left = c.left, x = c.lx, y0 = c.ly, lines = listed ? [] : c.lines;
     who += `<g class="who ${c.named.length ? '' : 'way'} ${c.colour}">`;
     if (lines.length && c.lead) who += `<line class="lead" x1="${c.x}" y1="${c.y}" x2="${x + (left ? 10 : -10)}" y2="${y0 + (lines.length - 1) * 7.5}"/>`;
     who += `<rect class="mark" x="${c.x - c.size}" y="${c.y - c.size}" width="${c.size * 2}" height="${c.size * 2}" transform="rotate(45 ${c.x} ${c.y})"/>`;
@@ -1984,6 +2159,7 @@ function render(animate) {
 // ---- hover, click and the panel
 function highlight() {
   const a = state.hover || state.pinned;
+  document.querySelectorAll('#w-names button').forEach(b => b.setAttribute('aria-pressed', !!(state.pinned && (b.dataset.node ? state.pinned.node === b.dataset.node : state.pinned.target === b.dataset.target))));
   svg.classList.toggle('dim', !!a);
   svg.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
   if (!a) return;
@@ -2198,6 +2374,9 @@ $('#w-repo').addEventListener('change', e => { state.repo = want.repo = e.target
 addEventListener('hashchange', () => { const was = state.lens; fromLink(); choices(); build(); chooseDep(); panel();
   if (state.view && state.lens !== was && LENS[state.lens].view !== state.zoom) { $('#w-arcs').innerHTML = ''; flyTo(LENS[state.lens].view, () => render(true)); }
   else if (state.view) render(true); });
+$('#w-names').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const want = whose(b), same = JSON.stringify(want) === JSON.stringify(state.pinned);
+  state.pinned = same ? null : want; highlight(); detail(); });
 $('#w-zoom').addEventListener('click', () => { if (state.view) flyTo(state.zoom === 'europe' ? 'world' : 'europe'); });
 const pick = e => { const g = e.target.closest('[data-node],[data-target]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { target: g.dataset.target }) : null; };
 svg.addEventListener('mousemove', e => { if (drag) return; const a = pick(e), same = JSON.stringify(a) === JSON.stringify(state.hover); if (!same) { state.hover = a; highlight(); detail(); } });
@@ -2251,7 +2430,7 @@ const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], 
   return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
 function say(r) {
   const el = $('#live-where'); el.hidden = false;
-  if (!r) { el.textContent = 'The local server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
+  if (!r) { el.textContent = 'The server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
   el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
     (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
 }
@@ -2265,6 +2444,7 @@ function chooseDep() {
 }
 function redraw() {
   choose(); choices(); build(); chooseDep();
+  if (state.view && blind && nodes.length) state.view = VIEWS[state.zoom]();
   const there = sel => !sel || (sel.node ? nodes.some(n => n.id === sel.node) : true);  // what was kept open may be gone from a store read again
   if (!there(state.pinned)) state.pinned = null;
   if (!there(state.hover)) state.hover = null;
@@ -2289,7 +2469,7 @@ size();
 take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, orgs: {}, services: {}, assets: [], uses: {}, deploys: {}, world: { eu: [], other: [] } });
 if (BAKED) SHELL.share('where', D);
 settle(); fromLink(); choices(); build(); chooseDep(); panel(); flyTo(LENS[state.lens].view, () => render(true));
-if (LIVE) { $('#live-where').hidden = false; $('#live-where').textContent = 'Asking the local server for the store.'; SHELL.start('where', ask); }
+if (LIVE) { $('#live-where').hidden = false; $('#live-where').textContent = 'Asking the server for the store.'; SHELL.start('where', ask); }
 })();
 </script>
 </body>
