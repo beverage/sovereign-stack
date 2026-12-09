@@ -63,8 +63,8 @@ comes last.
   - `journal.jsonl`: its journal;
   - `repos/`: the repositories it downloaded;
   - `reads/accounts/` and `reads/dns/`: its account and public DNS reads.
-  - Hosted, `DIR` is the volume. `app.sqlite` beside it will hold users and sessions (B3); an
-    investigation's owner stays in its `meta.json`.
+  - Hosted, `DIR` is the volume. `DIR/app.sqlite`, beside the investigations' folders, holds the users
+    (B3); sessions are held in memory only. An investigation's owner stays in its `meta.json`.
 - **`lead` learns about places.** Today `on_disk()`, `saved_reads()` and `resolve.saved()` read fixed
   folders under the repository. They take a `World` instead: the folders to find repositories in and the
   folders to read saved reads from. The default `World` is today's folders, so the command line is
@@ -244,6 +244,37 @@ about 7.
 - **The GitHub token** is held in memory only, for the session. It is never written to disk.
 - The pages show a privacy note: what is kept, where (Fly, Paris), for how long, and a delete button.
 - **Done when** a user can sign in, see `/me`, sign out, and delete everything they made.
+- **Built on 9 December, against a stand-in for GitHub** (`tests/github_standin.py`). Nothing was asked of
+  github.com: the OAuth Apps do not exist yet.
+  - `users.py` holds the flow, the sessions and the store. `GET /auth/github` sends the browser to GitHub
+    with the client id, the callback address and a random `state`, and no `scope`. The `state` is also put
+    in a signed cookie that only `/auth/github/...` receives, for 10 minutes. The callback checks it before
+    anything is asked of GitHub, then exchanges the code and asks `GET /user` for the id and the login.
+  - `DIR/app.sqlite` has one table, `users`: `github_id`, `login`, `first_seen`, `last_seen` (written at
+    most once an hour). It is inside `DIR`, the volume, so that it survives a restart.
+  - Sessions are in memory only, with the token. The cookie holds a random id signed with HMAC-SHA256 under
+    `SESSION_KEY`; it is `HttpOnly`, `SameSite=Lax`, and `Secure` behind Fly's HTTPS. A session lasts 24
+    hours, until sign-out, or until a restart, which signs everyone out.
+  - An investigation's owner is `github:<id>`, which stays when a login is renamed.
+  - One who is not signed in sees `/` and `/me` with "Sign in with GitHub"; every POST that would start,
+    follow or delete is answered 401, with words.
+  - `/privacy` says what is kept, where, for how long and that the token lives only in memory. Signed in,
+    it has the button that deletes every investigation of the account, its row and all its sessions
+    (`POST /me/delete`, behind a tick box). Every POST still goes through `from_here()`.
+  - **On a public address `--data` needs all three of `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
+    `SESSION_KEY`** (at least 32 characters), and `--url` (or `PUBLIC_URL`): the address the OAuth App's
+    callback is on. A visit under another name (`sovereign-stack.fly.dev`, or `127.0.0.1` locally) is sent
+    there before sign-in, so the cookies land where the callback reads them.
+  - On 127.0.0.1 without the three, nothing changed: one person, `local`, and `GITHUB_TOKEN` from the shell.
+  - `tests/test_users.py` makes the plan's test over HTTP, against the stand-in. A second account gets 404
+    for every address of the first one's investigation. It also checks the state, forged cookies, the
+    401s, the cookie flags, and that no token is in any file of `DIR`, in `app.sqlite`, in what the server
+    printed or in a cookie. One case runs `serve.py` as a process and restarts it.
+  - To try it by hand with no OAuth App: `.claude/launch.json` has `github-standin` and
+    `investigations-signin-standin` (port 8771).
+  - **For Alex: how long to keep what judges make.** The privacy page says "until you delete it". If
+    hosted investigations and rows are to be deleted at a date (section 7 proposes the end of judging),
+    the page must say so before the site opens, and something must do the deleting.
 
 #### B4. Each user's own investigations, and the caps (1.5 h)
 
@@ -282,7 +313,13 @@ about 7.
 ## 6. What only Alex can do
 
 - **Now, to test A4:** a Mistral API key, exported as `MISTRAL_API_KEY` in his shell.
-- **Before B1 and B3:** the CNAME in Cloudflare, and the two GitHub OAuth Apps.
+- **Before B1 and B3:** the CNAME in Cloudflare, and the two GitHub OAuth Apps, made under
+  github.com/settings/developers, "OAuth Apps", "New OAuth App":
+  - for development: homepage `http://localhost:8765`, callback `http://localhost:8765/auth/github/callback`;
+  - hosted: homepage `https://stack.beverage.me`, callback `https://stack.beverage.me/auth/github/callback`.
+  - Neither needs "Enable Device Flow". Each gives a client id, and a client secret made on its page.
+  - Locally: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `SESSION_KEY` of the development app in the
+    shell, then `uv run python serve.py --data` and open `http://localhost:8765/me`.
 - **Before B4:** setting the Fly secrets.
 - **For testing A5:** a read-only Cloudflare token on one of his zones, exported in his shell.
 - **A go each time** for `fly volumes create`, `fly certs add` and every deploy.
@@ -291,5 +328,6 @@ about 7.
 ## 7. Open
 
 - **The name of the address.** `stack.beverage.me` unless Alex picks another.
-- **When hosted investigations are deleted.** Proposed: at the end of judging.
+- **When hosted investigations are deleted.** Proposed: at the end of judging. The same question holds for
+  the `users` rows in `app.sqlite`. Until it is decided, `/privacy` says "until you delete it" (B3).
 - **Whether A2 goes to its own session** as soon as A1 is in.

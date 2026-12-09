@@ -69,6 +69,28 @@
       "port": 8770
     },
     {
+      "name": "github-standin",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "-m",
+        "tests.github_standin",
+        "--port",
+        "9876"
+      ],
+      "port": 9876
+    },
+    {
+      "name": "investigations-signin-standin",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "GITHUB_CLIENT_ID=standin-client GITHUB_CLIENT_SECRET=standin-secret SESSION_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))') exec uv run python serve.py --store stack.rl --data --port 8771 --github http://127.0.0.1:9876 --github-api http://127.0.0.1:9876"
+      ],
+      "port": 8771
+    },
+    {
       "name": "shell-static-files",
       "runtimeExecutable": "python3",
       "runtimeArgs": [
