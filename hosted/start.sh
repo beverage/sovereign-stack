@@ -11,6 +11,9 @@
 # `MATCH p=(a)-[*1..4]-(b) RETURN count(p)` grows past 4 GB before its timeout. So relate runs with the
 # highest OOM score, to be the process the kernel kills when memory runs out, and this script starts it
 # again a second later. The pages are served by another process and stay up.
+#
+# Not --safe: it refuses every `MATCH ... RETURN` without a LIMIT, a rule for agents that would refuse
+# most of what a person types, and the limits above already bound what a statement can cost.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -27,7 +30,7 @@ relate_forever() {
         --query-timeout-secs 10 --query-timeout-max-secs 10 \
         --concurrent-logical-workspace-limit 192mb --expression-memory-limit 32mb \
         --max-traversal-depth 10 --max-connections 32 --max-open-transactions 16 \
-        --tx-idle-timeout-secs 30 --header-deadline-secs 10 --body-deadline-secs 10 --safe \
+        --tx-idle-timeout-secs 30 --header-deadline-secs 10 --body-deadline-secs 10 \
       || status=$?
     echo "start.sh: relate stopped (exit $status); starting it again in 1 s" >&2
     sleep 1

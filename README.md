@@ -171,13 +171,12 @@ To run the agent yourself, open this folder in a coding agent and paste a prompt
 
 ## The hosted version
 
-The same store, served read-only to anyone, with no password and no key. **Not deployed yet:** the
-address below is the one [`fly.toml`](fly.toml) asks for, and nothing answers there until it is.
-<!-- once `fly deploy` has run: say "at https://sovereign-stack.fly.dev" here and drop the line above -->
+The same store, served read-only to anyone, with no password and no key, at
+**https://sovereign-stack.fly.dev**.
 
-- **The pages:** [`/blast.html`](https://sovereign-stack.fly.dev/blast.html) (what breaks) and
-  [`/map.html`](https://sovereign-stack.fly.dev/map.html) (where it runs, who you sign with, who
-  controls it), drawn from the committed `stack.rl`.
+- **The page:** [sovereign-stack.fly.dev](https://sovereign-stack.fly.dev/), with its two views,
+  What breaks and Where it runs, drawn from the committed `stack.rl`. The old addresses `/blast.html`
+  and `/map.html` lead to the view each was.
 - **The graph itself, in Cypher,** over Neo4j's HTTP Query API. Relate serves it; the database is
   called `neo4j`. Every write is refused.
 
@@ -196,7 +195,8 @@ apart from it and stay up.
 
 **A copy goes to Neo4j Aura** for browsing in Neo4j's own tools: every node but packages, and the files
 that reach a service or another repository (841 nodes). Relate stays the store; the copy is pushed by
-[`hosted/aura_copy.py`](hosted/aura_copy.py) after a change. It has not been pushed yet.
+[`hosted/aura_copy.py`](hosted/aura_copy.py) after a change. The copy there now is the store of
+8 December.
 
 **How it is built.** One container ([`Dockerfile`](Dockerfile), [`fly.toml`](fly.toml)) on one Fly.io
 machine in Paris, behind Fly's TLS. [`hosted/start.sh`](hosted/start.sh) runs `relate serve --http`
