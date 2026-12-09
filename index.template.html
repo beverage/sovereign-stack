@@ -1107,8 +1107,16 @@ function render(animate) {
   const delay = col => `--d:${((m.nCols - 1 - col) * 0.16).toFixed(2)}s`;
   let h = '';
   // column heads
-  const head = (x, text, anchor = 'start') => `<text class="head" x="${x}" y="${TOP - 34}" text-anchor="${anchor}">${text}</text>`;
   const colX = col => m.colX[col];
+  // a head keeps to its own column: where the next column starts too close, its words wrap upward, onto lines that fit
+  const headW = t => textWidth(t.toUpperCase(), 10.5) + t.length * 10.5 * .05;
+  const head = (x, text, anchor = 'start') => {
+    const next = anchor === 'start' ? m.colX.find(cx => cx > x + 1) : undefined, room = next === undefined ? Infinity : next - x - 12;
+    const lines = [];
+    for (const w of text.split(' ')) { const last = lines[lines.length - 1]; if (last && headW(last + ' ' + w) <= room) lines[lines.length - 1] = last + ' ' + w; else lines.push(w); }
+    return `<text class="head" x="${x}" y="${TOP - 34 - (lines.length - 1) * 12}" text-anchor="${anchor}">` +
+      lines.map((l, i) => `<tspan x="${x}"${i ? ' dy="12"' : ''}>${l}</tspan>`).join('') + '</text>';
+  };
   if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, m.compact ? 'imported by' : 'files that import them', 'end');
   const hosts = m.nodes.some(n => n.kind === 'host'), features = m.nodes.some(n => n.kind === 'feature');
   const named = m.nodes.filter(n => n.col === 2), inCode = named.some(n => n.in.some(l => l.kind !== 'front')), inFront = named.some(n => n.in.some(l => l.kind === 'front'));
