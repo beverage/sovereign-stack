@@ -256,7 +256,7 @@ stopped with an error, and the query service starts again within a few seconds; 
 apart from it and stay up.
 
 **A copy goes to Neo4j Aura** for browsing in Neo4j's own tools: every node but packages, and the files
-that reach a service or another repository (884 nodes). Relate stays the store; the copy is pushed by
+that reach a service or another repository (886 nodes). Relate stays the store; the copy is pushed by
 [`hosted/aura_copy.py`](hosted/aura_copy.py) after a change. The copy there now is the store of
 9 December, the same one the hosted version serves.
 
