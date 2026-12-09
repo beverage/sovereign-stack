@@ -167,7 +167,7 @@ To run the agent yourself, open this folder in a coding agent and paste a prompt
 ## The hosted version
 
 The same store, served read-only to anyone, with no password and no key, at
-**https://sovereign-stack.fly.dev** <!-- not deployed yet: remove this note once `fly deploy` has run -->.
+**https://sovereign-stack.fly.dev**.
 
 - **The pages:** [`/blast.html`](https://sovereign-stack.fly.dev/blast.html) (what breaks) and
   [`/map.html`](https://sovereign-stack.fly.dev/map.html) (where it runs, who you sign with, who
