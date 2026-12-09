@@ -93,6 +93,23 @@ class FollowOverHTTP(unittest.TestCase):
         status, _, body = self.ask("GET", page + f"frontier.json?have={version}")
         self.assertIsNone(json.loads(body)["entries"])  # unchanged: the page keeps what it has
 
+    def test_a_lead_of_ones_own_is_checked_before_anything_is_asked(self) -> None:
+        """Names are checked here, with no network: a bad one is refused and shown again in the form."""
+        for kind, value in (("github", "not/a/name/at/all"), ("github", "https://gitlab.com/x/y"), ("host", "not a host"), ("host", "localhost"),
+                            ("ftp", "example.org")):
+            status, _, body = self.ask("POST", "/i", {"kind": kind, "value": value})
+            self.assertEqual(status, 409, (kind, value))
+            if kind in ("github", "host"):
+                self.assertIn(f'value="{value}"'.replace("/", "/"), body.decode("utf-8"))
+        self.assertEqual(list(self.data.iterdir()), [])  # nothing was started
+
+    def test_a_domain_starts_without_a_lookup(self) -> None:
+        status, headers, _ = self.ask("POST", "/i", {"kind": "host", "value": "Example.org."})
+        self.assertEqual(status, 303)
+        status, _, body = self.ask("GET", headers["Location"] + "frontier.json")
+        entries = json.loads(body)["entries"]
+        self.assertEqual([e["id"] for e in entries if e["follow"]], ["host:example.org"])  # the zone waits for a Cloudflare read (A5)
+
 
 if __name__ == "__main__":
     unittest.main()

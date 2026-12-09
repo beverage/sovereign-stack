@@ -45,6 +45,7 @@ import html
 import http.client
 import ipaddress
 import json
+import os
 import sys
 import threading
 import time
@@ -55,6 +56,7 @@ from urllib.parse import parse_qs, urlsplit
 import relate
 
 import blast
+import github
 import investigations
 import lead
 import map as map_page  # the data of Where it runs, not the built-in
@@ -208,7 +210,7 @@ def shell(crumb: str = "", right: str = "", title: str | None = None, head: str 
 
 
 # What the page is told of each entry on the frontier: no command lines, no paths on this machine but the evidence.
-FRONTIER_FIELDS = ("id", "kind", "move", "follow", "why", "evidence", "searched", "rests", "from")
+FRONTIER_FIELDS = ("id", "kind", "move", "follow", "why", "evidence", "searched", "rests", "from", "github")
 
 
 def counted(c: dict) -> dict:
@@ -245,8 +247,11 @@ class Room:
         head = json.dumps({"version": version, "busy": busy, "trouble": None}, ensure_ascii=False)[:-1]
         return head + ',"entries":' + (body if have != version else "null") + "}"
 
-    def follow(self, folder: Path, meta: dict, frontier_id: str) -> tuple[int, dict]:
-        """Make the one move the page asked for, if it is on the frontier and no other move is being made."""
+    def follow(self, folder: Path, meta: dict, frontier_id: str, token: str | None = None) -> tuple[int, dict]:
+        """Make the one move the page asked for, if it is on the frontier and no other move is being made.
+
+        A GitHub repository is downloaded now (up to a minute) and a hostname read live (a few seconds), so the reads
+        of the store wait that long. `token` is a GitHub token for the download: sent to GitHub, never written."""
         if not self.move.acquire(blocking=False):
             return 409, {"refused": "A move is already being made in this investigation. The list is read again when it is done."}
         try:
@@ -261,9 +266,13 @@ class Room:
                 if not entry["follow"] or entry["searched"]:
                     return 409, {"refused": f"{frontier_id} is not a move this page can make: {entry['why']}"}
                 try:
-                    done = lead.follow(frontier_id, store, world=world)
+                    done = lead.follow(frontier_id, store, world=world, token=token)
                 except lead.Refused as why:
                     return 409, {"refused": str(why)}
+                except Exception as error:  # GitHub or a DNS reader did not answer as it should: nothing was added
+                    print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {frontier_id}: {type(error).__name__}: {error}",
+                          file=sys.stderr, flush=True)
+                    return 502, {"refused": f"The move could not be made ({type(error).__name__}: {error}). Nothing was added to the graph."}
                 now = fingerprint(store)
                 for feed in self.feeds.values():
                     feed.settled = now
@@ -274,13 +283,15 @@ class Room:
         print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {move['id']} {move['move']} {move['target']}: "
               f"{done['before']['nodes']} -> {done['after']['nodes']} nodes", flush=True)
         return 200, {"id": move["id"], "move": move["move"], "target": move["target"], "found": move.get("found", []),
+                     "github": (move.get("github") or {}).get("repo"),
                      "nothing": bool(move.get("nothing")), "note": move.get("note"), "said": done["said"],
                      "before": counted(done["before"]), "after": counted(done["after"]), "new": done["new_frontier"]}
 
 
 def lead_words(meta: dict) -> str:
-    what = "the domain" if meta["kind"] == "host" else "the repository"
-    return f"{what} {meta['value']}"
+    if meta["kind"] == "github":
+        return f"the GitHub {'repository' if '/' in meta['value'] else 'owner'} {meta['value']}"
+    return f"{'the domain' if meta['kind'] == 'host' else 'the repository'} {meta['value']}"
 
 
 ME_STYLE = """
@@ -314,12 +325,33 @@ ME_STYLE = """
   td.n { font-variant-numeric: tabular-nums; }
   td a { color: var(--text); }
   td form { margin: 0; text-align: right; }
+  form.lead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 8px; }
+  form.lead select, form.lead input { font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--line);
+                                      border-radius: 7px; padding: 5px 8px; }
+  form.lead input { flex: 1; min-width: 220px; }
+  form.lead select:focus-visible, form.lead input:focus-visible, button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
 """
 
 
-def me_page(rows: list[dict], data: Path, local: bool, refused: str | None = None) -> bytes:
-    """The list of the owner's investigations, and the demos to start one from. Every value is escaped here."""
+def me_page(rows: list[dict], data: Path, local: bool, refused: str | None = None, typed: dict | None = None,
+            token: bool = False) -> bytes:
+    """The list of the owner's investigations, the demos, and a form to start from a lead of one's own. `typed` is
+    what the form last sent, shown again when it was refused. Every value is escaped here."""
     e = html.escape
+    typed = typed or {}
+    kinds = "".join(f'<option value="{k}"{" selected" if typed.get("kind") == k else ""}>{"A GitHub owner or repository" if k == "github" else "A domain"}</option>'
+                    for k in investigations.LEADS)
+    limit = ("A GitHub token is set, so GitHub allows 5,000 API calls an hour." if token else
+             "No GitHub token is set, so GitHub allows 60 API calls an hour from this address: listing an owner takes 1 call, "
+             "downloading a repository 2." + (" Start serve.py with <code>GITHUB_TOKEN</code> set to lift that." if local else ""))
+    own = f"""<form class="lead" method="post" action="/i">
+<select name="kind" aria-label="Kind of lead">{kinds}</select>
+<input name="value" value="{e(typed.get('value', ''))}" required maxlength="200" spellcheck="false" autocapitalize="off"
+       placeholder="beverage, beverage/sovereign-stack, or example.org" aria-label="The lead">
+<button class="primary" type="submit">Start</button>
+</form>
+<p class="note">Public repositories only. Each is downloaded when you follow it, up to 50 MB, and nothing in it is installed,
+built or run. A domain's public DNS is read when you follow one of its names. {limit}</p>"""
     demos = "".join(
         f'<div class="demo"><h3>{e(d["title"])}</h3><p>{e(d["about"])}</p>'
         f'<span class="tag">A constructed example: no such company or account exists.</span>'
@@ -357,8 +389,10 @@ def me_page(rows: list[dict], data: Path, local: bool, refused: str | None = Non
 <p class="lede">An investigation starts from one lead and grows one checked move at a time. It has a store of its own,
 and it reads only what it finds and the constructed examples.</p>
 {f'<p class="refused" role="alert">{e(refused)}</p>' if refused else ''}
-<h2>Start one</h2>
+<h2>Start from an example</h2>
 <div class="demos">{demos}</div>
+<h2>Start from a lead of your own</h2>
+{own}
 <h2>Your investigations</h2>
 {table}
 <p class="note" style="margin-top:14px">{where}</p>
@@ -457,6 +491,11 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
         def owner(self) -> str:
             return LOCAL  # one person, on this machine; sign-in will name who it is
 
+        def token(self) -> str | None:
+            """A GitHub token for this person's downloads: on this machine, GITHUB_TOKEN from the shell that started the
+            server (as on the command line); hosted, the one sign-in gives (B3). Sent to GitHub, never written or printed."""
+            return None if public else os.environ.get("GITHUB_TOKEN") or None
+
         def from_here(self) -> bool:
             """A form sent by this server's own pages: same origin, as the browser says."""
             site = self.headers.get("Sec-Fetch-Site")
@@ -488,10 +527,21 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(413, "text/plain; charset=utf-8", b"a form of up to 4 KiB, with a Content-Length\n")
                 return
             if self.path == "/i":
+                limit = None if not public else 5
                 try:
-                    meta = investigations.start_demo(data, self.owner(), fields.get("demo", ""), limit=None if not public else 5)
-                except investigations.Refused as why:
-                    self.send(409, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public, str(why)))
+                    if "demo" in fields:
+                        meta = investigations.start_demo(data, self.owner(), fields["demo"], limit=limit)
+                    else:
+                        meta = investigations.start_lead(data, self.owner(), fields.get("kind", ""), fields.get("value", "")[:200],
+                                                         token=self.token(), limit=limit)
+                except (investigations.Refused, github.Refused) as why:
+                    self.send(409, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public, str(why),
+                                                                         typed=fields, token=bool(self.token())))
+                    return
+                except Exception as error:  # GitHub did not answer as it should
+                    self.send(502, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
+                                                                         f"GitHub did not answer as it should ({type(error).__name__}: {error}). Nothing was started.",
+                                                                         typed=fields, token=bool(self.token())))
                     return
                 print(f"{datetime.datetime.now():%H:%M:%S}  started {meta['id']}: {meta['title']}", flush=True)
                 self.see_other(f"/i/{meta['id']}/")
@@ -502,7 +552,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 if found is None:
                     self.send(404, "application/json; charset=utf-8", b'{"refused": "no such investigation here"}')
                     return
-                status, answer = room_of(found[1]["id"]).follow(*found, fields.get("frontier", ""))
+                status, answer = room_of(found[1]["id"]).follow(*found, fields.get("frontier", ""), token=self.token())
                 self.send(status, "application/json; charset=utf-8", json.dumps(answer, ensure_ascii=False).encode("utf-8"))
                 return
             if len(parts) == 4 and parts[3] == "delete" and parts[2] in rooms and rooms[parts[2]].move.locked():
@@ -528,9 +578,9 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(301, "text/plain; charset=utf-8", b"", Location=f"/i/{meta['id']}/")
             elif rest in ("", "index.html"):
                 e = html.escape
-                label = " (a constructed example)" if meta.get("constructed") else ""
+                said = f' (a constructed example), from {e(lead_words(meta))}' if meta.get("demo") else ""
                 self.send(200, "text/html; charset=utf-8", shell(
-                    crumb=f'<span class="crumb">· <b>{e(meta["title"])}</b>{label}, from {e(lead_words(meta))}</span>',
+                    crumb=f'<span class="crumb">· <b>{e(meta["title"])}</b>{said}</span>',
                     right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
                     head=f'<meta name="investigation" content="{e(meta["title"])}">\n'))
             elif "/" + rest in feeds:
@@ -564,7 +614,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif data is not None and url.path in ("/", "/index.html"):
                 self.send(200, "text/html; charset=utf-8", shell(right='<a class="build" href="/me">Build your own</a>'))
             elif data is not None and url.path == "/me":
-                self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public))
+                self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
+                                                                   token=bool(self.token())))
             elif data is not None and url.path.startswith("/i/"):
                 self.investigation(url)
             elif url.path in pages:  # the template as it is (with no data baked in, the page asks for it), or an old address

@@ -635,10 +635,11 @@ const evidence = list => { list = list || [];
     (list.length > 2 ? `<span class="ev">and ${list.length - 2} more</span>` : ''); };
 function draw(focus) {
   const moves = (entries || []).filter(e => e.follow && !e.searched), questions = (entries || []).filter(e => e.kind === 'question');
+  const waiting = (entries || []).filter(e => !e.follow && !e.searched && e.kind !== 'question');  // named, but no move here can read them yet
   const stop = busy || !!following;
   const item = e => {
-    const words = `${DO[e.move] || esc(e.move)} ${target(e)}`;
-    return `<li><div class="step"><span><b>${DO[e.move] || esc(e.move)}</b> ${esc(target(e))}</span>` +
+    const verb = e.github ? 'Download and scan' : DO[e.move] || esc(e.move), words = `${verb} ${target(e)}`;
+    return `<li><div class="step"><span><b>${verb}</b> ${esc(target(e))}</span>` +
       `<button type="button" data-id="${esc(e.id)}" aria-label="Follow: ${esc(words)}"${stop ? ' disabled' : ''}>${following === e.id ? 'Following…' : 'Follow'}</button></div>` +
       `<p class="why">${esc(e.why)}</p>${evidence(e.evidence)}</li>`;
   };
@@ -646,13 +647,17 @@ function draw(focus) {
   const list = entries === null ? `<p class="hint">${trouble ? 'The frontier could not be read (' + esc(trouble) + '). Asking again.' : 'Reading the frontier.'}</p>`
     : moves.length ? `<ol>${moves.map(item).join('')}</ol>` +
       '<p class="hint">Each move is checked code. It reads what the evidence names and runs nothing it finds. The first is the one the frontier ranks highest.</p>'
+    : waiting.length ? '<p class="hint" style="margin:0">Nothing more can be followed from here yet.</p>'
     : '<p class="hint">Nothing is left to follow. Every lead in the graph has been followed, or searched with nothing found.</p>';
+  const KIND = { zone: 'The zone', account: 'The account', repo: 'The repository', app: 'The app', host: 'The hostname' };
+  const later = entries && waiting.length ? `<p class="hint">Named in the graph, with no move here to follow ${waiting.length === 1 ? 'it' : 'them'} yet:</p><ul>` +
+    waiting.map(e => `<li><div class="step"><span><b>${KIND[e.kind] || esc(e.kind)}</b> ${esc(target(e))}</span></div><p class="why">${esc(e.why)}</p></li>`).join('') + '</ul>' : '';
   const qs = questions.length ? `<details data-part="questions"${open.questions ? ' open' : ''}><summary>Open questions <span class="n">${questions.length}</span></summary><div class="fold">` +
     '<p class="hint" style="margin:0 0 6px">No move answers these. They need someone to read further.</p><ul>' +
     questions.map(q => `<li><span class="qid">${esc(target(q))}</span>${esc(q.why)}</li>`).join('') + '</ul></div></details>' : '';
   boxes.forEach(box => {
     box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head +
-      `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${list}</div></details>` + qs;
+      `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${list}${later}</div></details>` + qs;
     box.hidden = false;
   });
   if (focus) {  // the button that was used is gone: the keyboard goes on to the next move, in the view on screen
@@ -672,7 +677,8 @@ async function load() {
 }
 async function follow(id) {
   const e = (entries || []).find(x => x.id === id); if (!e || following) return;
-  following = id; said = { text: `Making the move: ${(DO[e.move] || e.move).toLowerCase()} ${target(e)}.` }; draw(false);
+  following = id; said = { text: `Making the move: ${(e.github ? 'Download and scan' : DO[e.move] || e.move).toLowerCase()} ${target(e)}.` +
+    (e.github ? ' A download can take up to a minute.' : '') }; draw(false);
   SHELL.say(SHELL.view, said.text);
   let r = null;
   try {
@@ -687,7 +693,7 @@ async function follow(id) {
     const grew = r.after.repos > r.before.repos ? `; it holds ${count(r.after.repos, 'repository', 'repositories')}` : '';
     const moves = r.new.filter(id => !id.startsWith('question:')).length, asked = r.new.length - moves;
     const opened = [moves && count(moves, 'new move to follow', 'new moves to follow'), asked && count(asked, 'new open question', 'new open questions')].filter(Boolean);
-    said = { text: `${r.id}: ${DID[r.move] || r.move} ${r.target}.${found} The graph went from ${r.before.nodes} to ${r.after.nodes} nodes${grew}.` +
+    said = { text: `${r.id}: ${r.github ? 'downloaded and scanned the repository' : DID[r.move] || r.move} ${r.target}.${found} The graph went from ${r.before.nodes} to ${r.after.nodes} nodes${grew}.` +
       (opened.length ? ` ${opened.join(' and ')}.` : ''), lines: r.said };
   }
   SHELL.say(SHELL.view, said.text);
@@ -1421,7 +1427,7 @@ function trail() {
   const el = $('#b-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
   const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
   const item = m => {
-    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : esc(m.lead_kind || '')} ${esc(m.target)}`
+    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : m.lead_kind === 'github' ? (String(m.target).includes('/') ? 'the GitHub repository' : 'the GitHub owner') : esc(m.lead_kind || '')} ${esc(m.target)}`
       : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
     const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
     return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +
@@ -2136,7 +2142,7 @@ function trail() {
   const el = $('#w-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
   const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
   const item = m => {
-    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : esc(m.lead_kind || '')} ${esc(m.target)}`
+    const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : m.lead_kind === 'github' ? (String(m.target).includes('/') ? 'the GitHub repository' : 'the GitHub owner') : esc(m.lead_kind || '')} ${esc(m.target)}`
       : `${esc(m.kind)} ${esc(m.target)}` + ((m.path || '').startsWith('fixtures/') ? ' · constructed example' : '');
     const found = m.kind === 'lead' ? '' : m.nothing ? `Searched and found nothing: ${esc(m.note || 'no note on record')}.` : m.found.length ? 'Found ' + m.found.map(what).join(', ') + '.' : '';
     return `<li><b>${esc(m.id)}</b> ${head}` + (m.came_from ? ` <span class="hint">(follows ${esc(m.came_from)})</span>` : '') +

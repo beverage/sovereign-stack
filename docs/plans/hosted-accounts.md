@@ -168,6 +168,20 @@ about 7.
   - `tests/test_follow.py` makes the same 11 moves over HTTP, and checks the refusals.
   - **The Flanova demo stops after one move.** Its web app calls its API at a Scaleway address, and no
     move follows Scaleway yet. Its card on `/me` says so.
+- **A2 joined to the page, 9 December** (A2 was built in its own session and merged):
+  - `/me` has a form to start from a GitHub owner or repository, or a domain. A name is checked before
+    anything is asked, and a refused one is shown again with the reason.
+  - Follow passes a GitHub token to the download: on this machine, `GITHUB_TOKEN` from the shell that
+    started `serve.py`; hosted, the one sign-in gives (B3). `/me` says which limit applies.
+  - A repository on GitHub shows as "Download and scan". A failed download or DNS read is answered with
+    502 and adds nothing to the graph.
+  - Entries the graph names that no move can follow yet, such as a zone without a Cloudflare read, are
+    listed under the moves with their reason.
+  - Checked live:
+    - `beverage` put 17 of its repositories on the frontier;
+    - following `beverage/sovereign-stack` downloaded commit 6438a177d543 (209 files) and grew the graph
+      to 317 nodes;
+    - `beverage.me` was read from public DNS: fronted by Cloudflare.
 
 #### A4. The agent, on Mistral (3.5 h)
 
