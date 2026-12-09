@@ -151,6 +151,19 @@
   #b-more { position: fixed; left: 0; right: 330px; bottom: var(--key); z-index: 1; padding: 22px 28px 8px; pointer-events: none; font-size: 12px; color: var(--text-2);
             background: linear-gradient(transparent, var(--surface) 60%); }
   #b-more[hidden], body[data-show="table"] #b-more { display: none; }
+  #b-wrap:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
+  /* the table's rows, one group a repository: beside the panel each row names its repository and the group line is
+     not drawn; on a phone the group is one card, opened to its files */
+  #b-table tr.sum { display: none; }
+  #b-table .sum button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 10px 0; font: inherit;
+                         font-weight: 600; color: var(--text); background: transparent; border: 0; text-align: left; cursor: pointer; }
+  #b-table .sum button .n { grid-column: 1; font-weight: 400; font-size: 12px; color: var(--text-2); }
+  #b-table .sum button::after { content: ""; grid-column: 2; grid-row: 1; width: 6px; height: 6px; margin-right: 3px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2);
+                                transform: translateY(-2px) rotate(45deg); }
+  #b-table tbody.open .sum button::after { transform: translateY(2px) rotate(225deg); }
+  #b-table .sum button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  /* on a phone the companies on the map are named in a list under it, by the place they share */
+  #w-names { display: none; }
   @media (max-width: 1239px) { .view .lede { grid-template-columns: minmax(0, 1fr); } .lede .stats { grid-column: 1; margin-top: 8px; } }
   /* beside the panel on a laptop the numbers take one row, each with its words beside it, so the picture keeps the height */
   @media (min-width: 900px) and (max-width: 1239px) {
@@ -318,7 +331,7 @@
     body { overflow: visible; }
     #top { position: sticky; height: auto; flex-wrap: wrap; gap: 0 12px; padding: 0 14px; }
     #top nav a { min-height: 44px; padding: 0 8px; }
-    #top .live { order: 9; flex-basis: 100%; margin: -4px 0 8px; }
+    #top .live { order: 9; flex-basis: 100%; margin: 2px 0 8px; white-space: normal; line-height: 1.35; }
     #theme { min-height: 34px; }
     .view[inert] { display: none; }
     .view { display: flex; flex-direction: column; }
@@ -335,15 +348,31 @@
     .view .choices { order: 2; padding: 14px 16px 2px; border-bottom: 1px solid var(--line); }
     #v-breaks #b-wrap { order: 3; height: min(72vh, 640px); min-height: 400px; }
     #v-where #w-map { order: 3; height: 62vh; min-height: 360px; touch-action: pan-y; }
-    .view .sheet { order: 3; padding: 12px 16px 20px; overflow-x: auto; }
+    .view .sheet { order: 5; padding: 12px 16px 20px; overflow-x: auto; }
     body[data-show="table"] #v-breaks #b-wrap, body[data-show="table"] #v-where #w-map { display: none; }
-    .view .told { order: 4; padding: 14px 16px 32px; }
+    .view .told { order: 4; padding: 14px 16px 18px; }
     /* in one column nothing sits beside the note to keep still: it takes only its own lines */
     #b-lensnote > span:not(.is), #w-note > span:not(.is) { display: none; }
     /* a table too wide for the screen becomes one card a row, each value under its column's name */
     #v-breaks .sheet :is(table, tbody, tr, td), #v-where .sheet :is(table, tbody, tr, td) { display: block; }
     #v-breaks .sheet tr:has(th), #v-where .sheet tr:has(th) { display: none; }
     #v-breaks .sheet tr, #v-where .sheet tr { padding: 9px 0; border-bottom: 1px solid var(--line); }
+    #b-table tr.sum { display: block; padding: 0; }
+    #b-table tr.sum td { display: block; }
+    #b-table tr.sum td::before { content: none; }
+    #b-table tbody.grp:not(.open) tr:not(.sum) { display: none; }
+    #b-table tbody.grp tr:not(.sum) { padding-left: 12px; }
+    #b-table tbody.grp tr:not(.sum) td:first-child { display: none; }
+    #v-where .legend { min-height: 0 !important; }
+    body:not([data-show="table"]) #w-names:not(:empty) { display: block; order: 3; margin: 0; padding: 4px 16px 14px; list-style: none; border-bottom: 1px solid var(--line); }
+    #w-names li { padding: 8px 0 4px; }
+    #w-names .at { margin: 0 0 4px; font-size: 12px; color: var(--text-2); }
+    #w-names .co { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+    #w-names button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font: inherit; font-size: 13px; color: var(--text);
+                      background: transparent; border: 1px solid var(--line); border-radius: 16px; cursor: pointer; }
+    #w-names button[aria-pressed="true"] { border-color: var(--text); }
+    #w-names button .aside { color: var(--text-2); }
+    #w-names button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
     #v-breaks .sheet td, #v-where .sheet td { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 1px 0; border: 0; overflow-wrap: anywhere; }
     #v-breaks .sheet td::before, #v-where .sheet td::before { content: attr(data-label); color: var(--text-2); font-size: 11.5px; padding-top: 1px; }
     #v-breaks .sheet td:first-child, #v-where .sheet td:first-child { font-weight: 600; }
@@ -374,7 +403,7 @@
   <p class="answer" id="b-answer"></p>
   <div class="stats" id="b-stats"></div>
 </header>
-<div id="b-wrap"><svg id="b-g" tabindex="-1" role="group" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why" aria-describedby="b-howto"></svg></div>
+<div id="b-wrap" tabindex="0" role="region" aria-label="The graph. It scrolls when it is larger than the screen."><svg id="b-g" tabindex="-1" role="group" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why" aria-describedby="b-howto"></svg></div>
 <p id="b-more" aria-hidden="true" hidden></p>
 <ul class="legend" id="b-legend" aria-label="How to read the graph" hidden></ul>
 <p class="sr-only" id="b-howto">Left and right arrows move between columns, up and down through the bars in one. Each one's detail is in the panel. Enter keeps it open, Escape lets it go.</p>
@@ -426,6 +455,7 @@
   <g id="w-pins"></g>
   <g id="w-who"></g>
 </svg>
+<ul id="w-names" aria-label="The companies on the map, by place"></ul>
 <ul class="legend" id="w-legend" aria-label="How to read the map" hidden></ul>
 
 <p class="sr-only" id="w-howto">Arrow keys move to the nearest dependency or company that way on the map. Each one's detail is in the panel. Enter keeps it open, Escape lets it go. Plus and minus zoom.</p>
@@ -487,7 +517,11 @@ const SHELL = (() => {
     a.href = '#' + tidy(h);
     if (a.dataset.view === shell.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  let shown = null;
   const show = () => {
+    // on a phone the page scrolls: the other view starts from its question, not from where this one was left
+    if (shown && shown !== shell.view && narrow.matches) scrollTo(0, 0);
+    shown = shell.view;
     document.querySelectorAll('.view').forEach(v => { v.inert = v.dataset.view !== shell.view; });
     document.body.dataset.view = shell.view; document.title = VIEWS[shell.view]; tabs(); reflect();
     shell.say(shell.view, answer(shell.view));
@@ -1031,6 +1065,9 @@ function render(animate) {
   }
   if (!m.nodes.length) h = `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2}" text-anchor="middle">Nothing in ${state.ws ? esc(wsLabel(state.ws)) : 'the scanned code'} reaches ${esc(state.org)}.</text>`;
   svg.innerHTML = h; more();
+  // on a phone the graph is wider than the screen: it opens at its right, on the organisation the page asks about
+  const wrap = $('#b-wrap');
+  if (SHELL.narrow.matches && wrap.clientWidth && wrap.dataset.at !== state.org) { wrap.scrollLeft = wrap.scrollWidth; wrap.dataset.at = state.org; }
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     SHELL.fadeIn(svg);
   }
@@ -1254,12 +1291,20 @@ function detail() {
   const n = sel && sel.node && M.byId.get(sel.node), l = sel && sel.link && M.links.find(l => l.id === sel.link);
   $('#b-detail').innerHTML = n ? nodeDetail(n) : l ? linkDetail(l) : overview();
 }
+// the repositories opened in the table on a phone stay open as it is drawn again
+const openRepos = new Set();
+$('#b-table').addEventListener('click', e => { const b = e.target.closest('.sum button'); if (!b) return;
+  const g = b.closest('tbody'), open = g.classList.toggle('open'); b.setAttribute('aria-expanded', open);
+  open ? openRepos.add(g.dataset.repo) : openRepos.delete(g.dataset.repo); });
 function table() {
   const rows = M.A.rows.filter(r => inView(r.repo));
   const L = LENSES[state.lens], lensName = $(`#b-panel [data-lens="${state.lens}"]`).textContent.trim();
   const lensCell = r => { const c = tint({ origins: new Set([r.repo + '|' + r.chain[0]]) }); return `<td class="lens ${c}"><span><i class="sw"></i>${esc(L.labels[['eu', 'out', 'unk'].indexOf(c)])}</span></td>`; };
-  $('#b-table').innerHTML = `<table><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>${esc(lensName)}</th><th>How</th><th>Evidence</th></tr>` +
-    rows.map(r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td>${lensCell(r)}<td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`).join('') + '</table>' +
+  const groups = new Map(); rows.forEach(r => (groups.get(r.repo) || groups.set(r.repo, []).get(r.repo)).push(r));
+  const row = r => `<tr><td>${esc(r.repo)}</td><td>${esc(r.file)}</td><td>${esc(r.via)}</td><td>${esc(r.chain.join(' → '))}</td>${lensCell(r)}<td>${r.mode === 'download' ? 'fetches a file' : 'calls'}, ${esc(r.confidence)}</td><td>${esc(r.evidence)}: ${esc(r.basis)}</td></tr>`;
+  $('#b-table').innerHTML = `<table><thead><tr><th>Repository</th><th>File</th><th>Through</th><th>Chain</th><th>${esc(lensName)}</th><th>How</th><th>Evidence</th></tr></thead>` +
+    [...groups].map(([repo, rs]) => `<tbody class="grp${openRepos.has(repo) ? ' open' : ''}" data-repo="${esc(repo)}"><tr class="sum"><td colspan="7"><button type="button" aria-expanded="${openRepos.has(repo)}">${esc(repo)}` +
+      `<span class="n">${plural(new Set(rs.map(r => r.file)).size, 'file', 'files')}, through ${esc([...new Set(rs.map(r => r.chain[0]))].join(', '))}</span></button></td></tr>` + rs.map(row).join('') + '</tbody>').join('') + '</table>' +
     (rows.length ? '' : '<p class="hint">No file calls it.</p>');
   const fronts = frontsOf(M.A);
   if (fronts.length) $('#b-table').innerHTML += '<p class="hint" style="margin:14px 0 0">In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys).</p>' +
@@ -1733,8 +1778,10 @@ function layout() {
     order[nodeClass(a, 'controls')] - order[nodeClass(b, 'controls')] || a.service.localeCompare(b.service));
   const sets = SET_ORDER.map(k => shelf.filter(n => setOf(n.service) === k)).filter(g => g.length);
   // between groups, room for their labels: at least 96px, however tightly the dots are packed
-  const gaps = Math.max(0, sets.length - 1), room = W - PANEL - 120, steps = Math.max(1, shelf.length - sets.length);
-  const pitch = Math.max(4, Math.min(26, (room - 96 * gaps) / steps)), gap = Math.max(4 * pitch, 96);
+  // (a phone's shelf takes the whole width, its groups a little closer: every dot and every group's name stays on screen)
+  const thin = SHELL.narrow.matches, least = thin ? 84 : 96;
+  const gaps = Math.max(0, sets.length - 1), room = W - PANEL - (thin ? 72 : 120), steps = Math.max(1, shelf.length - sets.length);
+  const pitch = Math.max(thin ? 2.5 : 4, Math.min(26, (room - least * gaps) / steps)), gap = Math.max(4 * pitch, least);
   const width = pitch * (shelf.length - sets.length) + gap * gaps;
   let x = (W - PANEL) / 2 - width / 2;
   shelf.groups = sets.map(g => {
@@ -1805,10 +1852,14 @@ function render(animate) {
   if (shelf.length) {
     const xa = shelf[0].x - 16, xb = shelf[shelf.length - 1].x + 16;
     dock += `<text class="label quiet" x="${(xa + xb) / 2}" y="${H - 6}" text-anchor="middle">${shelf.length} ${shelf.length === 1 ? 'dependency' : 'dependencies'} with no region written in the code</text>`;
-    for (const g of shelf.groups) {
+    // each group's name under its middle, as a row: pushed apart where two would touch, and kept on screen
+    const half = shelf.groups.map(g => measure(SETS[g.set].tag, 10) / 2 + 4), mids = shelf.groups.map(g => (g.xa + g.xb) / 2);
+    mids.forEach((m, i) => { mids[i] = Math.max(i ? mids[i - 1] + half[i - 1] + half[i] : half[i], m); });
+    for (let i = mids.length - 1; i >= 0; i--) mids[i] = Math.min(i < mids.length - 1 ? mids[i + 1] - half[i + 1] - half[i] : W - PANEL - half[i], mids[i]);
+    shelf.groups.forEach((g, i) => {
       dock += `<line x1="${g.xa - 9}" x2="${g.xb + 9}" y1="${H - 40}" y2="${H - 40}" stroke="var(--line)"/>`;
-      dock += `<text class="label quiet small" x="${(g.xa + g.xb) / 2}" y="${H - 26}" text-anchor="middle">${esc(SETS[g.set].tag)}</text>`;
-    }
+      dock += `<text class="label quiet small" x="${mids[i]}" y="${H - 26}" text-anchor="middle">${esc(SETS[g.set].tag)}</text>`;
+    });
   }
   $('#w-dock').innerHTML = dock;
 
@@ -1895,8 +1946,19 @@ function render(animate) {
     set.push(span(c));
   }
   let who = '';
+  // A phone's map has no room for columns of names: the markers stay on it, and the names go in a list under it
+  const listed = SHELL.narrow.matches;
+  // under Runs in the map has no companies: what it places is dependencies, so those are listed, by place
+  const pinned = listed && state.lens === 'runs' ? [...new Set(nodes.filter(n => n.located).map(n => n.place))] : [];
+  $('#w-names').innerHTML = !listed ? '' : pinned.length ? pinned.map(place => { const here = nodes.filter(n => n.located && n.place === place);
+    return `<li><p class="at">${esc(place)}</p><div class="co">` + here.map(n => `<button type="button" data-node="${esc(n.id)}" aria-pressed="false">` +
+      `<i class="sw" style="--c:var(--${nodeClass(n)})"></i>${esc(n.service)}<span class="aside"> · ${esc(n.code)}</span></button>`).join('') + '</div></li>'; }).join('') : clusters.filter(c => c.lines.length).sort((a, b) => b.lines.length - a.lines.length).map(c => {
+    const [place, near] = placeLine(c.lines);
+    return `<li><p class="at">${esc(place)}${near ? ', ' + esc(near) : ''}</p><div class="co">` + c.lines.map(t => `<button type="button" data-target="${esc(t.key)}" aria-pressed="false">` +
+      `<i class="sw" style="--c:var(--${cls(t.country)})"></i>${via(t) ? `<span class="aside">${esc(via(t))}</span>` : ''}${esc(t.name)}${elsewhere(t) ? `<span class="aside"> · incorporated in ${esc(t.country)}</span>` : ''}</button>`).join('') + '</div></li>';
+  }).join('');
   for (const c of clusters) {
-    const left = c.left, x = c.lx, y0 = c.ly, lines = c.lines;
+    const left = c.left, x = c.lx, y0 = c.ly, lines = listed ? [] : c.lines;
     who += `<g class="who ${c.named.length ? '' : 'way'} ${c.colour}">`;
     if (lines.length && c.lead) who += `<line class="lead" x1="${c.x}" y1="${c.y}" x2="${x + (left ? 10 : -10)}" y2="${y0 + (lines.length - 1) * 7.5}"/>`;
     who += `<rect class="mark" x="${c.x - c.size}" y="${c.y - c.size}" width="${c.size * 2}" height="${c.size * 2}" transform="rotate(45 ${c.x} ${c.y})"/>`;
@@ -1919,6 +1981,7 @@ function render(animate) {
 // ---- hover, click and the panel
 function highlight() {
   const a = state.hover || state.pinned;
+  document.querySelectorAll('#w-names button').forEach(b => b.setAttribute('aria-pressed', !!(state.pinned && (b.dataset.node ? state.pinned.node === b.dataset.node : state.pinned.target === b.dataset.target))));
   svg.classList.toggle('dim', !!a);
   svg.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
   if (!a) return;
@@ -2131,6 +2194,9 @@ $('#w-repo').addEventListener('change', e => { state.repo = want.repo = e.target
 addEventListener('hashchange', () => { const was = state.lens; fromLink(); choices(); build(); chooseDep(); panel();
   if (state.view && state.lens !== was && LENS[state.lens].view !== state.zoom) { $('#w-arcs').innerHTML = ''; flyTo(LENS[state.lens].view, () => render(true)); }
   else if (state.view) render(true); });
+$('#w-names').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const want = whose(b), same = JSON.stringify(want) === JSON.stringify(state.pinned);
+  state.pinned = same ? null : want; highlight(); detail(); });
 $('#w-zoom').addEventListener('click', () => { if (state.view) flyTo(state.zoom === 'europe' ? 'world' : 'europe'); });
 const pick = e => { const g = e.target.closest('[data-node],[data-target]'); return g ? (g.dataset.node ? { node: g.dataset.node } : { target: g.dataset.target }) : null; };
 svg.addEventListener('mousemove', e => { if (drag) return; const a = pick(e), same = JSON.stringify(a) === JSON.stringify(state.hover); if (!same) { state.hover = a; highlight(); detail(); } });
