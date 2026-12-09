@@ -90,6 +90,7 @@
   .lede h1 { grid-column: 1 / -1; font-size: 20px; line-height: 1.25; margin: 0; font-weight: 650; }
   .lede .answer { grid-column: 1; margin: 2px 0 0; max-width: 66ch; color: var(--text); }
   .lede .answer b { font-weight: 600; }
+  .lede .answer .also { display: block; margin-top: 4px; color: var(--text-2); font-size: 12.5px; }
   .lede .answer a { color: inherit; font-weight: 600; text-underline-offset: 2px; }
   .lede .answer a:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
   /* The panel's detail: one line to start from, then each section folded behind its name and count */
@@ -133,7 +134,34 @@
   .view .legend li { display: inline-flex; align-items: center; gap: 7px; }
   .view .legend svg { flex: none; overflow: visible; color: var(--text-2); }
   .view .legend[hidden], body[data-show="table"] .view .legend { display: none; }
+  /* the key folds to one line where the screen is short of room: the picture gets the height, the key is a click away */
+  .view .legend li.fold { display: none; }
+  .view .legend .fold button { font: inherit; color: var(--text); background: transparent; border: 0; padding: 2px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+  .view .legend .fold button::after { content: ""; width: 6px; height: 6px; margin: 0 2px 0 1px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(2px) rotate(225deg); }
+  .view .legend.open .fold button::after { transform: translateY(-2px) rotate(45deg); }
+  .view .legend .fold button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  .view .legend .fold .n { color: var(--text-2); }
+  @media (min-width: 900px) and (max-width: 1239px), (min-width: 900px) and (max-height: 819px) {
+    .view .legend li.fold { display: inline-flex; flex-basis: 100%; }
+    .view .legend:not(.open) li:not(.fold) { display: none; }
+    .view .legend:not(.open) { min-height: 0 !important; padding-top: 8px; padding-bottom: 8px; }
+    .view .legend.open { box-shadow: 0 -6px 18px -8px rgb(0 0 0 / .35); }
+  }
+  /* what the graph holds below the fold, said at its foot until it is scrolled to */
+  #b-more { position: fixed; left: 0; right: 330px; bottom: var(--key); z-index: 1; padding: 22px 28px 8px; pointer-events: none; font-size: 12px; color: var(--text-2);
+            background: linear-gradient(transparent, var(--surface) 60%); }
+  #b-more[hidden], body[data-show="table"] #b-more { display: none; }
   @media (max-width: 1239px) { .view .lede { grid-template-columns: minmax(0, 1fr); } .lede .stats { grid-column: 1; margin-top: 8px; } }
+  /* beside the panel on a laptop the numbers take one row, each with its words beside it, so the picture keeps the height */
+  @media (min-width: 900px) and (max-width: 1239px) {
+    .view .lede { padding: 14px 28px 12px; }
+    .lede .stats { flex-direction: row; flex-wrap: wrap; gap: 6px 28px; margin-top: 4px; }
+    .lede .grp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 22px; }
+    .lede .cap { flex-basis: 100%; }
+    .lede .stat { display: flex; align-items: baseline; gap: 7px; }
+    .lede .stat b { display: inline; font-size: 22px; }
+    .lede .stat span { min-height: 0; }
+  }
   /* ==== What breaks */
   #v-breaks .eu { --c: var(--eu); }
   #v-breaks .out { --c: var(--out); }
@@ -347,6 +375,7 @@
   <div class="stats" id="b-stats"></div>
 </header>
 <div id="b-wrap"><svg id="b-g" tabindex="-1" role="group" aria-label="Graph of the code that reaches the chosen organisation, and the chain that explains why" aria-describedby="b-howto"></svg></div>
+<p id="b-more" aria-hidden="true" hidden></p>
 <ul class="legend" id="b-legend" aria-label="How to read the graph" hidden></ul>
 <p class="sr-only" id="b-howto">Left and right arrows move between columns, up and down through the bars in one. Each one's detail is in the panel. Enter keeps it open, Escape lets it go.</p>
 <div class="sheet" role="region" tabindex="0" id="b-table" aria-label="Every file on the path, as a table"></div>
@@ -565,7 +594,11 @@ const SHELL = (() => {
   })).observe(sheet, { childList: true }));
   // A legend: [glyph, words] pairs, the glyph an SVG fragment in a 28 by 14 box, drawn in the secondary text colour
   shell.legend = (view, items) => { const el = document.getElementById(view[0] + '-legend'); el.hidden = !items.length;
-    el.innerHTML = items.map(([glyph, words]) => `<li><svg width="28" height="14" viewBox="0 0 28 14" aria-hidden="true">${glyph}</svg>${words}</li>`).join(''); };
+    el.innerHTML = `<li class="fold"><button type="button" aria-expanded="${el.classList.contains('open')}">Key to the marks <span class="n">${items.length}</span></button></li>` +
+      items.map(([glyph, words]) => `<li><svg width="28" height="14" viewBox="0 0 28 14" aria-hidden="true">${glyph}</svg>${words}</li>`).join(''); };
+  // opening the key lays it over the foot of the picture: nothing under it moves
+  document.addEventListener('click', e => { const b = e.target.closest('.legend .fold button'); if (!b) return;
+    const el = b.closest('.legend'), open = el.classList.toggle('open'); b.setAttribute('aria-expanded', open); });
   // the glyphs both views share
   shell.glyph = {
     ribbon: (extra = '') => `<path d="M0,3C12,3 16,6 28,6L28,11C16,11 12,8 0,8Z" fill="currentColor" ${extra}/>`,
@@ -790,7 +823,9 @@ function marks(m) {
   const rail = dash => G.line(`stroke-width="4.2"${dash}`) + '<path d="M0,7H28" stroke="var(--surface)" stroke-width="1.6"/>';
   if (fronts.some(l => l.through)) items.push([rail(''), 'a hostname an account read: requests pass through it']);
   if (fronts.some(l => !l.through)) items.push([rail(' stroke-dasharray="5 5"'), 'a hostname an account read: it answers the name only']);
-  if (m.nodes.some(n => (n.dots || []).some(d => d.n))) items.push([[[4, 4, .9], [10, 4, .7], [4, 10, .9], [10, 10, .5], [16, 7, .35]].map(([x, y, o]) => `<circle cx="${x}" cy="${y}" r="2" fill="currentColor" opacity="${o}"/>`).join(''),
+  if (m.nodes.some(n => (n.dots || []).some(d => d.n))) items.push(m.compact
+    ? ['<text x="2" y="11" font-size="11" fill="currentColor">+N</text>', 'files that import their way in']
+    : [[[4, 4, .9], [10, 4, .7], [4, 10, .9], [10, 10, .5], [16, 7, .35]].map(([x, y, o]) => `<circle cx="${x}" cy="${y}" r="2" fill="currentColor" opacity="${o}"/>`).join(''),
     '+N files that import their way in, fainter further off']);
   if (m.nodes.some(n => n.q.length || n.settings)) items.push([G.mark('?'), 'not known: an open question']);
   if (m.nodes.some(n => n.kind === 'region')) items.push([G.mark('✓'), 'found by the agent, checked in the file']);
@@ -821,9 +856,30 @@ function layout(m) {
   const need = Array.from({ length: nCols - 1 }, (_, c) => BAR + 22 + Math.min(c === 1 && !hasHosts ? 90 : LABEL, Math.max(40, ...m.nodes.filter(n => n.col === c).map(wants))));
   const org = m.nodes.find(n => n.col === nCols - 1);
   const right = org ? Math.min(RIGHT, BAR + 14 + Math.max(textWidth(org.label, 12, 650), org.ext ? textWidth(`${org.files.size}, and ${org.ext} more by region`, 11) : textWidth(' · ' + org.v, 11) + textWidth(org.label, 12, 650))) : RIGHT;
-  const lx = m.nodes.some(n => n.dotN) ? LEFT : 90, sum = need.reduce((a, b) => a + b, 0);
-  const W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + sum * .85)), span = W - lx - right;
-  const gaps = need.map(g => span >= sum ? g + (span - sum) / (nCols - 1) : g * span / sum);
+  const sum = need.reduce((a, b) => a + b, 0), dots = m.nodes.some(n => n.dotN);
+  // Where the dots would push the organisation off the side, the files that import their way in are said as a count
+  // beside each repository: the column gives up its width, and the answer stays on screen.
+  m.compact = dots && LEFT + right + sum * .85 > box.clientWidth;
+  if (m.compact) m.nodes.forEach(n => { n.dotRows = n.dotCols = 0; });
+  const lx = !dots ? 90 : m.compact ? 104 : LEFT;
+  let W, gaps;
+  if (m.compact) {
+    // Short of room, the folders and the provider chain give up width first, to 60% of what they want; the
+    // repositories' names, which say whose code it is, give up at most a tenth. Past that the graph scrolls sideways.
+    const floor = need.map((g, c) => g * (c ? .6 : .9));
+    let short = Math.max(0, sum - (box.clientWidth - lx - right));
+    gaps = need.slice();
+    for (const cs of [need.map((_, c) => c).filter(c => c), [0]]) {
+      const give = cs.reduce((t, c) => t + gaps[c] - floor[c], 0); if (!short || !give) continue;
+      const k = Math.min(1, short / give); cs.forEach(c => gaps[c] -= (gaps[c] - floor[c]) * k); short -= give * k;
+    }
+    const spare = box.clientWidth - lx - right - gaps.reduce((a, b) => a + b, 0);
+    if (spare > 0) gaps = gaps.map(g => g + spare / gaps.length);
+    W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + gaps.reduce((a, b) => a + b, 0)));
+  } else {
+    W = Math.max(box.clientWidth, 600, Math.ceil(lx + right + sum * .85)); const span = W - lx - right;
+    gaps = need.map(g => span >= sum ? g + (span - sum) / (nCols - 1) : g * span / sum);
+  }
   m.colX = [lx]; gaps.forEach(g => m.colX.push(m.colX[m.colX.length - 1] + g));
   const x0 = lx, x1 = m.colX[nCols - 1];
   m.nodes.forEach(n => n.x = m.colX[n.col]);
@@ -893,7 +949,7 @@ function render(animate) {
   // column heads
   const head = (x, text, anchor = 'start') => `<text class="head" x="${x}" y="${TOP - 34}" text-anchor="${anchor}">${text}</text>`;
   const colX = col => m.colX[col];
-  if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, 'files that import them', 'end');
+  if (m.nodes.some(n => n.dotN)) h += head(colX(0) - 8, m.compact ? 'imported by' : 'files that import them', 'end');
   const hosts = m.nodes.some(n => n.kind === 'host'), features = m.nodes.some(n => n.kind === 'feature');
   const named = m.nodes.filter(n => n.col === 2), inCode = named.some(n => n.in.some(l => l.kind !== 'front')), inFront = named.some(n => n.in.some(l => l.kind === 'front'));
   h += head(colX(0), 'repository') + head(colX(1), hosts ? (features ? 'folder · hostname' : colX(1) - colX(0) > 210 ? 'hostname, by an account' : 'hostname') : 'folder') +
@@ -927,15 +983,15 @@ function render(animate) {
   }
   for (const n of m.nodes) {
     // one dot per file that imports its way to a file on the path; nearest first, fainter with distance
-    if (n.dotN) {
+    if (n.dotN && !m.compact) {
       const depth = n.dots.slice().sort((a, b) => a.hops - b.hops).flatMap(d => Array(d.n).fill(d.hops));
       const y0 = n.top + (n.slot - n.dotRows * PITCH) / 2;
       depth.forEach((hops, i) => {
         const cx = n.x - 8 - Math.floor(i / n.dotRows) * PITCH - PITCH / 2, cy = y0 + (i % n.dotRows) * PITCH + PITCH / 2;
         h += `<circle class="dot" data-node="${esc(n.id)}" cx="${cx}" cy="${cy}" r="2" style="opacity:${hops ? Math.max(.25, .95 - hops * .2) : .5};--d:${(m.nCols * 0.16 + (hops || 1) * 0.18).toFixed(2)}s"/>`;
       });
-      h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     }
+    if (n.dotN) h += `<text class="label quiet" data-label="${esc(n.id)}" x="${dotsLeft(n) - 5}" y="${n.top + n.slot / 2 + 4}" text-anchor="end">+${n.dotN}</text>`;
     const kind = n.kind === 'elsewhere' || n.elsewhere ? 'hollow elsewhere' : n.kind === 'caller' ? 'hollow' : n.kind === 'host' && n.through ? 'host through' : n.kind;
     h += `<rect class="bar ${kind} ${n.kind === 'repo' || n.kind === 'feature' || n.kind === 'caller' || n.kind === 'elsewhere' ? '' : lc(n)}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}" x="${n.x}" y="${n.y}" width="${BAR}" height="${n.h}" rx="2"/>`;
     const strong = n.kind === 'repo' || n.kind === 'org' ? ' strong' : '';
@@ -974,7 +1030,7 @@ function render(animate) {
     });
   }
   if (!m.nodes.length) h = `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2}" text-anchor="middle">Nothing in ${state.ws ? esc(wsLabel(state.ws)) : 'the scanned code'} reaches ${esc(state.org)}.</text>`;
-  svg.innerHTML = h;
+  svg.innerHTML = h; more();
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     SHELL.fadeIn(svg);
   }
@@ -1112,13 +1168,15 @@ const made = (files, n) => { if (state.ws || state.repo || !files) return '';
 function lede() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
   const n = files ? files.files.size : 0, unsure = files ? [...files.files].filter(f => !m.links.some(l => l.sure.has(f))).length : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
-  const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size;
+  const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size, projects = reachers(A);
   $('#b-h1').textContent = `What breaks if ${state.org} goes dark`;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
   const none = !m.nodes.length;  // nothing reaches it: no path, so nothing on one to count
   // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
   $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length ? '<p class="cap">In the code</p>' : '') +
-    [[n, n === 1 ? 'file reaches it' : 'files reach it'], [none ? '—' : behind, behind === 1 ? 'more file imports its way to them' : 'more files import their way to them'], [none ? '—' : questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].map(stat).join('') + '</div>' +
+    [state.repo ? null : [none ? '—' : projects.length, projects.length === 1 ? 'project reaches it' : 'projects reach it'], [n, n === 1 ? 'file reaches it' : 'files reach it'],
+     state.repo ? [none ? '—' : behind, behind === 1 ? 'more file imports its way to them' : 'more files import their way to them'] : null,
+     [none ? '—' : questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].filter(Boolean).map(stat).join('') + '</div>' +
     (fronts.length ? `<div class="grp"><p class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</p>` +
       [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') + '</div>' : '');
   // the sentence: how many files, in what, and the first company on their way to it, most files first
@@ -1135,9 +1193,11 @@ function lede() {
       : 'No code in any workspace does: the store knows it as a provider only.')
     : !n
     ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
-    : `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.` + made(files, n) +
+    : (state.repo ? `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`
+      : `<b>${plural(projects.length, 'project', 'projects')}</b> in ${scope} ${projects.length === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`) +
+      `<span class="also">${state.repo ? '' : `${plural(n, 'file', 'files')} reach it${behind ? `, and ${behind} more import their way to them` : ''}.`}` + made(files, n) +
       (unsure ? ` ${unsure === n ? (n === 1 ? 'It reaches' : 'All of them reach') : unsure + ' of the ' + n + ' reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms.` : '') +
-      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '');
+      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '') + '</span>';
 }
 // The longest chain on screen: imports up to the file that calls, each further call from the called app's repository,
 // then the file that reaches the provider. The panel lists it; the graph can light its path.
@@ -1220,7 +1280,7 @@ function nothing() {
   svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.classList.remove('dim', 'pre');
   const read = D.repos.length > 0, waiting = LIVE && !heard;  // waiting: the first answer is not back, so nothing is known either way
-  svg.innerHTML = `<text class="label quiet" x="${w / 2}" y="${h / 2}" text-anchor="middle">${waiting ? 'Reading the store' : read ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet'}</text>`;
+  more(); svg.innerHTML = `<text class="label quiet" x="${w / 2}" y="${h / 2}" text-anchor="middle">${waiting ? 'Reading the store' : read ? 'Nothing read so far leads to an organisation' : 'Nothing has been read yet'}</text>`;
   $('#b-org').innerHTML = '<option value="">No organisation reached yet</option>';
   $('#b-repo').innerHTML = `<option value="">All projects (${D.repos.length})</option>`;
   $('#b-note').textContent = ''; $('#b-scope').hidden = true;
@@ -1233,10 +1293,12 @@ function nothing() {
         : 'This store holds no provider knowledge and no repository.') + '</p>' +
       (LIVE ? '<p class="hint">This page asks again every few seconds and draws what it finds.</p>' : '');
 }
+// the projects whose code reaches the organisation, in the workspace chosen: by a file, a deployment, a region or a hostname
+const reachers = A => [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].filter(inWs).sort();
 function refresh(animate) {
   const A = D.answers[state.org];
   if (!A) return nothing();
-  const repos = [...new Set(A.rows.map(r => r.repo).concat(A.deploys.map(d => d.repo), A.regions.map(g => g.repo), A.fronts.map(f => f.repo)))].filter(inWs).sort();
+  const repos = reachers(A);
   if (state.repo && !repos.includes(state.repo)) state.repo = '';
   // only the projects whose code reaches the organisation: with none, there is nothing to choose
   $('#b-repo').disabled = !repos.length;
@@ -1254,7 +1316,7 @@ function refresh(animate) {
   if (!chosen && !examples.length && fixed.length) { $('#b-scope').hidden = false;
     $('#b-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Counted with the rest.`; }
   SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, lens: state.lens });
-  M = build(); lede(); marks(M); layout(M);
+  M = build(); lede(); layout(M); marks(M); layout(M);
   // what was pointed at or kept open may be gone from a store read again
   const there = sel => !sel || (sel.chain ? !!longest() : sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
   if (!there(state.pinned)) state.pinned = null;
@@ -1342,7 +1404,14 @@ const rove = SHELL.rove(svg, '[data-rove]', {
   keep: el => { state.pinned = el ? { node: el.dataset.node } : null; highlight(); detail();
     SHELL.say('breaks', el ? el.getAttribute('aria-label') + ': kept open in the panel.' : 'Nothing kept open. The panel shows the whole graph again.'); },
 }, { columns: true });
-addEventListener('resize', () => { if (M) { layout(M); render(false); } else nothing(); });
+addEventListener('resize', () => { if (M) { const was = M.compact; layout(M); if (M.compact !== was) { marks(M); layout(M); } render(false); } else nothing(); });
+// What the graph holds below what is on screen: how many repositories, said at its foot until scrolled to
+function more() {
+  const el = $('#b-more'), wrap = $('#b-wrap'); if (!M) { el.hidden = true; return; }
+  const bottom = wrap.scrollTop + wrap.clientHeight, under = M.nodes.filter(n => n.col === 0 && n.y > bottom - 6).length;
+  el.hidden = !under; if (under) el.textContent = `${plural(under, 'more repository', 'more repositories')} below`;
+}
+$('#b-wrap').addEventListener('scroll', more, { passive: true });
 // the legend under the graph says what each mark is; this says only what no mark can
 const FOOT = () => 'A file on two chains is one file: its bands overlap on the bar rather than stack.' + (READS.length ? ` Hostnames are not in the code: a connected account (read ${READS.join(', ')}) shows a hostname leading to an app the repository deploys. They are counted as hostnames, never as files, and their bars have no size.` : '');
 
@@ -1456,19 +1525,44 @@ function fit(box, pad) {
 const margin = (most, part) => Math.min(most, (W - PANEL) * part);
 const namePen = document.createElement('canvas').getContext('2d');  // a name, measured as it will be drawn
 const measure = (text, px) => { namePen.font = `${px}px system-ui, -apple-system, "Segoe UI", sans-serif`; return namePen.measureText(text).width; };
+// The shelf along the foot of the map is no place for a pin or a name: the highest a name there may reach
+const SHELF = 80, shelfTop = () => H - SHELF;
+let blind = false;  // the view was fitted before there were pins to fit it around: the first store read fits it again
+// Pins that share a place stack downwards from it. Where the deepest stack would reach the shelf, the view moves up
+// as far as the pins above leave room, and only then draws back: zooming out would take the pins' names away.
+function clearOfShelf(box, pad) {
+  let v = fit(box, pad);
+  blind = !nodes.length;
+  if (!nodes.some(n => !n.located)) return v;
+  const count = new Map(); nodes.filter(n => n.located).forEach(n => count.set(n.place, (count.get(n.place) || 0) + 1));
+  for (let i = 0; i < 3; i++) {
+    let low = -Infinity, high = Infinity;
+    for (const [place, c] of count) {
+      const [x, y] = proj(D.places[place].lon, D.places[place].lat), sx = x * v.k + v.tx, sy = y * v.k + v.ty;
+      if (sx < 0 || sx > W - PANEL || sy < 0 || sy > H) continue;
+      low = Math.max(low, sy + (c - 1) * (v.k > 900 ? 24 : 13) + 12); high = Math.min(high, sy);
+    }
+    const over = low - (shelfTop() - 4); if (!(over > 0)) break;
+    const up = Math.max(0, Math.min(over, high - 24));
+    if (up) { v = { ...v, ty: v.ty - up }; continue; }
+    pad = { ...pad, b: pad.b + over }; v = fit(box, pad);
+  }
+  return v;
+}
 const VIEWS = {
   // the companies of the US west coast are named to its left: the world keeps room for a column of names there
-  world: () => fit([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
-  europe: () => fit([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
+  world: () => clearOfShelf([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
+  europe: () => clearOfShelf([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
 };
 // Only the latest flight moves the map: one begun while another is under way stops it.
 let flight = 0;
 function flyTo(name, done) {
   state.zoom = name; $('#w-zoom').textContent = name === 'europe' ? 'Show the world' : 'Show Europe';
-  const from = state.view, to = VIEWS[name](), start = performance.now(), ms = from ? 900 : 0, turn = ++flight;
-  let landed = false;
+  const from = state.view, start = performance.now(), ms = from ? 900 : 0, turn = ++flight;
+  let landed = false, to = null;
   const step = now => {
     if (turn !== flight || landed) return;
+    to ||= VIEWS[name]();  // at the first frame: a store read under way by then has its pins in place to fit around
     const t = ms ? Math.min(1, (now - start) / ms) : 1, e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
     // zoom along the logarithm of the scale, so the motion reads as steady
     const k = from ? Math.exp(Math.log(from.k) + (Math.log(to.k) - Math.log(from.k)) * e) : to.k;
@@ -1719,13 +1813,15 @@ function render(animate) {
   $('#w-dock').innerHTML = dock;
 
   // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
-  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`, taken = [];
+  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`,
+    taken = shelf.length ? [{ x0: -1e9, x1: 1e9, y0: shelfTop(), y1: 1e9 }] : [];
   const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
   if (close) for (const n of nodes.filter(n => n.located).sort((a, b) => a.y - b.y || a.x - b.x)) {
     const r = radius(n), w = measure(n.service, 12) + measure(tail(n), 11), wp = n.first ? measure(n.place, 11) : 0;
     const boxes = dy => [{ x0: n.x + r + 5, x1: n.x + r + 9 + w, y0: n.y + dy - 9, y1: n.y + dy + 5 }, ...(wp ? [{ x0: n.x - r - 11 - wp, x1: n.x - r - 7, y0: n.y + dy - 9, y1: n.y + dy + 5 }] : [])];
-    let dy = 0; while (dy < 84 && !boxes(dy).every(clear)) dy += 14;
-    n.dy = dy; taken.push(...boxes(dy), { x0: n.x - r, x1: n.x + r, y0: n.y - r, y1: n.y + r });
+    // half-line steps first, so one name moved does not push every name under it down a whole line
+    const tries = [0, 7, -7, 14, -14, 21, -21, 28, -28, 42, -42, 56, 70, 84];
+    n.dy = tries.find(dy => boxes(dy).every(clear)) ?? 0; const dy = n.dy; taken.push(...boxes(dy), { x0: n.x - r, x1: n.x + r, y0: n.y - r, y1: n.y + r });
   }
   let pins = '';
   for (const n of nodes) {
@@ -1788,10 +1884,14 @@ function render(animate) {
   }
   // a column of names on one side can still reach one on the other: the lower moves down, on a leader, until they are clear
   const span = c => ({ x0: c.left ? c.lx - c.wide - 8 : c.lx - 8, x1: c.left ? c.lx + 8 : c.lx + c.wide + 8, y0: c.ly - 12, y1: c.ly + c.h - 8 });
-  const set = [];
+  // beside the panel the shelf is kept clear of names; a phone's map has too little height for that, and its names
+  // run down over the shelf as they always have
+  const set = shelf.length && !SHELL.narrow.matches ? [{ x0: -1e9, x1: 1e9, y0: shelfTop(), y1: 1e9 }] : [];
   for (const c of clusters.filter(c => c.lines.length).sort((a, b) => a.ly - b.ly)) {
-    const hits = () => { const b = span(c); return set.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1); };
-    while (hits() && c.ly + c.h < H - 60) { c.ly += 15; c.lead = true; }
+    const hits = () => { const b = span(c); return set.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1); }, was = c.ly;
+    const room = () => SHELL.narrow.matches ? c.ly + c.h < H - 60 : span(c).y1 < H - 8;
+    while (hits() && room()) { c.ly += 15; c.lead = true; }
+    if (hits() && !SHELL.narrow.matches) { c.ly = was; while (hits() && c.ly > 14) { c.ly -= 15; c.lead = true; } }
     set.push(span(c));
   }
   let who = '';
@@ -2098,6 +2198,7 @@ function chooseDep() {
 }
 function redraw() {
   choose(); choices(); build(); chooseDep();
+  if (state.view && blind && nodes.length) state.view = VIEWS[state.zoom]();
   const there = sel => !sel || (sel.node ? nodes.some(n => n.id === sel.node) : true);  // what was kept open may be gone from a store read again
   if (!there(state.pinned)) state.pinned = null;
   if (!there(state.hover)) state.hover = null;
