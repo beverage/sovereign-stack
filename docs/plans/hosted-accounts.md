@@ -154,6 +154,20 @@ about 7.
   services reached, and so on). `find-app` will search fewer repositories than the recorded run did,
   because `demo-repos/` is not in the `World`. The repositories it finds are the same: all six are under
   `fixtures/`.
+- **Built on 9 December.**
+  - The panel's section "Next moves" lists the moves code can make, each with its why, its first two
+    pieces of evidence and a Follow button. "Open questions" is folded under it.
+  - `GET /i/<id>/frontier.json` sends the frontier without command lines.
+  - `POST /i/<id>/follow` is refused with 409 while another move is being made, and for anything not on
+    the frontier. A move holds every read of the store while it rebuilds it, then tells both views to read
+    it again at once.
+  - After a move, the keyboard goes to the next Follow button, so Enter follows the frontier's top choice.
+  - Clicking the 11 moves in the browser gave the recorded order: 246 nodes and 376 relationships, as the
+    replay gives. `compare.py` printed the recorded rows: 6 of 6 repositories, 18 of 18, 89 of 89, and the
+    same 25 the key does not have.
+  - `tests/test_follow.py` makes the same 11 moves over HTTP, and checks the refusals.
+  - **The Flanova demo stops after one move.** Its web app calls its API at a Scaleway address, and no
+    move follows Scaleway yet. Its card on `/me` says so.
 
 #### A4. The agent, on Mistral (3.5 h)
 

@@ -45,7 +45,8 @@ DEMOS = {
         "title": "Flanova, from its web app",
         "kind": "repo", "value": "flanova-web",
         "dns": [],
-        "about": "A smaller stack of three repositories. Start from its web app's repository.",
+        "about": "A smaller stack of three repositories, on Scaleway. One move scans its web app. The web app calls "
+                 "its API at a Scaleway address, and no move follows those yet, so the other two stay out of reach.",
     },
 }
 

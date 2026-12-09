@@ -56,6 +56,7 @@ import relate
 
 import blast
 import investigations
+import lead
 import map as map_page  # the data of Where it runs, not the built-in
 
 HERE = Path(__file__).resolve().parent
@@ -132,6 +133,7 @@ class Feed:
         self.repos = 0                   # how many repositories the last good read held
         self.version: str | None = None  # a hash of that data: a page redraws when this differs from what it has
         self.said: str | None = None     # the last trouble printed, so that a poll every few seconds prints it once
+        self.settled: tuple | None = None  # a fingerprint known to be finished: a move made by this server wrote it
 
     def answer(self, store: Path, have: str | None) -> str:
         with self.lock:
@@ -141,7 +143,7 @@ class Feed:
             trouble = note = None
             if now is None:
                 trouble, note = "missing", f"{store.name} is not there"
-            elif now != self.seen and self.body is not None and still is not None and still < STILL:
+            elif now != self.seen and now != self.settled and self.body is not None and still is not None and still < STILL:
                 trouble, note = "writing", f"{store.name} is being written"
             elif now != self.seen:
                 try:
@@ -150,7 +152,7 @@ class Feed:
                     locked = isinstance(error, relate.exceptions.OperationalError) and "lock" in str(error).lower()
                     trouble, note = "locked" if locked else "failed", f"{type(error).__name__}: {error}"
                 else:
-                    if len(data["repos"]) < self.repos and still is not None and still < SETTLED:
+                    if len(data["repos"]) < self.repos and now != self.settled and still is not None and still < SETTLED:
                         trouble, note = "writing", f"{store.name} is being rebuilt"
                     else:
                         body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -192,10 +194,10 @@ SHELL_STYLE = """<style>
 </head>"""
 
 
-def shell(crumb: str = "", right: str = "", title: str | None = None) -> bytes:
+def shell(crumb: str = "", right: str = "", title: str | None = None, head: str = "") -> bytes:
     """The page's template with the header additions for investigations. Everything passed in is already escaped."""
     page = (HERE / "index.template.html").read_text(encoding="utf-8")
-    for old, new in (("</head>", SHELL_STYLE),
+    for old, new in (("</head>", head + SHELL_STYLE),
                      ('<span class="brand">sovereign-stack</span>', '<a class="brand" href="/">sovereign-stack</a>' + crumb),
                      ('<span class="grow"></span>', '<span class="grow"></span>' + right),
                      ("<title>What breaks if it goes dark</title>", f"<title>{title} · sovereign-stack</title>" if title else None)):
@@ -203,6 +205,77 @@ def shell(crumb: str = "", right: str = "", title: str | None = None) -> bytes:
             assert page.count(old) == 1, f"index.template.html no longer has exactly one {old!r}"
             page = page.replace(old, new, 1)
     return page.encode("utf-8")
+
+
+# What the page is told of each entry on the frontier: no command lines, no paths on this machine but the evidence.
+FRONTIER_FIELDS = ("id", "kind", "move", "follow", "why", "evidence", "searched", "rests", "from")
+
+
+def counted(c: dict) -> dict:
+    return {"nodes": c["nodes"], "relationships": c["relationships"], "repos": len(c["repos"])}
+
+
+class Room:
+    """What the server keeps for one investigation once its page has asked: its two feeds, its frontier, and the
+    lock that lets one move at a time be made in it. A move holds every read of the store while it rebuilds it."""
+
+    def __init__(self, iid: str) -> None:
+        self.feeds = {"/blast.json": Feed(f"{iid} what breaks", read_blast), "/map.json": Feed(f"{iid} the map", read_map)}
+        self.move = threading.Lock()  # held while a move is made
+        self.read = threading.Lock()  # held while the frontier is read, and by a move
+        self.frontier: tuple[str, str] | None = None  # (version, entries as JSON) of the last read
+
+    def frontier_answer(self, folder: Path, meta: dict, have: str | None) -> str:
+        """The frontier, read again only when the store has changed; while a move is being made, the list as it was."""
+        busy = self.move.locked()
+        if busy:
+            version, body = self.frontier or (None, "null")
+        else:
+            with self.read:
+                store = investigations.store_of(folder, meta)
+                version = hashlib.sha1(repr(fingerprint(store)).encode("utf-8")).hexdigest()[:12]
+                if self.frontier is None or self.frontier[0] != version:
+                    try:
+                        entries = lead.frontier(store, world=investigations.world(folder))
+                    except Exception as error:  # not there yet, or not readable: the page says so and asks again
+                        return json.dumps({"version": None, "busy": False, "trouble": f"{type(error).__name__}: {error}", "entries": None})
+                    self.frontier = (version, json.dumps([{k: e.get(k) for k in FRONTIER_FIELDS} for e in entries],
+                                                         ensure_ascii=False, separators=(",", ":")))
+                body = self.frontier[1]
+        head = json.dumps({"version": version, "busy": busy, "trouble": None}, ensure_ascii=False)[:-1]
+        return head + ',"entries":' + (body if have != version else "null") + "}"
+
+    def follow(self, folder: Path, meta: dict, frontier_id: str) -> tuple[int, dict]:
+        """Make the one move the page asked for, if it is on the frontier and no other move is being made."""
+        if not self.move.acquire(blocking=False):
+            return 409, {"refused": "A move is already being made in this investigation. The list is read again when it is done."}
+        try:
+            with self.read, self.feeds["/blast.json"].lock, self.feeds["/map.json"].lock:
+                store, world = investigations.store_of(folder, meta), investigations.world(folder)
+                entry = next((e for e in lead.frontier(store, world=world) if e["id"] == frontier_id), None)
+                if entry is None:
+                    return 409, {"refused": f"{frontier_id[:200]} is not on this investigation's frontier now: it has been "
+                                            "followed, or the page is behind. The list has been read again."}
+                if entry["kind"] == "question":
+                    return 409, {"refused": f"{frontier_id} is an open question, and no move answers it: {entry['why']}"}
+                if not entry["follow"] or entry["searched"]:
+                    return 409, {"refused": f"{frontier_id} is not a move this page can make: {entry['why']}"}
+                try:
+                    done = lead.follow(frontier_id, store, world=world)
+                except lead.Refused as why:
+                    return 409, {"refused": str(why)}
+                now = fingerprint(store)
+                for feed in self.feeds.values():
+                    feed.settled = now
+                self.frontier = None
+        finally:
+            self.move.release()
+        move = done["move"]
+        print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {move['id']} {move['move']} {move['target']}: "
+              f"{done['before']['nodes']} -> {done['after']['nodes']} nodes", flush=True)
+        return 200, {"id": move["id"], "move": move["move"], "target": move["target"], "found": move.get("found", []),
+                     "nothing": bool(move.get("nothing")), "note": move.get("note"), "said": done["said"],
+                     "before": counted(done["before"]), "after": counted(done["after"]), "new": done["new_frontier"]}
 
 
 def lead_words(meta: dict) -> str:
@@ -299,8 +372,14 @@ and it reads only what it finds and the constructed examples.</p>
 def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
             data: Path | None = None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
-    rooms: dict[str, dict[str, Feed]] = {}  # an investigation's two feeds, by its id, made when its page first asks
+    rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
     rooms_lock = threading.Lock()
+
+    def room_of(iid: str) -> Room:
+        with rooms_lock:
+            if iid not in rooms:
+                rooms[iid] = Room(iid)
+            return rooms[iid]
     pages = {"/": "index.template.html", "/index.html": "index.template.html",
              "/blast.html": "blast.html", "/map.html": "map.html"}  # the old addresses: redirects to a view
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -400,7 +479,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             self.send(303, "text/plain; charset=utf-8", b"", Location=where)
 
         def act(self) -> None:
-            """POST /i (start an investigation) and POST /i/<id>/delete."""
+            """POST /i (start an investigation), POST /i/<id>/follow (make one move) and POST /i/<id>/delete."""
             if not self.from_here():
                 self.send(403, "text/plain; charset=utf-8", b"a form here is accepted only from this server's own pages\n")
                 return
@@ -417,7 +496,18 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 print(f"{datetime.datetime.now():%H:%M:%S}  started {meta['id']}: {meta['title']}", flush=True)
                 self.see_other(f"/i/{meta['id']}/")
                 return
-            parts = self.path.split("/")  # ['', 'i', '<id>', 'delete']
+            parts = self.path.split("/")  # ['', 'i', '<id>', 'follow' or 'delete']
+            if len(parts) == 4 and parts[3] == "follow":
+                found = investigations.get(data, self.owner(), parts[2])
+                if found is None:
+                    self.send(404, "application/json; charset=utf-8", b'{"refused": "no such investigation here"}')
+                    return
+                status, answer = room_of(found[1]["id"]).follow(*found, fields.get("frontier", ""))
+                self.send(status, "application/json; charset=utf-8", json.dumps(answer, ensure_ascii=False).encode("utf-8"))
+                return
+            if len(parts) == 4 and parts[3] == "delete" and parts[2] in rooms and rooms[parts[2]].move.locked():
+                self.send(409, "text/plain; charset=utf-8", b"a move is being made in this investigation: delete it when it is done\n")
+                return
             if len(parts) == 4 and parts[3] == "delete" and investigations.remove(data, self.owner(), parts[2]):
                 with rooms_lock:
                     rooms.pop(parts[2], None)
@@ -426,7 +516,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
 
         def investigation(self, url) -> None:
-            """GET /i/<id>/ (the page), /i/<id>/blast.json and /i/<id>/map.json (its data)."""
+            """GET /i/<id>/ (the page), /i/<id>/blast.json and /i/<id>/map.json (its data), /i/<id>/frontier.json."""
             parts = url.path.split("/")  # ['', 'i', '<id>', rest]
             found = investigations.get(data, self.owner(), parts[2]) if len(parts) >= 3 else None
             if found is None:
@@ -441,14 +531,15 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 label = " (a constructed example)" if meta.get("constructed") else ""
                 self.send(200, "text/html; charset=utf-8", shell(
                     crumb=f'<span class="crumb">· <b>{e(meta["title"])}</b>{label}, from {e(lead_words(meta))}</span>',
-                    right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"])))
+                    right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
+                    head=f'<meta name="investigation" content="{e(meta["title"])}">\n'))
             elif "/" + rest in feeds:
-                with rooms_lock:
-                    room = rooms.setdefault(meta["id"], {"/blast.json": Feed(f"{meta['id']} what breaks", read_blast),
-                                                         "/map.json": Feed(f"{meta['id']} the map", read_map)})
                 have = parse_qs(url.query).get("have", [None])[0]
-                answer = room["/" + rest].answer(investigations.store_of(folder, meta), have)
+                answer = room_of(meta["id"]).feeds["/" + rest].answer(investigations.store_of(folder, meta), have)
                 self.send(200, "application/json; charset=utf-8", answer.encode("utf-8"))
+            elif rest == "frontier.json":
+                have = parse_qs(url.query).get("have", [None])[0]
+                self.send(200, "application/json; charset=utf-8", room_of(meta["id"]).frontier_answer(folder, meta, have).encode("utf-8"))
             elif rest == "favicon.ico":
                 self.send(204, "image/x-icon", b"")
             else:
