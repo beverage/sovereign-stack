@@ -40,7 +40,9 @@ RUN --mount=from=ghcr.io/astral-sh/uv:0.10.0,source=/uv,target=/usr/local/bin/uv
 # .dockerignore lets in only what the pages read: the Python modules at the top level, the two
 # templates, the .toml files, seed/, the store and hosted/. Never demo-repos/, a live store or notes.
 COPY . .
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app && relate --version
+# A copy keeps each file's mode from the checkout, and Relate writes its store owner-only (600): readable
+# by everyone here, or the app user can open neither the store nor anything else copied in that way.
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app && chmod -R a+rX /app && relate --version
 USER app
 
 # DO_NOT_TRACK: the usual opt-out from usage reports, for any part of Relate that would send one.
