@@ -147,6 +147,11 @@
   .next .agent-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 0 0 12px; }
   .next .agent-row button { flex: none; }
   .next .agent-row .hint { margin: 0; flex: 1 1 16em; }  /* under the button when the panel is narrow */
+  .next .key-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; }
+  .next .key-row input { flex: 1 1 14em; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text); background: transparent;
+                         border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; }
+  .next .key-row input:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  .next button.quiet { border-color: var(--line); color: var(--text-2); }
   .next li.look { padding: 3px 0; border-top: 0; color: var(--text-2); }
   .next .step .ev { flex: none; }
   /* the browser's own surfaces, in the page's colours */
@@ -663,6 +668,15 @@
 </aside>
 
 <script>
+// A visitor's own Mistral key, pasted on the setup screen (/new) or under Next moves. It is kept in this tab only
+// (sessionStorage, gone when the tab closes) and sent only with a request to start the agent or ask a question.
+const VISITOR = {
+  taken: !!document.querySelector('meta[name="bring-key"]'),  // this server takes one
+  get() { if (!VISITOR.taken) return ''; try { return sessionStorage.getItem('mistral-key') || ''; } catch (e) { return ''; } },
+  set(v) { try { sessionStorage.setItem('mistral-key', v); } catch (e) {} dispatchEvent(new Event('key:changed')); },
+  forget() { try { sessionStorage.removeItem('mistral-key'); } catch (e) {} dispatchEvent(new Event('key:changed')); },
+  headers() { const k = VISITOR.get(); return k ? { 'X-Mistral-Key': k } : {}; },
+};
 // The shell. Both views are drawn and kept up to date all the time; only one is shown. What the reader has
 // chosen lives in one link (#view=…&ws=…&repo=…&org=…), so it survives a switch between the views and can be
 // passed on. Each view writes its own choices into the link through SHELL.link and reads the link back as before.
@@ -844,6 +858,7 @@ const DID = { 'read-zone': 'read the zone', 'read-account': 'read the account', 
 const EVERY = 3000;
 let entries = null, version = '', busy = false, following = '', said = null, trouble = '';
 let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
+let bring = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), and whether its field is open
 let shelf = null, connecting = '';  // a simulated workspace's connectors, and the one being connected
 const open = { moves: true, questions: false, agent: true, connectors: true };  // which folds are open, kept across each drawing
 const target = e => e.id.slice(e.id.indexOf(':') + 1);
@@ -873,13 +888,24 @@ function draw(focus) {
   const qs = questions.length ? `<details data-part="questions"${open.questions ? ' open' : ''}><summary>Open questions <span class="n">${questions.length}</span></summary><div class="fold">` +
     '<p class="hint" style="margin:0 0 6px">No move answers these. They need someone to read further.</p><ul>' +
     questions.map(q => `<li><span class="qid">${esc(target(q))}</span>${esc(q.why)}</li>`).join('') + '</ul></div></details>' : '';
-  // Let the agent choose: offered while there is something to follow, or while it runs
+  // Let the agent choose: offered while there is something to follow, or while it runs. On a visitor's own key when
+  // one is kept in this tab; without one, and with no key on this server, a field for it.
+  const mine = bring ? VISITOR.get() : '';
+  const keyForm = `<form class="key-row" data-key-form><input type="password" data-key autocomplete="off" spellcheck="false" autocapitalize="off" ` +
+      `required pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="Your Mistral key" aria-label="Your Mistral key">` +
+      `<button type="submit">Use it</button>${keyOpen ? '<button type="button" class="quiet" data-key-close>Cancel</button>' : ''}</form>` +
+      '<p class="hint" style="margin:0 0 12px">It stays in this tab until the tab is closed. It goes to this site only with a request to start the ' +
+      'agent or ask a question, and from here only to Mistral. Nothing writes it down.</p>';
   const control = running ? `<div class="agent-row"><button type="button" data-agent="stop">Stop the agent</button>` +
-      `<span class="hint">${esc(run.model)} is choosing: ${run.moves} of ${run.budget} moves made.</span></div>`
+      `<span class="hint">${esc(run.model)}${run.yours ? ', on your key,' : ''} is choosing: ${run.moves} of ${run.budget} moves made.</span></div>`
     : !moves.length ? ''
-    : agentOff ? `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`
+    : agentOff && !mine ? (bring ? `<p class="hint" style="margin:0 0 6px">The agent chooses with a Mistral model (${esc(bring)}), and this site has ` +
+        'no key of its own. Paste yours to let it choose.</p>' + keyForm : `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`)
+    : keyOpen && !mine ? keyForm
     : `<div class="agent-row"><button type="button" data-agent="start"${stop ? ' disabled' : ''}>Let the agent choose</button>` +
-      `<span class="hint">${esc(agentName)} chooses up to ${budget} moves. Code makes each one and checks it.</span></div>`;
+      `<span class="hint">${esc(mine ? bring : agentName)} chooses up to ${budget} moves${mine ? ', on your Mistral key' : ''}. Code makes each one and checks it.</span>` +
+      (mine ? '<button type="button" class="quiet" data-key-forget>Forget your key</button>'
+        : bring ? '<button type="button" class="quiet" data-key-open>Use your own key</button>' : '') + '</div>';
   const step = t => {
     const used = t.tokens ? `<span class="ev">${Number(t.tokens).toLocaleString()} tokens</span>` : '';
     if (t.tool === 'follow' && t.move) return `<li><div class="step"><span><b>${esc(t.move)}</b> ${esc(t.entry)}</span>${used}</div>` +
@@ -903,9 +929,13 @@ function draw(focus) {
     'Connect asks the provider who the token is, as a real connector would; each connector then adds a move.</p>' +
     `<ul>${shelf.map(plug).join('')}</ul></div></details>` : '';
   boxes.forEach(box => {
+    const typed = box.querySelector('input[data-key]'), value = typed ? typed.value : '', typing = !!typed && document.activeElement === typed;
     box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head + plugs +
       `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${control}${list}${later}</div></details>` + log + qs;
     box.hidden = false;
+    const field = box.querySelector('input[data-key]');
+    if (field && value) field.value = value;
+    if (field && typing) field.focus();
   });
   if (focus) {  // the button that was used is gone: the keyboard goes on to the next move, in the view on screen
     const box = document.querySelector(`#v-${SHELL.view} .next`), next = box && (box.querySelector('button:not(:disabled)') || box.querySelector('.said'));
@@ -918,7 +948,7 @@ async function load() {
   if (r) {
     trouble = r.trouble || '';
     const was = busy; busy = !!r.busy;
-    run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12;
+    run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12; bring = r.bring_key || null;
     const plugged = JSON.stringify(r.connectors || null) !== JSON.stringify(shelf); shelf = r.connectors || null;
     const heard = JSON.stringify(run && [run.running, run.turns.length, run.ended]), changed = heard !== heardRun; heardRun = heard;
     if (r.entries) { const moved = !!version; entries = r.entries; version = r.version; draw(false); if (moved) dispatchEvent(new Event('shell:poke')); }
@@ -966,16 +996,28 @@ async function connect(provider) {
 }
 async function agent(what) {
   let r = null;
-  try { r = await (await fetch(what === 'stop' ? 'agent/stop' : 'agent', { method: 'POST' })).json(); } catch (e) { r = { refused: 'The local server did not answer.' }; }
+  try { r = await (await fetch(what === 'stop' ? 'agent/stop' : 'agent', { method: 'POST', headers: what === 'stop' ? {} : VISITOR.headers() })).json(); }
+  catch (e) { r = { refused: 'The local server did not answer.' }; }
   if (r.refused) { said = { refused: true, text: r.refused }; SHELL.say(SHELL.view, r.refused); }
-  else if (what === 'start') { said = null; open.agent = true; SHELL.say(SHELL.view, `The agent, ${r.model}, is choosing the moves.`); }
+  else if (what === 'start') { said = null; open.agent = true; SHELL.say(SHELL.view, `The agent, ${r.model}, is choosing the moves${r.yours ? ', on your key' : ''}.`); }
   else SHELL.say(SHELL.view, 'The agent stops before its next choice.');
   await load(); draw(false);
 }
 boxes.forEach(box => {
   box.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b && !b.disabled) follow(b.dataset.id);
     const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent);
-    const c = ev.target.closest('button[data-connect]'); if (c && !c.disabled) connect(c.dataset.connect); });
+    const c = ev.target.closest('button[data-connect]'); if (c && !c.disabled) connect(c.dataset.connect);
+    if (ev.target.closest('[data-key-forget]')) { VISITOR.forget(); said = { text: 'Your key is forgotten in this tab.' }; SHELL.say(SHELL.view, said.text); draw(false); }
+    if (ev.target.closest('[data-key-open]')) { keyOpen = true; draw(false); const f = box.querySelector('input[data-key]'); if (f) f.focus(); }
+    if (ev.target.closest('[data-key-close]')) { keyOpen = false; draw(false); } });
+  box.addEventListener('submit', ev => {
+    const form = ev.target.closest('form[data-key-form]'); if (!form) return;
+    ev.preventDefault();
+    const v = form.querySelector('input[data-key]').value.trim(); if (!v) return;
+    VISITOR.set(v); keyOpen = false;
+    said = { text: 'Your key is kept in this tab. The agent and Ask run on it.' }; SHELL.say(SHELL.view, said.text);
+    draw(false); const go = box.querySelector('button[data-agent="start"]'); if (go) go.focus();
+  });
   box.addEventListener('toggle', ev => { const part = ev.target.dataset && ev.target.dataset.part; if (part) open[part] = ev.target.open; }, true);
 });
 draw(false);
@@ -2759,14 +2801,15 @@ if (LIVE) { $('#live-where').hidden = false; $('#live-where').textContent = 'Ask
 // set, to show it again. The view's own answer is quoted under it, so the chat says no number the view does not.
 // The conversation is kept in this tab only (sessionStorage) and sent with each question; the server keeps none of it.
 (function () {
+// meta[name=ask]: this server answers on a key of its own. Without it, Ask shows while a visitor's own key is kept here.
 const meta = document.querySelector('meta[name="ask"]'), dock = document.getElementById('ask');
-if (!meta || !dock || location.protocol === 'file:') return;
+if ((!meta && !VISITOR.taken) || !dock || location.protocol === 'file:') return;
 const $ = s => dock.querySelector(s);
 const log = $('#ask-log'), form = $('.ask-form'), q = $('#ask-q'), send = $('.ask-send'), scopeEl = $('#ask-scope'),
       fold = $('.ask-fold'), openBtn = $('.ask-open'), clear = $('.ask-clear');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const VIEW = { breaks: 'What breaks', where: 'Where it runs' }, LENS = { runs: 'Runs in', signs: 'Sign with', controls: 'Controlled by' };
-const NAME = { mistral: 'Mistral', claude: 'Claude' }, first = meta.content.toLowerCase();
+const NAME = { mistral: 'Mistral', claude: 'Claude' }, first = meta ? meta.content.toLowerCase() : 'mistral';
 const read = (h = location.hash) => new URLSearchParams(String(h).replace(/^#/, ''));
 const same = (a, b) => { const x = read(a), y = read(b); x.delete('dep'); y.delete('dep'); x.sort(); y.sort(); return x.toString() === y.toString(); };
 const viewOf = h => h.get('view') === 'breaks' ? 'breaks' : 'where';
@@ -2854,7 +2897,7 @@ const run = async (t, model) => {
   const history = turns.filter(x => x !== t && x.state === 'done').slice(-6).map(x => ({ q: x.q, a: x.text }));
   let r = null, status = 0;
   try {
-    const res = await fetch('ask', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const res = await fetch('ask', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(model === 'mistral' ? VISITOR.headers() : {}) },
       body: JSON.stringify({ question: t.q, link: t.at, pinned: t.pinned, history, model }) });
     status = res.status; r = await res.json();
   } catch (e) { r = null; }
@@ -2902,9 +2945,16 @@ addEventListener('resize', measure);
 // the panel's open item changes without a change of link: the line under the box follows it
 document.addEventListener('click', () => setTimeout(scopeLine, 0));
 document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') setTimeout(scopeLine, 0); });
-$('#ask-by').textContent = 'Answers by ' + NAME[first];
-dock.hidden = false; document.body.classList.add('asking');
-scopeLine(); setOpen(false);
+// shown while there is a key to answer on: this server's, or one kept in this tab
+const show = () => {
+  const on = !!meta || !!VISITOR.get();
+  $('#ask-by').textContent = 'Answers by ' + NAME[first] + (first === 'mistral' && VISITOR.get() ? ' · on your key' : '');
+  if (on === !dock.hidden) return;
+  dock.hidden = !on; document.body.classList.toggle('asking', on);
+  if (on) { scopeLine(); setOpen(false); measure(); }
+};
+show();
+addEventListener('key:changed', show);
 addEventListener('load', () => { scopeLine(); measure(); });
 })();
 </script>

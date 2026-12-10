@@ -91,3 +91,5 @@ either view's code.
 - Hosted: 40 questions a day for each account signed in, or else each visitor's address (counted, never
   kept), and `ASK_DAILY` (400) for the site, on our key.
 - `ASK=off` turns the chat off.
+- A question sent with the visitor's own Mistral key (`X-Mistral-Key`, from the setup screen: see
+  `simulated-providers.md`) runs on that key and is not counted against these limits.

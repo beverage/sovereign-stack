@@ -2,7 +2,7 @@
 
 Status: planned on 10 December 2026. Built so far: the domain endings, the zone findings, the GitHub,
 Cloudflare and AWS fakes, the AWS reader, the live account reads and connectors as starting points
-(section 3, "As built").
+(section 3, "As built"), and the setup screen with the judge's own Mistral key (section 3, "The setup screen").
 Features freeze on Friday 11 December, morning, Paris time.
 The Devpost deadline is Friday 11 December, 18:00 PST.
 
@@ -130,6 +130,27 @@ constructed label. No real logos are used.
   out when one project is chosen. The map does not draw account reads yet.
 - `connectors.toml` keeps AWS `declined`, with the owner's words. A comment above the state says a reader
   exists and has read only the simulated AWS.
+
+### The setup screen (built 10 December)
+
+- `/me`'s simulated card says **New workspace** and leads to `/new?sim=praxanto`: what the workspace holds,
+  a field for a Mistral key (optional), where the key goes, and **Start the workspace**.
+- The field has no name, so the form never sends it. A script keeps it in the tab's `sessionStorage`
+  (`mistral-key`), gone when the tab closes. The workspace's page sends it in an `X-Mistral-Key` header,
+  only with a request to start the agent or ask a question.
+- `serve.py` makes a Mistral on that key for that one question or that one run, held only by that run's
+  thread. It is never printed, logged or written: a test greps the output and every file the run leaves.
+  A malformed key gets 400. A run or question on the visitor's key is not counted against the hosted
+  limits, which count runs on ours. Mistral refusing the key says "paste it again, or forget it".
+- The frontier answer gives `bring_key` (the model a visitor's key runs), and the page a
+  `<meta name="bring-key">`. With no key on the server and none in the tab, the agent row is a key field;
+  with one in the tab, it says "on your Mistral key" and offers **Forget your key**. With a server key and
+  none in the tab, **Use your own key** opens the field. Ask shows while either key is there, and says
+  "on your key".
+- `/privacy` says where the key goes. `BRING_KEY=off` stops the server taking one (so do `AGENT=off` and
+  `ASK=off`).
+- Checked in the browser on this machine, with a stand-in for Mistral so nothing left it: setup screen,
+  workspace, five connectors, 12 moves on the key, forget, paste again.
 
 ## 4. Changes to the engine
 

@@ -7,7 +7,9 @@ Standard library only. A fake Mistral server, run here, checks the wire format t
 """
 from __future__ import annotations
 
+import contextlib
 import http.client
+import io
 import json
 import socket
 import sys
@@ -204,23 +206,24 @@ class Slow(agent.Recorded):
 
 
 class OverHTTP(unittest.TestCase):
-    def serve(self, model) -> None:
+    def serve(self, model, visitor=None) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.data = Path(self.tmp.name)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         handler = serve.handler(self.data / "no-store.rl", self.port, data=self.data, agent_model=model,
-                                agent_off=None if model else "The agent needs a Mistral key.")
+                                agent_off=None if model else "The agent needs a Mistral key.", visitor_model=visitor)
         self.server = ThreadingHTTPServer(("127.0.0.1", self.port), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def ask(self, method: str, path: str, form: dict | None = None) -> tuple[int, dict, bytes]:
+    def ask(self, method: str, path: str, form: dict | None = None, key: str | None = None) -> tuple[int, dict, bytes]:
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
-        headers = {"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/x-www-form-urlencoded"}
+        headers = {"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/x-www-form-urlencoded",
+                   **({serve.KEY_HEADER: key} if key else {})}
         conn.request(method, path, body="&".join(f"{k}={v}" for k, v in (form or {}).items()), headers=headers)
         res = conn.getresponse()
         out = (res.status, dict(res.getheaders()), res.read())
@@ -257,6 +260,50 @@ class OverHTTP(unittest.TestCase):
         run = self.until_stopped(page)
         self.assertEqual(run["ended"], "stopped by the person watching")
         self.assertLess(run["moves"], 11)
+
+    def test_a_visitors_key_runs_the_agent_and_is_kept_nowhere(self) -> None:
+        key, given = "VisitorKey0123456789abcdefABCDEF", []
+
+        def visitor(k: str):
+            given.append(k)
+            return Slow(RECORDED)
+        self.serve(None, visitor)
+        page = self.ask("POST", "/i", {"demo": "praxanto"})[1]["Location"]
+        frontier = json.loads(self.ask("GET", page + "frontier.json")[2])
+        self.assertEqual((frontier["agent_off"], frontier["bring_key"]), ("The agent needs a Mistral key.", Slow(RECORDED).name))
+        self.assertIn(b'<meta name="bring-key"', self.ask("GET", page)[2])
+        self.assertEqual(self.ask("POST", page + "agent")[0], 409)                        # no key of ours, and none sent
+        self.assertEqual(self.ask("POST", page + "agent", key="not a key\t!")[0], 400)  # not the shape of one
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status, _, body = self.ask("POST", page + "agent", key=key)
+            self.assertEqual((status, json.loads(body)["yours"]), (202, True), body)
+            run = self.until_stopped(page)
+        self.assertEqual((run["moves"], run["yours"]), (11, True))
+        self.assertEqual(given[-1], key)
+        self.assertNotIn(key, out.getvalue() + err.getvalue())  # not printed, not logged
+        for f in self.data.rglob("*"):                           # and not in anything the run wrote
+            if f.is_file():
+                self.assertNotIn(key.encode(), f.read_bytes(), f)
+
+    def test_a_key_is_not_taken_where_the_server_takes_none(self) -> None:
+        self.serve(None)
+        page = self.ask("POST", "/i", {"demo": "praxanto"})[1]["Location"]
+        self.assertEqual(self.ask("POST", page + "agent", key="VisitorKey0123456789abcdefABCDEF")[0], 409)
+        self.assertIsNone(json.loads(self.ask("GET", page + "frontier.json")[2])["bring_key"])
+        self.assertNotIn(b'<meta name="bring-key"', self.ask("GET", page)[2])
+
+    def test_the_setup_screen_keeps_the_key_out_of_the_form(self) -> None:
+        self.serve(None, lambda k: Slow(RECORDED))
+        status, _, body = self.ask("GET", "/new?sim=praxanto")
+        self.assertEqual(status, 200)
+        self.assertIn(b'id="mistral-key" type="password"', body)
+        field = body[body.index(b'id="mistral-key"') - 8:body.index(b'id="mistral-key"') + 400]
+        self.assertNotIn(b" name=", field)  # a field with no name is never sent with the form
+        self.assertIn(b'action="/i"', body)
+        self.assertIn(b'name="sim" value="praxanto"', body)
+        self.assertIn(b'action="/new"', self.ask("GET", "/me")[2])
+        self.assertEqual(self.ask("GET", "/new?sim=nowhere")[0], 303)
 
     def test_without_a_key_the_page_is_told_why(self) -> None:
         self.serve(None)
