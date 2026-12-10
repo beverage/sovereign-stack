@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import zipfile
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -44,6 +45,27 @@ class Literals(unittest.TestCase):
         self.assertEqual(export.name("USES"), "USES")
         self.assertEqual(export.name("odd key"), "`odd key`")
         self.assertEqual(export.props({"b": 1, "a": "x", "gone": None}), "{a: 'x', b: 1}")
+
+
+class WithoutTheCommand(unittest.TestCase):
+    def test_a_clone_with_only_the_python_package_still_exports_the_store(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        store = tmp / "w.live"
+        conn = relate.connect(str(store))
+        conn.execute("CREATE (:Repo {name: 'shop'})-[:HAS_FILE]->(:File {key: 'shop:a.py', tags: ['x', 'y']})"
+                     "-[:IMPORTS {line: 3}]->(:Package {key: 'pypi:requests'})")
+        conn.commit()
+        conn.close()
+        (tmp / "journal.jsonl").write_text('{"move": "lead"}\n')
+        with unittest.mock.patch.object(export, "relate_command", return_value=None):
+            name, body = export.bundle(tmp, {"id": "abc", "title": "Shop"}, store)
+        z = zipfile.ZipFile(io.BytesIO(body))
+        copy = tmp / "copy.rl"
+        copy.write_bytes(z.read("shop-abc/shop.rl"))
+        self.assertEqual(count(copy, "MATCH (n) RETURN count(n) AS n"), 3)  # the whole store, packages too
+        self.assertEqual(count(copy, "MATCH (:File {tags: ['x', 'y']})-[:IMPORTS {line: 3}]->(:Package) RETURN count(*) AS n"), 1)
+        self.assertIn("graph.cypher holds 1 of them", z.read("shop-abc/README.txt").decode())  # the repository: no package, no file reaching nothing
 
 
 @unittest.skipUnless(RELATE, "needs the relate command")

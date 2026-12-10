@@ -67,11 +67,15 @@ def chunks(items: list, size: int = BATCH):
         yield items[i:i + size]
 
 
-def cypher(store: Path, title: str = "") -> str:
-    """The graph in `store`, scoped as the copy to Aura is, as Cypher statements that load into an empty database."""
+EVERYTHING = "MATCH (n) OPTIONAL MATCH (n)-[r]->(m) RETURN n, r, m"
+
+
+def cypher(store: Path, title: str = "", whole: bool = False) -> str:
+    """The graph in `store`, scoped as the copy to Aura is (or `whole`), as Cypher statements that load into an
+    empty database."""
     conn = relate.connect(str(store), read_only=True)
     try:
-        rows = conn.execute(SCOPE.read_text(encoding="utf-8")).fetchall()
+        rows = conn.execute(EVERYTHING if whole else SCOPE.read_text(encoding="utf-8")).fetchall()
         total = conn.execute("MATCH (n) RETURN count(n) AS n").fetchall()[0]["n"]
     finally:
         conn.close()
@@ -84,6 +88,7 @@ def cypher(store: Path, title: str = "") -> str:
             rels.setdefault(row["r"].element_id, row["r"])
     number = {eid: i for i, eid in enumerate(nodes)}
     out = [f"// {title or store.name}: {len(nodes)} nodes and {len(rels)} relationships, exported from Sovereign Stack.",
+           "// The whole store." if whole else
            f"// The store holds {total} nodes: packages, and files that reach nothing outside their repository, are left out.",
            "// Loads into an empty database: cypher-shell -f graph.cypher, or paste it into Neo4j Browser.", ""]
     labels = sorted({label for n in nodes.values() for label in n.labels})
@@ -135,19 +140,51 @@ Simulated workspaces read constructed accounts and repositories. No such company
 """
 
 
+def relate_command() -> str | None:
+    """The relate command, where the Relate installer puts it, or None: a clone of this repository has the Python
+    package only."""
+    found = shutil.which("relate") or str(Path.home() / ".local" / "bin" / "relate")
+    return found if Path(found).exists() else None
+
+
+def statements(text: str) -> list[str]:
+    """The statements of a Cypher script as cypher() writes it: comments dropped, one statement ending each ';'
+    line. No literal holds a line break (literal() escapes it), so a statement's end is a ';' at a line's end."""
+    body = "\n".join(line for line in text.splitlines() if not line.startswith("//"))
+    return [x.strip() for x in body.split(";\n") if x.strip().rstrip(";").strip()]
+
+
+def rebuild(store: Path, into: Path) -> None:
+    """Copy a store without the relate command: its whole graph, written into a new .rl by the Python package.
+    Labels, properties and relationships are the same; the internal ids are new."""
+    conn = relate.connect(str(into))
+    try:
+        for statement in statements(cypher(store, whole=True)):
+            conn.execute(statement.rstrip(";"))
+            conn.commit()
+    finally:
+        conn.close()
+
+
 def bundle(folder: Path, meta: dict, store: Path) -> tuple[str, bytes]:
     """The zip for a workspace: (its file name, its bytes). The store is cloned first, so what is read is one
     moment of it, and nothing in the workspace is written."""
-    relate_bin = shutil.which("relate") or str(Path.home() / ".local" / "bin" / "relate")
+    relate_bin = relate_command()
     slug = re.sub(r"[^a-z0-9]+", "-", (meta.get("title") or meta["id"]).lower()).strip("-") or "workspace"
     base = f"{slug}-{meta['id']}"
     store_name = f"{slug}.rl"
     with tempfile.TemporaryDirectory(prefix="export-") as tmp:
         copy = Path(tmp) / store_name
         if store.exists():
-            done = subprocess.run([relate_bin, "clone", str(store), str(copy)], capture_output=True, text=True, timeout=120)
-            if done.returncode != 0 or not copy.exists():
-                raise Failed("the store could not be copied: " + (done.stderr.strip().splitlines() or ["relate clone failed"])[-1])
+            if relate_bin:  # the store itself, as Relate copies it
+                done = subprocess.run([relate_bin, "clone", str(store), str(copy)], capture_output=True, text=True, timeout=120)
+                if done.returncode != 0 or not copy.exists():
+                    raise Failed("the store could not be copied: " + (done.stderr.strip().splitlines() or ["relate clone failed"])[-1])
+            else:  # no relate command: the same graph, written into a new store by the Python package
+                try:
+                    rebuild(store, copy)
+                except relate.Error as why:
+                    raise Failed(f"the store could not be copied: {why}") from why
             graph = cypher(copy, meta.get("title", ""))
         else:
             graph = "// Nothing has been read in this workspace yet: no move has been made.\n"

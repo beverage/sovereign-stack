@@ -40,6 +40,8 @@ def _token() -> str | None:
 
 
 def _lead_words(kind: str, value: str) -> str:
+    if kind == "workspace":  # a workspace started from connectors (the simulated providers' among them): no single lead
+        return f"the workspace {value}, from its connectors"
     if kind == "github":
         return f"the GitHub {'repository' if '/' in value else 'owner'} {value}"
     return f"the {'repository' if kind == 'repo' else 'hostname'} {value}"
