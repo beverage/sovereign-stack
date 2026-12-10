@@ -193,9 +193,13 @@ FORM = 4096      # a form here is a word or two; a body past this is refused
 SHELL_STYLE = """<style>
   #top a.brand { flex: none; color: inherit; text-decoration: none; white-space: nowrap; }
   #top nav, #top nav a { flex: none; white-space: nowrap; }
-  #top .crumb { align-self: center; flex: 0 1 auto; min-width: 0; max-width: 40ch; margin-left: -14px; color: var(--text-2); font-size: 12.5px;
+  #top .crumb { align-self: center; flex: 0 1 auto; min-width: 0; max-width: 56ch; margin-left: -14px; color: var(--text-2); font-size: 12.5px;
                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #top .crumb b { color: var(--text); font-weight: 600; }
+  /* a laptop's width: the name alone, closer together. The page's own words still say what is a constructed example. */
+  @media (max-width: 1279px) { #top .crumb .aside { display: none; } }
+  @media (min-width: 900px) and (max-width: 1279px) { #top { gap: 16px; } #top .crumb { margin-left: -8px; } }
+  @media (max-width: 899px) { #top .crumb { margin-left: -6px; } }  /* the header's gap is 12px there: the dot stays clear of the brand */
   #top a.build { align-self: center; flex: none; color: var(--text); font-size: 12.5px; text-decoration: none;
                  border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; }
   #top a.build:hover { border-color: var(--text-2); }
@@ -968,9 +972,10 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(301, "text/plain; charset=utf-8", b"", Location=f"/i/{meta['id']}/")
             elif rest in ("", "index.html"):
                 e = html.escape
-                said = f' (a constructed example), from {e(lead_words(meta))}' if meta.get("demo") else ""
+                said = '<span class="aside"> · constructed example</span>' if meta.get("demo") else ""
+                whole = f'{meta["title"]}, started from {lead_words(meta)}' + (" (a constructed example)" if meta.get("demo") else "")
                 self.send(200, "text/html; charset=utf-8", shell(
-                    crumb=f'<span class="crumb">· <b>{e(meta["title"])}</b>{said}</span>',
+                    crumb=f'<span class="crumb" title="{e(whole)}">· <b>{e(meta["title"])}</b>{said}</span>',
                     right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
                     head=f'<meta name="investigation" content="{e(meta["title"])}">\n'))
             elif "/" + rest in feeds:

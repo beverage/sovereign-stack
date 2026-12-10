@@ -1638,12 +1638,18 @@ const FOOT = () => 'A file on two chains is one file: its bands overlap on the b
 // it redraws only when what the store holds has changed, and keeps what it has while the store cannot be read.
 const LIVE = !BAKED, EVERY = 3000;
 let have = null, heard = false;
-const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false });
-  return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
+const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false }),
+    year = d.getFullYear() !== new Date().getFullYear();  // the year only when it is not this one: the header has little room
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }) + ' at ' + t; };
+// An investigation's page reads the investigation's own store, which its name in the header already says: the line
+// there says only when it changed, and names the store to a pointer resting on it.
+const own = !!document.querySelector('meta[name="investigation"]');
 function say(r) {
   const el = $('#live-breaks'); el.hidden = false;
   if (!r) { el.textContent = 'The server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
-  el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
+  if (own) el.title = 'Read from the store ' + r.store;
+  el.innerHTML = (own ? (r.changed ? `Updated ${clock(r.changed)}.` : 'Its store is not there yet.')
+    : `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed on ${clock(r.changed)}.` : ', which is not there yet.')) +
     (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
 }
 let timer = 0, asking = false, again = false;
@@ -2426,12 +2432,18 @@ addEventListener('resize', () => { if (!svg.clientWidth) return; const was = [W,
 // The lens, the workspace, the project and where the map is looking are left as they are.
 const LIVE = !BAKED, EVERY = 3000;
 let have = null, heard = false;
-const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false });
-  return 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) + ' at ' + t; };
+const clock = s => { const d = new Date(s * 1000), t = d.toLocaleTimeString([], { hour12: false }),
+    year = d.getFullYear() !== new Date().getFullYear();  // the year only when it is not this one: the header has little room
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }) + ' at ' + t; };
+// An investigation's page reads the investigation's own store, which its name in the header already says: the line
+// there says only when it changed, and names the store to a pointer resting on it.
+const own = !!document.querySelector('meta[name="investigation"]');
 function say(r) {
   const el = $('#live-where'); el.hidden = false;
   if (!r) { el.textContent = 'The server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
-  el.innerHTML = `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed ${clock(r.changed)}.` : ', which is not there yet.') +
+  if (own) el.title = 'Read from the store ' + r.store;
+  el.innerHTML = (own ? (r.changed ? `Updated ${clock(r.changed)}.` : 'Its store is not there yet.')
+    : `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed on ${clock(r.changed)}.` : ', which is not there yet.')) +
     (r.trouble && (have || r.trouble !== 'missing') ? ` <span title="${esc(r.note)}">Reading again.</span>` : '');
 }
 // A link from What breaks names a dependency (dep=…): kept open here, as if clicked. Once the store is read the
