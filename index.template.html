@@ -413,6 +413,115 @@
     #v-breaks select, #v-breaks .ghost, #v-where select, #v-where .ghost { min-height: 42px; font-size: 14px; }
   }
   @media (max-width: 599px) { #top .brand { display: none; } }
+  /* ==== Ask: one conversation for both views, outside either of them. It changes the link, and the views redraw from it.
+     It sits at the foot of the panel column, the same place on both tabs, so the picture is never covered: folded to the
+     question box, it grows up over the panel when there is something to read. Only on an investigation's page. */
+  #ask[hidden] { display: none; }
+  #ask { position: fixed; z-index: 6; right: 0; bottom: 0; width: 330px; display: flex; flex-direction: column;
+         background: var(--surface); border-left: 1px solid var(--line); border-top: 1px solid var(--line); font-size: 13px; }
+  #ask[data-open="true"] { max-height: min(68vh, 600px); box-shadow: 0 -14px 28px -18px rgb(0 0 0 / .55); }
+  :root[data-theme="light"] #ask[data-open="true"] { box-shadow: 0 -14px 28px -18px rgb(0 0 0 / .22); }
+  #ask[data-open="false"] .ask-head, #ask[data-open="false"] .ask-log { display: none; }
+  body.asking #b-panel, body.asking #w-panel { padding-bottom: calc(var(--ask-h, 0px) + 16px); }
+  .ask-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px 20px; border-bottom: 1px solid var(--line); }
+  .ask-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
+  .ask-by { color: var(--text-2); font-size: 12px; }
+  .ask-grow { flex: 1; }
+  .ask-clear { font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 0; padding: 4px 2px; cursor: pointer; text-underline-offset: 2px; }
+  .ask-clear:hover { color: var(--text); text-decoration: underline; }
+  .ask-clear[hidden] { display: none; }
+  .ask-fold, .ask-open { font: inherit; color: var(--text-2); background: transparent; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+  .ask-fold { width: 28px; height: 28px; justify-content: center; border-radius: 6px; }
+  .ask-fold::after, .ask-open::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
+  .ask-fold::after { transform: translateY(-2px) rotate(45deg); }
+  .ask-open::after { transform: translateY(2px) rotate(225deg); }
+  .ask-fold:hover, .ask-open:hover { color: var(--text); }
+  .ask-fold:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+  /* the conversation: newest at the foot, next to the box it came from */
+  .ask-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 20px 8px; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .ask-turn { padding: 14px 0 12px; border-top: 1px solid var(--line); }
+  .ask-turn:first-child { border-top: 0; }
+  .ask-q { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .ask-asked { margin: 2px 0 0; font-size: 11.5px; color: var(--text-2); }
+  .ask-a { margin: 8px 0 0; line-height: 1.5; }
+  .ask-by-line { margin: 8px 0 0; font-size: 11px; color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .ask-wait { margin: 8px 0 0; color: var(--text-2); }
+  #ask :is(.ask-q, .ask-a, .ask-says, .ask-start p) { text-wrap: pretty; }
+  /* the link an answer set: what it changed in the text colour, what it kept in the secondary one. Pressing it puts that
+     view and scope back; the one on screen says so. */
+  .ask-set { display: block; width: 100%; margin: 10px 0 0; padding: 8px 10px; font: inherit; font-size: 12.5px; text-align: left; color: var(--text-2);
+             background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .ask-set:hover { border-color: var(--text-2); }
+  .ask-set .tag { float: right; margin: 0 0 0 12px; line-height: 1.45; font-size: 11.5px; white-space: nowrap; }
+  .ask-set .path { overflow-wrap: anywhere; line-height: 1.45; }
+  .ask-set .path :is(b, span) { white-space: nowrap; }
+  .ask-set .path b { color: var(--text); font-weight: 600; }
+  .ask-set .path i { font-style: normal; padding: 0 5px; opacity: .6; }
+  .ask-set[aria-current="true"] { border-color: var(--text); cursor: default; }
+  .ask-set[aria-current="true"] .tag { color: var(--text); font-weight: 600; }
+  .ask-set:not([aria-current="true"]):hover .tag { color: var(--text); }
+  /* the view's own answer, quoted by code from the view, so the chat says no number the view does not */
+  .ask-says { margin: 8px 0 0; padding: 0 0 0 10px; border-left: 1px solid var(--line); color: var(--text-2); font-size: 12.5px; line-height: 1.45;
+              display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  /* said by code, not by the model: the answer reaches further than the page did */
+  .ask-wide { display: flex; gap: 7px; align-items: baseline; margin: 8px 0 0; font-size: 12px; }
+  .ask-wide::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--out); transform: translateY(-1px); }
+  /* a way on the reader chooses: nothing widens unless it is pressed */
+  .ask-act { margin: 10px 0 0; font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 1px solid var(--eu); border-radius: 7px; padding: 4px 11px; cursor: pointer; }
+  .ask-act:hover:not(:disabled) { background: color-mix(in srgb, var(--eu) 16%, transparent); }
+  .ask-act:disabled { opacity: .55; cursor: default; }
+  .ask-fail { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--out); border-radius: 8px; }
+  .ask-fail p { margin: 0; }
+  .ask-fail .ask-act { margin-top: 8px; }
+  .ask-start { padding: 12px 0 6px; }
+  .ask-start p { margin: 0 0 10px; color: var(--text-2); font-size: 12.5px; }
+  .ask-start ul { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .ask-start button { font: inherit; font-size: 12.5px; text-align: left; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 16px;
+                      padding: 5px 12px; cursor: pointer; }
+  .ask-start button:hover { border-color: var(--text-2); background: color-mix(in srgb, var(--text) 5%, transparent); }
+  /* the box: what it will be asked about, then the question */
+  .ask-form { flex: none; padding: 10px 14px 14px 20px; margin: 0; }
+  #ask[data-open="true"] .ask-form { border-top: 1px solid var(--line); }
+  .ask-context { display: flex; align-items: baseline; gap: 10px; margin: 0 0 7px; }
+  .ask-scope { flex: 1; min-width: 0; margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .ask-scope b { color: var(--text); font-weight: 600; }
+  .ask-open { flex: none; font-size: 11.5px; }
+  .ask-open[hidden] { display: none; }
+  .ask-field { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  .ask-field:hover { border-color: var(--text-2); }
+  .ask-field:focus-within { border-color: var(--eu); outline: 1px solid var(--eu); }
+  .ask-field textarea { flex: 1; min-width: 0; resize: none; max-height: 7.5em; padding: 5px 0; font: inherit; font-size: 13px; line-height: 1.45; color: var(--text);
+                        background: transparent; border: 0; outline: 0; caret-color: var(--eu); }
+  .ask-field textarea::placeholder { color: var(--text-2); opacity: 1; }
+  .ask-send { flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; color: var(--surface); background: var(--text); border: 0; border-radius: 7px; cursor: pointer; }
+  .ask-send:disabled { color: var(--text-2); background: color-mix(in srgb, var(--text) 9%, transparent); cursor: default; }
+  .ask-send:not(:disabled):hover { background: var(--eu); color: #fff; }
+  #ask :is(button, a):focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
+  #ask .ask-set:focus-visible { outline-offset: 1px; }
+  /* asking: a line runs along the top of the box until the answer comes. The one movement the chat makes. */
+  .ask-sweep { position: absolute; left: 0; right: 0; top: -1px; height: 2px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  .ask-sweep::before { content: ""; position: absolute; top: 0; bottom: 0; width: 38%; background: linear-gradient(90deg, transparent, var(--eu), transparent); transform: translateX(-100%); }
+  #ask.busy .ask-sweep { opacity: 1; }
+  #ask.busy .ask-sweep::before { animation: ask-sweep 1.3s cubic-bezier(.45, 0, .2, 1) infinite; }
+  @keyframes ask-sweep { to { transform: translateX(270%); } }
+  .ask-set.fresh { animation: ask-in .5s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes ask-in { from { opacity: 0; transform: translateY(4px); } }
+  @media (prefers-reduced-motion: reduce) { #ask.busy .ask-sweep::before { animation: none; width: 100%; opacity: .6; transform: none; } .ask-set.fresh { animation: none; } }
+  /* a narrow screen: the box at the foot of the screen; the conversation opens as a sheet over the page */
+  @media (max-width: 899px) {
+    #ask { left: 0; width: auto; border-left: 0; box-shadow: 0 -8px 20px -14px rgb(0 0 0 / .5); }
+    #ask[data-open="true"] { max-height: 82vh; border-radius: 14px 14px 0 0; }
+    body.asking { padding-bottom: var(--ask-h, 0px); }
+    body.asking #b-panel, body.asking #w-panel { padding-bottom: 0; }
+    .ask-head { padding: 14px 12px 10px 16px; position: relative; }
+    .ask-head::before { content: ""; position: absolute; top: 5px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
+    .ask-log { padding: 4px 16px 8px; }
+    .ask-form { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)) 12px; }
+    .ask-field textarea { font-size: 16px; }  /* below 16px the phone zooms into the box */
+    .ask-send { width: 36px; height: 36px; }
+    .ask-fold { width: 40px; height: 40px; }
+    .ask-start button, .ask-act { min-height: 40px; }
+  }
 </style>
 </head>
 <body>
@@ -524,6 +633,29 @@
 </aside>
 </section>
 </main>
+<aside id="ask" aria-label="Ask" data-open="false" hidden>
+  <div class="ask-sweep" aria-hidden="true"></div>
+  <header class="ask-head">
+    <h2>Ask</h2>
+    <span class="ask-by" id="ask-by"></span>
+    <span class="ask-grow"></span>
+    <button class="ask-clear" type="button" hidden>Clear</button>
+    <button class="ask-fold" type="button" aria-expanded="true" aria-controls="ask-log" title="Fold the conversation (Escape)"><span class="sr-only">Fold the conversation</span></button>
+  </header>
+  <div class="ask-log" id="ask-log" role="log" aria-label="Questions and answers"></div>
+  <form class="ask-form" autocomplete="off">
+    <div class="ask-context">
+      <p class="ask-scope" id="ask-scope"></p>
+      <button class="ask-open" type="button" aria-controls="ask-log" aria-expanded="false" hidden></button>
+    </div>
+    <div class="ask-field">
+      <textarea id="ask-q" rows="1" maxlength="500" placeholder="Ask about what is on screen" aria-label="Ask about what is on screen" aria-describedby="ask-scope"></textarea>
+      <button class="ask-send" type="submit" aria-label="Ask" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.2M3.6 7.4 8 3l4.4 4.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </form>
+</aside>
 
 <script>
 // The shell. Both views are drawn and kept up to date all the time; only one is shown. What the reader has
@@ -585,6 +717,8 @@ const SHELL = (() => {
   shell.start = (view, ask) => view === shell.view || needs(view) ? ask() : setTimeout(ask, 1500);
   // What one view has read and the other can use: the map's data, for What breaks.
   shell.data = {};
+  // What each view's panel holds open, in words: sent with a question to Ask
+  shell.pinned = {}; shell.pin = (view, words) => { shell.pinned[view] = words || ''; };
   shell.share = (name, data) => { shell.data[name] = data; dispatchEvent(new Event('shell:data')); };
   // Where a view's picture starts: under the header and under the view's answer. The answer's height is read once
   // it is written, and handed to the styles, so the picture and the table sit right under it.
@@ -1462,6 +1596,7 @@ function detail() {
   const sel = state.hover || state.pinned;
   const n = sel && sel.node && M.byId.get(sel.node), l = sel && sel.link && M.links.find(l => l.id === sel.link);
   $('#b-detail').innerHTML = n ? nodeDetail(n) : l ? linkDetail(l) : overview();
+  if (!state.hover) SHELL.pin('breaks', state.pinned ? (($('#b-detail h2') || {}).textContent || (state.pinned.chain ? 'the longest chain' : '')) : '');
 }
 // the repositories opened in the table on a phone stay open as it is drawn again
 const openRepos = new Set();
@@ -2195,6 +2330,7 @@ const across = orgs => { const B = SHELL.data.breaks; if (!B) return '';
 addEventListener('shell:data', () => { if (state.pinned || state.hover) detail(); });
 function detail() {
   const a = state.pinned || state.hover, box = $('#w-detail');
+  queueMicrotask(() => SHELL.pin('where', state.pinned ? ($('#w-detail h2') || {}).textContent : ''));
   if (!a) { box.innerHTML = '<p class="hint">' + (SHELL.touch.matches ? 'Tap a pin, a shelf dot or a company name to see the evidence behind it. Drag sideways to move the map.'
     : 'Point at a pin, a shelf dot or a company name to see the evidence behind it. Click to keep it open. Keys 1, 2 and 3 switch the lens.') + '</p>'; return; }
   let h = '';
@@ -2484,6 +2620,161 @@ take(BAKED || { generated: '', eu: [], repos: [], workspaces: null, places: {}, 
 if (BAKED) SHELL.share('where', D);
 settle(); fromLink(); choices(); build(); chooseDep(); panel(); flyTo(LENS[state.lens].view, () => render(true));
 if (LIVE) { $('#live-where').hidden = false; $('#live-where').textContent = 'Asking the server for the store.'; SHELL.start('where', ask); }
+})();
+</script>
+<script>
+// ==== Ask. One conversation for both views, on an investigation's page served with a model (serve.py writes a meta tag named ask).
+// A question goes to the server with what is on screen: the link and the item open in the panel. The server checks every
+// name; an answer may set keys of the link, merged over it and pushed, so Back undoes it. Each answer keeps the link it
+// set, to show it again. The view's own answer is quoted under it, so the chat says no number the view does not.
+// The conversation is kept in this tab only (sessionStorage) and sent with each question; the server keeps none of it.
+(function () {
+const meta = document.querySelector('meta[name="ask"]'), dock = document.getElementById('ask');
+if (!meta || !dock || location.protocol === 'file:') return;
+const $ = s => dock.querySelector(s);
+const log = $('#ask-log'), form = $('.ask-form'), q = $('#ask-q'), send = $('.ask-send'), scopeEl = $('#ask-scope'),
+      fold = $('.ask-fold'), openBtn = $('.ask-open'), clear = $('.ask-clear');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const VIEW = { breaks: 'What breaks', where: 'Where it runs' }, LENS = { runs: 'Runs in', signs: 'Sign with', controls: 'Controlled by' };
+const NAME = { mistral: 'Mistral', claude: 'Claude' }, first = meta.content.toLowerCase();
+const read = (h = location.hash) => new URLSearchParams(String(h).replace(/^#/, ''));
+const same = (a, b) => { const x = read(a), y = read(b); x.delete('dep'); y.delete('dep'); x.sort(); y.sort(); return x.toString() === y.toString(); };
+const viewOf = h => h.get('view') === 'breaks' ? 'breaks' : 'where';
+const wsName = v => { if (!v) return 'every workspace';
+  const o = [...document.querySelectorAll('#b-ws option, #w-ws option')].find(o => o.value === v);
+  return o ? o.textContent.replace(/ · .*$/, '').replace(/ \(constructed example\)/, '') : v; };
+const scopeParts = (h = read()) => { const v = viewOf(h), p = [VIEW[v]];
+  if (v === 'breaks' && h.get('org')) p.push(h.get('org'));
+  p.push(h.get('ws') ? wsName(h.get('ws')) : 'every workspace');
+  if (h.get('repo')) p.push(h.get('repo'));
+  return p; };
+const pinned = () => (SHELL.pinned && SHELL.pinned[viewOf(read())]) || '';
+const scopeLine = () => { const p = scopeParts(), lens = LENS[read().get('lens')] || LENS.controls, open = pinned();
+  scopeEl.innerHTML = 'Asks about ' + p.map(x => `<b>${esc(x)}</b>`).join(' · ') + ' · ' + esc(lens) + (open ? ' · open: <b>' + esc(open) + '</b>' : '');
+  scopeEl.title = scopeEl.textContent; };
+// the link an answer set, as a path: what changed in the text colour, what was kept in the secondary one
+const path = (before, after) => { const b = read(before), a = read(after), v = viewOf(a), out = [];
+  const part = (key, text) => out.push(b.get(key) !== a.get(key) || (key === 'view' && viewOf(b) !== v) ? `<b>${esc(text)}</b>` : `<span>${esc(text)}</span>`);
+  part('view', VIEW[v]);
+  if (v === 'breaks' && a.get('org')) part('org', a.get('org'));
+  part('ws', a.get('ws') ? wsName(a.get('ws')) : 'every workspace');
+  if (a.get('repo')) part('repo', a.get('repo'));
+  return out.join('<i>·</i>'); };
+// the view's own answer: its first sentence, without the line under it
+const viewSays = v => { const el = document.getElementById(v === 'breaks' ? 'b-answer' : 'w-sub'); if (!el) return '';
+  const c = el.cloneNode(true); c.querySelectorAll('.also').forEach(x => x.remove()); return c.textContent.trim(); };
+const suggestions = () => { const h = read(), here = h.get('repo') || (h.get('ws') ? wsName(h.get('ws')) : 'these projects');
+  return ['What if Amazon goes dark?', `Where does ${here} run outside the EU?`, 'What does Controlled by mean?']; };
+
+const KEY = 'ask:' + location.pathname;
+let turns = [];
+try { turns = (JSON.parse(sessionStorage.getItem(KEY) || '[]') || []).filter(t => t.state !== 'wait'); } catch (e) {}
+const keep = () => { try { sessionStorage.setItem(KEY, JSON.stringify(turns.slice(-30))); } catch (e) {} };
+let fresh = -1, busy = false;
+const go = href => { history.pushState(null, '', href); dispatchEvent(new HashChangeEvent('hashchange')); };
+
+const draw = () => {
+  clear.hidden = !turns.length;
+  openBtn.hidden = !turns.length || dock.dataset.open === 'true';
+  openBtn.textContent = turns.length === 1 ? '1 answer' : turns.length + ' answers';
+  if (!turns.length) { log.innerHTML = `<div class="ask-start"><p>Questions are answered for what is on screen, and the answer can change the view. ${esc(NAME[first])} answers.</p><ul>${
+    suggestions().map(s => `<li><button type="button" data-ask="${esc(s)}">${esc(s)}</button></li>`).join('')}</ul></div>`; return; }
+  log.innerHTML = turns.map((t, i) => {
+    let body = '';
+    if (t.state === 'wait') body = `<p class="ask-wait">${esc(t.step)}</p>`;
+    else if (t.state === 'failed') body = `<div class="ask-fail"><p>${esc(t.failed)} Nothing on screen changed.</p>` +
+      (t.retry ? `<button type="button" class="ask-act" data-retry="${i}"${busy ? ' disabled' : ''}>Ask ${esc(NAME[t.retry])} instead</button>` : '') + '</div>';
+    else {
+      body = `<p class="ask-a">${esc(t.text)}</p>`;
+      if (t.href) { const on = same(t.href, location.hash);
+        body += `<button type="button" class="ask-set${i === fresh ? ' fresh' : ''}" data-href="${esc(t.href)}" aria-current="${on}" title="${on ? 'This is on screen now' : 'Show this view and scope again'}">` +
+          `<span class="tag">${on ? 'On screen' : 'Show again'}</span><span class="path">${path(t.before, t.href)}</span></button>`; }
+      if (t.wide) body += `<p class="ask-wide">${esc(t.wide)}</p>`;
+      if (t.says) body += `<p class="ask-says">${esc(t.says)}</p>`;
+      if (t.offer && !t.acted) body += `<button type="button" class="ask-act" data-act="${i}">${esc(t.offer.label)}</button>`;
+      body += `<p class="ask-by-line">${esc(t.by)}</p>`;
+    }
+    return `<article class="ask-turn"><p class="ask-q">${esc(t.q)}</p><p class="ask-asked">asked on ${esc(t.asked)}</p>${body}</article>`;
+  }).join('');
+  fresh = -1;
+};
+const bottom = () => requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
+const measure = () => requestAnimationFrame(() => {
+  const narrow = matchMedia('(max-width: 899px)').matches, folded = dock.dataset.open !== 'true';
+  if (folded || narrow) document.body.style.setProperty('--ask-h', (folded ? dock.offsetHeight : form.offsetHeight + 1) + 'px'); });
+const setOpen = open => { dock.dataset.open = open; fold.setAttribute('aria-expanded', open); openBtn.setAttribute('aria-expanded', open);
+  draw(); measure(); if (open) bottom(); };
+
+// What an answer set: merged over the link as it is and pushed, so Back undoes it. Widening is said by code.
+const apply = (t, patch) => {
+  const before = location.hash, b = read(before), href = SHELL.href(patch);
+  t.before = before; t.href = href; t.wide = '';
+  if ('ws' in patch && !patch.ws && b.get('ws')) t.wide = `Shown for every workspace, not only ${wsName(b.get('ws'))}.`;
+  else if ('repo' in patch && !patch.repo && b.get('repo')) t.wide = `Shown for every project in ${wsName(b.get('ws'))}, not only ${b.get('repo')}.`;
+  if (!same(href, before)) go(href);
+  fresh = turns.indexOf(t);
+  // once the views have drawn it: the link as they left it, and their answer
+  setTimeout(() => { t.href = location.hash; t.says = viewSays(viewOf(read())); keep(); draw(); bottom(); }, 700);
+};
+
+const run = async (t, model) => {
+  busy = true; dock.classList.add('busy'); t.state = 'wait'; t.step = 'Reading what is on screen…'; draw(); bottom();
+  const step = setTimeout(() => { if (t.state === 'wait') { t.step = NAME[model] + ' is answering…'; draw(); } }, 600);
+  const history = turns.filter(x => x !== t && x.state === 'done').slice(-6).map(x => ({ q: x.q, a: x.text }));
+  let r = null, status = 0;
+  try {
+    const res = await fetch('ask', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: t.q, link: t.at, pinned: t.pinned, history, model }) });
+    status = res.status; r = await res.json();
+  } catch (e) { r = null; }
+  clearTimeout(step); busy = false; dock.classList.remove('busy');
+  if (status === 200 && r) {
+    Object.assign(t, { state: 'done', text: r.text, by: r.by + (t.retried ? ` · ${NAME[t.retried]} did not answer` : ''), offer: r.offer || null });
+    if (r.patch) apply(t, r.patch);
+  } else {
+    Object.assign(t, { state: 'failed', failed: !r ? 'The server did not answer.' : r.failed || r.refused || 'The question could not be answered.',
+                       retry: r && r.retry_with ? r.retry_with : null, tried: model });
+  }
+  keep(); draw(); bottom();
+};
+
+const ask = text => {
+  text = text.trim(); if (!text || busy) return;
+  const t = { q: text, asked: scopeParts().join(' · '), at: location.hash, pinned: pinned() };
+  turns.push(t); q.value = ''; grow(); setOpen(true); run(t, first);
+};
+
+const grow = () => { q.style.height = ''; if (q.value && q.scrollHeight) q.style.height = q.scrollHeight + 'px'; send.disabled = !q.value.trim(); measure(); };
+q.addEventListener('input', grow);
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
+q.addEventListener('focus', () => { if (!turns.length) setOpen(true); });
+form.addEventListener('submit', e => { e.preventDefault(); ask(q.value); });
+fold.addEventListener('click', () => { setOpen(false); q.focus(); });
+openBtn.addEventListener('click', () => setOpen(true));
+clear.addEventListener('click', () => { if (busy) return; turns = []; keep(); setOpen(true); q.focus(); });
+log.addEventListener('click', e => {
+  const s = e.target.closest('[data-ask]'); if (s) return ask(s.dataset.ask);
+  const set = e.target.closest('.ask-set'); if (set && set.getAttribute('aria-current') !== 'true') return go(set.dataset.href);
+  const act = e.target.closest('[data-act]'); if (act) { const t = turns[+act.dataset.act]; t.acted = true; apply(t, t.offer.patch); keep(); draw(); return; }
+  const retry = e.target.closest('[data-retry]');
+  if (retry && !busy) { const t = turns[+retry.dataset.retry]; t.retried = t.tried; run(t, t.retry); }
+});
+// Escape folds the conversation; / reaches the box from anywhere that is not typing
+dock.addEventListener('keydown', e => { if (e.key === 'Escape' && dock.dataset.open === 'true') { e.stopPropagation(); setOpen(false); q.focus(); } });
+document.addEventListener('keydown', e => { if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /input|textarea|select/i.test(e.target.tagName) || e.target.isContentEditable) return;
+  e.preventDefault(); q.focus(); });
+addEventListener('hashchange', () => { scopeLine(); if (dock.dataset.open === 'true') draw(); });
+// the views also keep the link up to date without a hashchange (replaceState): the line follows that too
+const replace = history.replaceState.bind(history);
+history.replaceState = (...args) => { replace(...args); scopeLine(); };
+addEventListener('resize', measure);
+// the panel's open item changes without a change of link: the line under the box follows it
+document.addEventListener('click', () => setTimeout(scopeLine, 0));
+document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') setTimeout(scopeLine, 0); });
+$('#ask-by').textContent = 'Answers by ' + NAME[first];
+dock.hidden = false; document.body.classList.add('asking');
+scopeLine(); setOpen(false);
+addEventListener('load', () => { scopeLine(); measure(); });
 })();
 </script>
 </body>

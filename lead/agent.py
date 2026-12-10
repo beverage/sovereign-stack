@@ -15,7 +15,8 @@ for ever. Every move the agent makes is recorded in the journal with who chose i
 one-sentence reason and the tokens that turn used.
 
 The model is Mistral's chat completions API with function calling, called with the standard library;
-MISTRAL_API_KEY comes from the shell (or, hosted, a Fly secret) and is sent to api.mistral.ai only.
+MISTRAL_API_KEY comes from the shell (or, hosted, a Fly secret) and is sent to api.mistral.ai only. With
+ASK_MODEL=claude it is Anthropic's Messages API instead (class Claude, CLAUDE_API_KEY), behind the same interface.
 Recorded is a stand-in that makes the moves of a recorded run in order: for tests, and for showing the
 loop where no key is set. It says it is a stand-in wherever its name is shown.
 """
@@ -38,6 +39,8 @@ CALLS_PER_MOVE = 3                     # model calls in all: budget x 3; a look 
 ROWS, CHARS, SECONDS = 50, 8000, 5.0   # read_cypher: rows, characters of answer, seconds a statement may run
 MISTRAL = "https://api.mistral.ai/v1/chat/completions"
 MODEL = "mistral-medium-latest"        # until the test against the Praxanto domain run chooses one (plan A4)
+ANTHROPIC = "https://api.anthropic.com/v1/messages"
+CLAUDE_MODEL = "claude-opus-5-5"       # only when ASK_MODEL=claude, or asked for after Mistral did not answer; CLAUDE_MODEL changes it
 
 SYSTEM = """You choose the moves of an investigation into a software stack's providers: what breaks if a \
 provider becomes unavailable, how deep it goes, and who controls it. The graph starts from one lead. Each move is made \
@@ -89,7 +92,7 @@ class Mistral:
         self.name = model
 
     def chat(self, messages: list[dict], tools: list[dict]) -> dict:
-        body = json.dumps({"model": self.model, "messages": messages, "tools": tools, "tool_choice": "auto",
+        body = json.dumps({"model": self.model, "messages": [{k: v for k, v in m.items() if k != "_blocks"} for m in messages], "tools": tools, "tool_choice": "auto",
                            "parallel_tool_calls": False, "temperature": 0.2, "max_tokens": 800}).encode("utf-8")
         request = urllib.request.Request(self.url, data=body, method="POST", headers={
             "Authorization": f"Bearer {self.key}", "Content-Type": "application/json", "Accept": "application/json"})
@@ -107,6 +110,109 @@ class Mistral:
             raise Refused(f"Mistral did not answer: {error}") from None
         choice = (answer.get("choices") or [{}])[0]
         return {"message": choice.get("message") or {}, "finish": choice.get("finish_reason"), "usage": answer.get("usage") or {}}
+
+
+class Claude:
+    """Anthropic's Messages API, behind the same chat(messages, tools) as Mistral, so either can choose moves or answer
+    a question. The messages and tools are in the chat completions shape the loop writes; they are translated to
+    Messages blocks (tool_use, tool_result) on the way out, and the reply back. The key (CLAUDE_API_KEY, never
+    ANTHROPIC_API_KEY, which may be some other program's) is sent to Anthropic only, never printed or written.
+
+    The model thinks before it answers, and its thinking must go back unchanged with the rest of its turn: each reply
+    carries its own blocks as `_blocks`, and a message that still has them is sent as it was."""
+
+    def __init__(self, key: str, model: str = CLAUDE_MODEL, url: str = ANTHROPIC, timeout: float = 90.0) -> None:
+        if not key:
+            raise Refused("no Claude key: set CLAUDE_API_KEY in the shell that starts this")
+        self.key, self.model, self.url, self.timeout = key, model, url, timeout
+        self.name = model
+
+    @staticmethod
+    def translate(messages: list[dict]) -> tuple[str, list[dict]]:
+        """(system, messages) for the Messages API, from chat completions messages."""
+        system, out = [], []
+        for m in messages:
+            role = m.get("role")
+            if role == "system":
+                system.append(m.get("content") or "")
+            elif role == "tool":  # every result of one turn goes back in one user message
+                block = {"type": "tool_result", "tool_use_id": m.get("tool_call_id") or "", "content": m.get("content") or ""}
+                if out and out[-1]["role"] == "user" and isinstance(out[-1]["content"], list) and \
+                        all(b.get("type") == "tool_result" for b in out[-1]["content"]):
+                    out[-1]["content"].append(block)
+                else:
+                    out.append({"role": "user", "content": [block]})
+            elif role == "assistant":
+                if m.get("_blocks"):
+                    out.append({"role": "assistant", "content": m["_blocks"]})
+                    continue
+                blocks = [{"type": "text", "text": m["content"]}] if m.get("content") else []
+                for call in m.get("tool_calls") or []:
+                    f = call.get("function") or {}
+                    try:
+                        args = json.loads(f.get("arguments") or "{}")
+                    except (TypeError, ValueError):
+                        args = {}
+                    blocks.append({"type": "tool_use", "id": call.get("id") or "", "name": f.get("name") or "", "input": args if isinstance(args, dict) else {}})
+                out.append({"role": "assistant", "content": blocks or [{"type": "text", "text": "…"}]})
+            else:
+                out.append({"role": "user", "content": m.get("content") or ""})
+        return "\n\n".join(system), out
+
+    def chat(self, messages: list[dict], tools: list[dict]) -> dict:
+        system, sent = self.translate(messages)
+        body = {"model": self.model, "max_tokens": 4000, "messages": sent, "output_config": {"effort": "low"},
+                "tools": [{"name": t["function"]["name"], "description": t["function"].get("description", ""),
+                           "input_schema": t["function"].get("parameters") or {"type": "object", "properties": {}}} for t in tools],
+                "tool_choice": {"type": "auto", "disable_parallel_tool_use": True}}
+        if system:
+            body["system"] = system
+        request = urllib.request.Request(self.url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+            "x-api-key": self.key, "anthropic-version": "2023-06-01", "Content-Type": "application/json", "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as res:
+                answer = json.loads(res.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            said = error.read().decode("utf-8", "replace")[:300]
+            if error.code == 401:
+                raise Refused("Anthropic refused the key (401): check CLAUDE_API_KEY") from None
+            if error.code == 429:
+                raise Refused("Anthropic's rate limit was reached (429): try again in a minute") from None
+            if error.code == 529:
+                raise Refused("Anthropic is overloaded (529): try again in a minute") from None
+            raise Refused(f"Anthropic answered {error.code}: {said}") from None
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise Refused(f"Claude did not answer: {error}") from None
+        if answer.get("stop_reason") == "refusal":
+            raise Refused("Claude declined to answer this question")
+        blocks = answer.get("content") or []
+        text = "".join(b.get("text") or "" for b in blocks if b.get("type") == "text")
+        calls = [{"id": b["id"], "type": "function", "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {})}}
+                 for b in blocks if b.get("type") == "tool_use"]
+        usage = answer.get("usage") or {}
+        message = {"role": "assistant", "content": text, **({"tool_calls": calls} if calls else {}), "_blocks": blocks}
+        return {"message": message, "finish": "tool_calls" if calls else "stop",
+                "usage": {"total_tokens": int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)}}
+
+
+def model_from(env, choice: str | None = None, mistral_model: str = MODEL):
+    """The model a setting names: ASK_MODEL (mistral, the default, or claude), with its key from `env`. Returns (a
+    function that makes it, or None; why not, or None)."""
+    choice = (choice or env.get("ASK_MODEL") or "mistral").strip().lower()
+    if choice == "claude":
+        key = env.get("CLAUDE_API_KEY") or ""
+        return ((lambda: Claude(key, model=env.get("CLAUDE_MODEL") or CLAUDE_MODEL)), None) if key else \
+            (None, "Claude needs a key: set CLAUDE_API_KEY in the shell that starts serve.py.")
+    if choice != "mistral":
+        return None, f"ASK_MODEL is {choice!r}: it names mistral or claude."
+    key = env.get("MISTRAL_API_KEY") or ""
+    return ((lambda: Mistral(key, model=mistral_model)), None) if key else \
+        (None, "Mistral needs a key: set MISTRAL_API_KEY in the shell that starts serve.py.")
+
+
+def label(model) -> str:
+    """Who answered, as the page says it: the company, then the model."""
+    return f"{'Claude' if isinstance(model, Claude) else 'Mistral' if isinstance(model, Mistral) else 'Stand-in'} · {model.name}"
 
 
 class Recorded:
@@ -202,7 +308,8 @@ def run(store: Path, model, world, budget: int = BUDGET, follow: Callable | None
         message, used = reply["message"], int((reply.get("usage") or {}).get("total_tokens") or 0)
         tokens += used
         calls = message.get("tool_calls") or []
-        messages.append({"role": "assistant", "content": message.get("content") or "", **({"tool_calls": calls} if calls else {})})
+        messages.append({"role": "assistant", "content": message.get("content") or "", **({"tool_calls": calls} if calls else {}),
+                         **({"_blocks": message["_blocks"]} if message.get("_blocks") else {})})  # Claude's turn, sent back as it was
         if not calls:
             ended = _short(message.get("content") or "the model answered with no tool call", 300)
             turns.append({"n": call_number, "tool": None, "said": ended, "tokens": used})

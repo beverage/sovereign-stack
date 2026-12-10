@@ -55,10 +55,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 import relate
 
+import ask as asking
 import blast
 import github
 import investigations
@@ -144,6 +145,17 @@ class Feed:
         self.version: str | None = None  # a hash of that data: a page redraws when this differs from what it has
         self.said: str | None = None     # the last trouble printed, so that a poll every few seconds prints it once
         self.settled: tuple | None = None  # a fingerprint known to be finished: a move made by this server wrote it
+        self.parsed: tuple[str, dict] | None = None  # (version, data) of the last good read, for a question about it
+
+    def data(self, store: Path) -> dict | None:
+        """The last good read as data, read again first if the store has changed: what the view draws, for Ask."""
+        self.answer(store, self.version)
+        with self.lock:
+            if self.body is None:
+                return None
+            if self.parsed is None or self.parsed[0] != self.version:
+                self.parsed = (self.version, json.loads(self.body))
+            return self.parsed[1]
 
     def answer(self, store: Path, have: str | None) -> str:
         with self.lock:
@@ -585,22 +597,44 @@ def agent_setup(public: bool, stand_in: Path | None = None, model: str = agent.M
         return None, "The agent is turned off on this server."
     if stand_in is not None:
         return (lambda: agent.Recorded(stand_in)), None
-    key = os.environ.get("MISTRAL_API_KEY") or ""
-    if not key:
-        return None, ("The agent needs a Mistral key: set MISTRAL_API_KEY in the shell that starts serve.py." if not public
-                      else "The agent is not set up on this server.")
-    return (lambda: agent.Mistral(key, model=model)), None
+    if public and (os.environ.get("ASK_MODEL") or "").strip().lower() == "claude":
+        return None, "The agent is not set up on this server."  # hosted, questions go to Mistral only (see ask_setup)
+    make, why = agent.model_from(os.environ, mistral_model=model)  # ASK_MODEL: mistral, the default, or claude
+    if make is None:
+        return None, ("The agent needs a key. " + why if not public else "The agent is not set up on this server.")
+    return make, None
+
+
+ASK_PER_DAY = 40    # hosted: questions one person may ask in a day, on our key
+ASK_BODY = 16384    # a question, the link, and the last few questions and answers
+
+
+def ask_setup(public: bool, model: str = agent.MODEL) -> dict:
+    """The models a question can go to here: {"mistral": make or None, "claude": make or None, "default": name}.
+    ASK_MODEL chooses the default (mistral unless it says claude). Hosted, Claude is off: its key is not a secret of
+    the hosted app, and the privacy page does not name Anthropic as a place a question can go."""
+    if os.environ.get("ASK", "").strip().lower() == "off":
+        return {"mistral": None, "claude": None, "default": None}
+    makers = {"mistral": agent.model_from(os.environ, "mistral", mistral_model=model)[0],
+              "claude": None if public else agent.model_from(os.environ, "claude")[0]}
+    choice = (os.environ.get("ASK_MODEL") or "mistral").strip().lower()
+    default = choice if makers.get(choice) else next((k for k in ("mistral", "claude") if makers[k]), None)
+    return {**makers, "default": default}
 
 
 def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
             data: Path | None = None, agent_model=None, agent_off: str | None = "The agent is not set up on this server.",
-            sign_in: users.SignIn | None = None) -> type[BaseHTTPRequestHandler]:
+            sign_in: users.SignIn | None = None, askers: dict | None = None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
     rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
     agent_name = agent_model().name if agent_model else None
     agent_runs: dict[tuple[str, str], int] = {}  # hosted: (who, day) -> runs of the agent started
     site_runs: dict[str, int] = {}               # hosted: day -> runs started on the whole site
     site_per_day = int(os.environ.get("AGENT_DAILY") or 50)
+    askers = askers or {"mistral": None, "claude": None, "default": None}
+    asked_by: dict[tuple[str, str], int] = {}  # hosted: (who, day) -> questions asked
+    asked_site: dict[str, int] = {}            # hosted: day -> questions asked on the whole site
+    ask_per_site = int(os.environ.get("ASK_DAILY") or 400)
     rooms_lock = threading.Lock()
 
     def room_of(iid: str) -> Room:
@@ -682,6 +716,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif data is not None and (self.path == "/i" or self.path.startswith("/i/")):
                 if sign_in is not None and self.session() is None:
                     self.sign_in_first()
+                elif self.path.count("/") == 3 and self.path.endswith("/ask"):
+                    self.question()
                 else:
                     self.act()
             else:
@@ -923,6 +959,70 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             else:
                 self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
 
+        def question(self) -> None:
+            """POST /i/<id>/ask: one question about what is on screen, as JSON {question, link, pinned, history, model}.
+            The answer is {text, patch, offer, by}; a model that does not answer is said, with the other one if there is
+            one. No move is made, and nothing is kept: the conversation lives in the page."""
+            def answer(status: int, body: dict) -> None:
+                self.send(status, "application/json; charset=utf-8", json.dumps(body, ensure_ascii=False).encode("utf-8"))
+            if not self.from_here():
+                answer(403, {"refused": "a question here is accepted only from this server's own pages"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 < length <= ASK_BODY:
+                answer(413, {"refused": f"a question of up to {ASK_BODY // 1024} KiB, with a Content-Length"})
+                return
+            try:
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                body = body if isinstance(body, dict) else {}
+            except (UnicodeDecodeError, ValueError):
+                answer(400, {"refused": "the question was not JSON"})
+                return
+            found = investigations.get(data, self.owner(), self.path.split("/")[2])
+            if found is None:
+                answer(404, {"refused": "no such investigation here"})
+                return
+            choice = body.get("model") if body.get("model") in ("mistral", "claude") else askers["default"]
+            other = next((k for k in ("mistral", "claude") if k != choice and askers.get(k)), None)
+            if not choice or askers.get(choice) is None:
+                answer(409, {"refused": "Questions are not set up on this server." if not choice else
+                             f"{choice.title()} is not offered on this server.", "retry_with": other})
+                return
+            day = datetime.date.today().isoformat()
+            if public and asked_by.get((self.owner(), day), 0) >= ASK_PER_DAY:
+                answer(429, {"refused": f"Ask answers at most {ASK_PER_DAY} questions a day for each person here, on our key. "
+                                        "The views and Follow still work."})
+                return
+            if public and asked_site.get(day, 0) >= ask_per_site:
+                answer(429, {"refused": "Ask has answered as many questions today as this site allows, on our key."})
+                return
+            folder, meta = found
+            store = investigations.store_of(folder, meta)
+            facts = room_of(meta["id"]).feeds["/blast.json"].data(store)
+            if facts is None:
+                answer(503, {"refused": "The investigation's store has not been read yet: ask again in a moment."})
+                return
+            link = dict(parse_qsl(str(body.get("link") or "").lstrip("#")))
+            asked_by[(self.owner(), day)] = asked_by.get((self.owner(), day), 0) + 1
+            asked_site[day] = asked_site.get(day, 0) + 1
+            model = askers[choice]()
+            try:
+                done = asking.answer(model, facts, str(body.get("question") or ""), link, str(body.get("pinned") or ""),
+                                     body.get("history") if isinstance(body.get("history"), list) else [])
+            except ValueError as why:
+                answer(400, {"refused": str(why)})
+                return
+            except lead.Refused as why:
+                print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} a question went unanswered: {why}", file=sys.stderr, flush=True)
+                answer(502, {"failed": str(why), "by": agent.label(model), "retry_with": other})
+                return
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} answered a question: {done['by']}, {done['tokens']} tokens"
+                  + (f", showed {done['patch']}" if done["patch"] else ""), flush=True)
+            answer(200, {k: done[k] for k in ("text", "patch", "offer", "by")})
+
         def agent(self, parts: list[str]) -> None:
             """POST /i/<id>/agent starts the agent's run; POST /i/<id>/agent/stop asks it to stop before its next call."""
             def answer(status: int, body: dict) -> None:
@@ -977,7 +1077,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "text/html; charset=utf-8", shell(
                     crumb=f'<span class="crumb" title="{e(whole)}">· <b>{e(meta["title"])}</b>{said}</span>',
                     right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
-                    head=f'<meta name="investigation" content="{e(meta["title"])}">\n'))
+                    head=f'<meta name="investigation" content="{e(meta["title"])}">\n' +
+                         (f'<meta name="ask" content="{e(askers["default"].title())}">\n' if askers.get("default") else "")))
             elif "/" + rest in feeds:
                 have = parse_qs(url.query).get("have", [None])[0]
                 answer = room_of(meta["id"]).feeds["/" + rest].answer(investigations.store_of(folder, meta), have)
@@ -1077,8 +1178,9 @@ def main() -> None:
     if args.agent_stand_in is not None and public:
         sys.exit("--agent-stand-in is for this machine only")
     model, off = agent_setup(public, args.agent_stand_in.resolve() if args.agent_stand_in else None, args.agent_model)
+    askers = ask_setup(public, args.agent_model)
     server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data,
-                                                                  agent_model=model, agent_off=off, sign_in=sign_in))
+                                                                  agent_model=model, agent_off=off, sign_in=sign_in, askers=askers))
     shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
@@ -1089,7 +1191,9 @@ def main() -> None:
         print(f"  Query API      http://{shown}:{args.port}/db/neo4j/query/v2, forwarded to {args.relate}", flush=True)
     if data is not None:
         print(f"  investigations {sign_in.origin if sign_in else f'http://{shown}:{args.port}'}/me, kept in {data}", flush=True)
-        print(f"  the agent      {model().name if model else off}", flush=True)
+        print(f"  the agent      {agent.label(model()) if model else off}", flush=True)
+        print(f"  Ask            " + (", ".join(f"{k}{' (the default)' if k == askers['default'] else ''}" for k in ("mistral", "claude")
+                                                  if askers[k]) or "off: no key for Mistral or Claude"), flush=True)
     if sign_in is not None:
         print(f"  sign-in        with GitHub at {sign_in.web}, callback {sign_in.callback}; users kept in {sign_in.db}", flush=True)
     try:
