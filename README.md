@@ -69,7 +69,8 @@ model, so every recorded run in [`runs/`](runs/) can be checked.
 repository, found nothing that states the answer, and recorded the search so it is never repeated. The
 agent reads what is on disk and the saved reads. Started from a lead of your own, it can also download
 a public GitHub repository and make a public DNS read, each saved in the run's folder. Nothing it
-downloads is run. It makes no new account read, and reads no web page yet.
+downloads is run. It reads an account only through a connector you attach, read-only, and it reads no
+web page yet.
 
 ## One stack, three lenses
 
@@ -111,7 +112,7 @@ Three kinds of evidence sit in one Relate store and stay distinguishable:
 
 Beside the code graph, as nodes in the same store:
 
-- **106 questions** (104 open, 2 closed): which region, which operator, who holds the shares.
+- **108 questions** (106 open, 2 closed): which region, which operator, who holds the shares.
   An answer's path lists the questions that lie on it.
 - **Checked facts.** The agent found `ClickHouse Cloud | Remote, AWS eu-west-1` in a repository's own
   docs. Code checked the quote against the file, the question closed, and the "what if Amazon goes
@@ -124,8 +125,8 @@ Beside the code graph, as nodes in the same store:
 - **Coverage.** Per workspace, each hosted service is read, read in part, or not read. The unread ones
   are ranked by how much of your code rests on them: that list is where to connect next.
 
-The committed store, `stack.rl`: 5,909 nodes, 18,488 relationships, 24 repositories in four workspaces
-(15 real, 9 in two constructed examples), 33 organisations.
+The committed store, `stack.rl`: 5,988 nodes, 18,614 relationships, 24 repositories in four workspaces
+(15 real, 9 in two constructed examples), 53 organisations.
 
 ## Why a graph, and why Relate
 
@@ -150,14 +151,26 @@ and the one key anything here asks for is a Mistral key, for the agent.
 
 | You bring | You can run |
 |---|---|
-| A clone and [`uv`](https://docs.astral.sh/uv/) | The page and its two views. A graph of your own, grown from the constructed example one click at a time. The recorded run, replayed. The questions in the terminal. No key, no network. |
-| A Mistral key | The agent choosing the moves, on the page or in the terminal. Only its calls to Mistral leave your machine. |
+| A clone and [`uv`](https://docs.astral.sh/uv/) | The page and its two views. A graph of your own, grown from the constructed example one click at a time, and exported. The recorded run, replayed. The questions in the terminal. No key, no network. |
+| A Mistral key | The agent choosing the moves, on the page or in the terminal, and Ask, which answers questions about what is on screen. Only the calls to Mistral leave your machine. |
 | A network connection | A public GitHub owner or repository, or a domain of your own, as the lead. Repositories are downloaded from GitHub, and names are read from public DNS, as you follow them. No key. |
 | Your own accounts | New read-only reads of your Fly.io, Cloudflare and Vercel accounts, for the moves to follow |
 
 ```bash
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
 ```
+
+**The key.** The agent and Ask use Mistral's chat completions API, with `mistral-medium-latest`
+unless you name another. The key goes in `MISTRAL_API_KEY`, in the shell that starts the server. To
+keep it off the screen and out of your shell's history, run this, paste the key and press Enter:
+
+```bash
+read -s MISTRAL_API_KEY && export MISTRAL_API_KEY
+```
+
+The hosted copy runs `mistral-large-latest`, which gives fuller answers; to do the same, also run
+`export MISTRAL_MODEL=mistral-large-latest`. With no key, everything below still works except the
+agent and Ask.
 
 **The page.** Start the server:
 
@@ -169,6 +182,32 @@ uv run python serve.py --store stack.rl --data
 (`index.html`, opened from disk, is the same page, baked from `stack.rl`.) **Build your own**, at the
 top right, leads to `http://127.0.0.1:8765/me`, where you grow a graph of your own. Each one is kept
 in a folder under `investigations/`, which git ignores.
+
+**From connectors to an exported graph, in five minutes.** We run this path from a fresh clone before
+each release. The providers are simulated: a GitHub, a Cloudflare and an AWS that answer the way the
+real ones do, served by this server for the constructed Praxanto example, plus saved reads of Fly.io and
+Vercel. No such company, account, zone or repository exists.
+
+1. On `/me`, under **Praxanto, from its connectors**, choose **New workspace**, then **Start the
+   workspace**. The key field there is optional: leave it empty to use the key in your shell.
+2. In the side panel, **Connect** each of the five. Each one asks its provider who the token is, as a
+   real connector would ("connected as praxanto, read-only"), and adds a place to start.
+3. Type **run** in the box at the bottom right. The agent chooses up to 12 moves; each one appears in
+   the conversation as a card with the model's reason, and both views grow as it goes. On
+   `mistral-medium-latest` it took 29 seconds and reached all six repositories (211 to 328 nodes).
+4. Ask **What if Amazon goes dark?** The answer names the four projects that reach Amazon and the
+   route each one takes (Amazon Bedrock, Payflows, Supabase, Matomo Cloud), and the page switches to
+   What breaks with Amazon chosen.
+5. Choose **Export**, at the top. The zip holds the workspace's journal, its Relate store in one
+   `.rl` file, and `graph.cypher`, with a README.
+6. Load `graph.cypher` into an empty Neo4j or Aura database: `cypher-shell -f graph.cypher`, or paste it
+   into Neo4j Browser. It holds the same nodes as the copy to Aura below: every node but packages, and
+   a file only when it reaches a service or another repository (314 of the 328 in that run). Checked on
+   Neo4j 5.26.
+
+The box takes four orders, besides questions: **run**, **keep going**, **stop** and **follow X**, where
+X names an entry of the panel's next moves. Ask itself never makes a move: it reads the graph, and
+changes only what the page shows.
 
 **Grow a graph, with no key.** On `/me`, choose **Start from praxanto.example**. Praxanto is a
 constructed example: a booking platform for clinics, with six repositories and accounts on Cloudflare,
@@ -189,19 +228,9 @@ accounts and two public DNS reads. Every move reads files in this repository:
 The second example, Flanova, stops after one move. Its web app calls its API at a Scaleway address,
 and no move follows Scaleway yet.
 
-**With a Mistral key: let the agent choose.**
-
-- **The model:** `mistral-medium-latest` unless you name another, through Mistral's chat completions
-  API with function calling.
-- **The key** goes in `MISTRAL_API_KEY`, in the shell that starts the server. To keep it off the
-  screen and out of your shell's history, run this, paste the key and press Enter:
-
-```bash
-read -s MISTRAL_API_KEY && export MISTRAL_API_KEY
-```
-
-Start the server as above; `--agent-model <name>` picks another Mistral model. Start Praxanto on
-`/me`, then choose **Let the agent choose**.
+**With a Mistral key: let the agent choose.** With the key set as above, start Praxanto on `/me`
+from its domain, then choose **Let the agent choose**, or type **run**. `--agent-model <name>` on
+`serve.py` picks another Mistral model.
 
 - **Each turn,** the model is shown the frontier and picks one entry, with a one-sentence reason. Code
   makes the move and its checks, as it does for Follow.

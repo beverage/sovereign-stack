@@ -5,8 +5,8 @@ the agent that grows a store from one lead is described in [`lead/README.md`](..
 [`agent/START.md`](../agent/START.md).
 
 **Figures in this file were written against an earlier store** (15 repositories, 5,703 nodes, 18,038
-relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,909
-nodes, 18,488 relationships and 106 questions; `uv run python queries.py` prints the current ones. The
+relationships, 80 questions). The committed store now holds 24 repositories in four workspaces, 5,988
+nodes, 18,614 relationships and 108 questions; `uv run python queries.py` prints the current ones. The
 commands and the design are unchanged. Run every command from the repository root.
 
 Point it at a repository. It builds a graph of the code's packages, the services the code calls, and
