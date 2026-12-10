@@ -314,3 +314,97 @@ def _workspace(data: Path, owner: str, iid: str) -> tuple[Path, dict]:
     if not found[1].get("sim"):
         raise Refused("connectors are attached to a simulated workspace only")
     return found
+
+
+# ---- the activity log: what was done in a workspace, and by whom, newest first
+
+ACTIVITY = "activity.jsonl"  # what the journal and connectors.json do not hold: the agent's runs, and exports
+DID = {"read-zone": "Read the zone", "read-account": "Read the account", "scan-repo": "Scanned the repository",
+       "find-app": "Looked for the repository behind the app", "resolve-host": "Looked up the hostname",
+       "list-repos": "Listed the repositories of"}
+
+
+def note(folder: Path, kind: str, **fields) -> None:
+    """Append one event to the workspace's activity file: an agent's run starting or stopping, an export."""
+    event = {"at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "kind": kind, **fields}
+    with open(Path(folder) / ACTIVITY, "a", encoding="utf-8") as f:
+        f.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def activity(folder: Path, meta: dict) -> list[dict]:
+    """Every event in a workspace, newest first, for its Activity log: when (`at`, or only the day, `on`), who (`who`:
+    you, the agent's model, or nobody named), one line (`text`), a short result (`result`), and the evidence behind
+    it (`detail`, a list of lines). Built from what is kept: meta.json, the journal, connectors.json and activity.jsonl."""
+    folder = Path(folder)
+    out: list[dict] = []
+    lead_words = {"workspace": "simulated connectors", "repo": f"the repository {meta.get('value')}",
+                  "host": f"the domain {meta.get('value')}", "github": f"GitHub {meta.get('value')}"}.get(meta.get("kind"), meta.get("value"))
+    out.append({"at": meta.get("started"), "kind": "start", "who": "", "text": f"Started the workspace from {lead_words}",
+                "result": "", "detail": [f"{meta.get('title')}" + (" · a constructed example: no such company or account exists" if meta.get("constructed") else "")]})
+    path = folder / "connectors.json"
+    for c in (json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []):
+        out.append({"at": c.get("attached"), "kind": "connect", "who": "You", "text": f"Connected {c.get('title')}",
+                    "result": c.get("who") or "", "detail": [x for x in (c.get("said"), c.get("evidence"),
+                    "simulated: the token opens nothing anywhere else" if c.get("how") == "simulated" else
+                    "a saved read: no provider is asked" if c.get("how") == "saved" else None) if x]})
+    entries = lead.read_journal(folder / "journal.jsonl") if (folder / "journal.jsonl").is_file() else []
+    move = None
+    for e in entries:
+        if e.get("op") == "move":
+            chosen = e.get("chosen_by") or {}
+            who = "You" if chosen.get("by") == "person" else chosen.get("model") or ("The agent" if chosen.get("by") == "agent" else "")
+            verb = "Downloaded and scanned" if e.get("github") else DID.get(e.get("move"), e.get("move", ""))
+            if e.get("nothing"):
+                result = "found nothing"
+            elif e.get("listed"):
+                result = f"found {_plural(len(e['listed']), 'repository', 'repositories')}"
+            elif e.get("zones"):
+                result = f"found {_plural(len(e['zones']), 'zone', 'zones')}"
+            elif e.get("found"):
+                result = "found " + ", ".join(e["found"])
+            else:
+                result = ""
+            detail = []
+            if chosen.get("by") == "agent":
+                detail.append(f"The agent's reason: \u201c{chosen.get('reason') or 'none given'}\u201d" +
+                              (f" ({int(chosen['tokens']):,} tokens)" if chosen.get("tokens") else ""))
+            detail += [f"Why it was on the list: {e['why']}"] if e.get("why") else []
+            detail += [f"Evidence: {x}" for x in e.get("evidence") or []]
+            detail += [f"Note: {e['note']}"] if e.get("note") else []
+            detail += [f"Read: {e['read']}"] if isinstance(e.get("read"), str) else []
+            detail += [f"Repositories listed: {', '.join(r.get('name', '') for r in e['listed'])}"] if e.get("listed") else []
+            detail.append(f"Move {e['id']}, following {e.get('from')}" if e.get("from") else f"Move {e['id']}")
+            move = {"at": e.get("at"), "on": e.get("on"), "kind": "move", "ref": e["id"], "who": who,
+                    "text": f"{verb} {e.get('target')}", "result": result, "detail": detail, "questions": 0}
+            out.append(move)
+        elif e.get("op") == "open" and move is not None and e.get("by") != "seed":
+            move["questions"] += 1
+    path = folder / ACTIVITY
+    for line in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []):
+        try:
+            a = json.loads(line)
+        except ValueError:
+            continue
+        if a.get("kind") == "agent-start":
+            out.append({"at": a["at"], "kind": "agent", "who": a.get("model", ""), "text": "The agent started choosing moves",
+                        "result": f"up to {a.get('budget')}" + (", on your key" if a.get("yours") else ""), "detail": []})
+        elif a.get("kind") == "agent-stop":
+            out.append({"at": a["at"], "kind": "agent", "who": a.get("model", ""), "text": "The agent stopped",
+                        "result": _plural(a.get("moves") or 0, "move", "moves") + (f", {int(a['tokens']):,} tokens" if a.get("tokens") else ""),
+                        "detail": [f"Why it stopped: {a.get('ended')}"] if a.get("ended") else []})
+        elif a.get("kind") == "export":
+            out.append({"at": a["at"], "kind": "export", "who": "You", "text": "Exported the workspace",
+                        "result": f"{int(a.get('bytes') or 0) // 1024:,} KB", "detail": [a["file"]] if a.get("file") else []})
+    for m in out:
+        if m.get("questions"):
+            m["result"] = ", ".join(x for x in (m["result"], _plural(m["questions"], "open question", "open questions")) if x)
+        m.pop("questions", None)
+    # newest first; an event known only by its day sorts at the end of that day, and a stable sort keeps file order
+    # within one second, the one read later first: the workspace, its connectors, its moves, then its runs and exports
+    order = {id(m): i for i, m in enumerate(out)}
+    key = lambda m: (m.get("at") or ((m.get("on") or "") + "T23:59:59"), order[id(m)])
+    return sorted(out, key=key, reverse=True)

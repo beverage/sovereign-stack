@@ -24,7 +24,7 @@ import re
 import tempfile
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import relate
@@ -811,7 +811,8 @@ def follow(frontier_id: str, store: Path, today: str | None = None, world: World
         raise Refused(f"{frontier_id} was already searched and no repository on disk declares it: {entry['why']}")
     move = {"op": "move", "id": f"m{len(moves_of(entries))}", "move": entry["move"], "target": frontier_id.split(":", 1)[1],
             "frontier": frontier_id, "from": entry["from"], "why": entry["why"], "evidence": entry["evidence"],
-            "on": today or date.today().isoformat(), **({"chosen_by": chosen_by} if chosen_by else {})}
+            "on": today or date.today().isoformat(), **({"chosen_by": chosen_by} if chosen_by else {}),
+            **({} if today else {"at": datetime.now(timezone.utc).isoformat(timespec="seconds")})}
     said: list[str] = []
     if entry["move"] == "list-repos":
         got, more = _list_repos(move["target"], world, token)

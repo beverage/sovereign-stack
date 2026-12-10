@@ -149,6 +149,20 @@ class OverHTTP(unittest.TestCase):
     def test_another_workspace_is_not_exported(self) -> None:
         self.assertEqual(self.ask("GET", "/i/000000000000/export")[0], 404)
 
+    def test_the_activity_log_says_what_was_done_and_by_whom_newest_first(self) -> None:
+        page = self.ask("POST", "/i", "demo=praxanto")[1]["Location"]
+        self.assertEqual(self.ask("POST", page + "follow", "frontier=zone:praxanto.example")[0], 200)
+        self.assertEqual(self.ask("GET", page + "export")[0], 200)
+        status, _, body = self.ask("GET", page + "activity.json")
+        self.assertEqual(status, 200, body[:300])
+        events = json.loads(body)["events"]
+        self.assertEqual([e["kind"] for e in events], ["export", "move", "start"])
+        move = events[1]
+        self.assertEqual((move["who"], move["text"], move["ref"]), ("You", "Read the zone praxanto.example", "m1"))
+        self.assertTrue(move["at"])  # a move made now is timed, not only dated
+        self.assertTrue(any(line.startswith("Why it was on the list:") for line in move["detail"]))
+        self.assertEqual(events[0]["who"], "You")
+
     def test_a_workspace_serves_its_graph_and_says_when_it_has_not_changed(self) -> None:
         page = self.ask("POST", "/i", "demo=praxanto")[1]["Location"]
         self.assertEqual(self.ask("POST", page + "follow", "frontier=zone:praxanto.example")[0], 200)

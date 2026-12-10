@@ -193,14 +193,15 @@ Vercel. No such company, account, zone or repository exists.
 1. On `/me`, under **Praxanto, from its connectors**, choose **New workspace**, then **Start the
    workspace**. The key field there is optional: leave it empty to use the key in your shell.
 2. In the side panel, **Connect** each of the five. Each one asks its provider who the token is, as a
-   real connector would ("connected as praxanto, read-only"), and adds a place to start.
+   real connector would, shows the account it connected as, and adds a place to start.
 3. Type **run** in the box at the bottom right. The agent chooses up to 12 moves; each one appears in
    the conversation as a card with the model's reason, and both views grow as it goes. On
    `mistral-medium-latest` it took 29 seconds and reached all six repositories (211 to 328 nodes).
 4. Ask **What if Amazon goes dark?** The answer names the four projects that reach Amazon and the
    route each one takes (Amazon Bedrock, Payflows, Supabase, Matomo Cloud), and the page switches to
    What breaks with Amazon chosen.
-5. Choose **Export**, at the top. The zip holds the workspace's journal, its Relate store in one
+5. Choose **Activity**, at the top: every step so far, newest first, with who took it (you, or the
+   agent and its model) and, under **Evidence**, why and on what. Then choose **Export**. The zip holds the workspace's journal, its Relate store in one
    `.rl` file, and `graph.cypher`, with a README.
 6. Load `graph.cypher` into an empty Neo4j or Aura database: `cypher-shell -f graph.cypher`, or paste it
    into Neo4j Browser. It holds the same nodes as the copy to Aura below: every node but packages, and
@@ -237,8 +238,8 @@ from its domain, then choose **Let the agent choose**, or type **run**. `--agent
 - **Each turn,** the model is shown the frontier and picks one entry, with a one-sentence reason. Code
   makes the move and its checks, as it does for Follow.
 - **The budget** is 12 moves at most.
-- **The agent's choices** lists each move with its reason and the tokens that turn used, and the trail
-  in both views says the model chose it. **Stop the agent** stops it.
+- **The agent's choices** lists each move while it runs; **Activity**, at the top, keeps each one with
+  its reason and the tokens that turn used, and when the run started and stopped. **Stop the agent** stops it.
 - **The model has four tools and no shell:** the frontier, follow one entry, the trail to a name, and
   read-only Cypher on the graph.
 - **What reaches Mistral** is the frontier, evidence quoted from the files, and the graph's own

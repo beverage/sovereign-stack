@@ -221,9 +221,12 @@ SHELL_STYLE = """<style>
   @media (max-width: 1279px) { #top .crumb .aside { display: none; } }
   @media (min-width: 900px) and (max-width: 1279px) { #top { gap: 16px; } #top .crumb { margin-left: -8px; } }
   @media (max-width: 899px) { #top .crumb { margin-left: -6px; } }  /* the header's gap is 12px there: the dot stays clear of the brand */
-  #top a.build { align-self: center; flex: none; color: var(--text); font-size: 12.5px; text-decoration: none;
-                 border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; }
-  #top a.build:hover { border-color: var(--text-2); }
+  #top .build { align-self: center; flex: none; color: var(--text); font: inherit; font-size: 12.5px; text-decoration: none; background: transparent;
+                 border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  #top .build:hover, #top .build[aria-expanded="true"] { border-color: var(--text-2); }
+  #top .build[hidden] { display: none; }
+  #top .build .n { color: var(--text-2); font-variant-numeric: tabular-nums; margin-left: 4px; }
+  #top .build:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
   @media (max-width: 599px) { #top .crumb { display: none; } }
 </style>
 </head>"""
@@ -375,12 +378,14 @@ class Room:
 
         def go() -> None:
             print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} the agent starts: {model.name}, up to {budget} moves", flush=True)
+            investigations.note(folder, "agent-start", model=model.name, budget=budget, yours=yours)
             try:
                 done = agent.run(store, model, world, budget=budget, follow=move, say=said, stop=lambda: self.stopping)
                 ended = done["ended"]
             except Exception as error:  # a fault in the loop: said on the page, and the investigation stays as it is
                 ended = f"the agent stopped on an error ({type(error).__name__}: {error})"
             self.agent.update(running=False, ended=ended)
+            investigations.note(folder, "agent-stop", model=model.name, ended=ended, moves=self.agent["moves"], tokens=self.agent["tokens"])
             print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} the agent stopped: {ended}", flush=True)
 
         threading.Thread(target=go, daemon=True, name=f"agent {meta['id']}").start()
@@ -408,6 +413,9 @@ ME_STYLE = """
   p { margin: 0 0 10px; }
   .lede { color: var(--text-2); max-width: 62ch; }
   .note { color: var(--text-2); font-size: 12.5px; }
+  details.note summary { cursor: pointer; width: fit-content; }
+  details.note p { max-width: 62ch; margin: 6px 0 0; }
+  .tag { font-size: 11.5px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; vertical-align: 1px; }
   .refused { border: 1px solid var(--out); border-radius: 8px; padding: 10px 12px; margin: 18px 0 0; }
   .demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
   .demo { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -573,20 +581,19 @@ def setup_page(name: str, ours: bool, model: str | None, who: str = "") -> bytes
         key = ("<p>The agent chooses the moves, and Ask answers questions, on this site's own Mistral key.</p>" if ours else
                "<p>This site runs no model. You can connect each provider and follow every move by hand.</p>")
     else:
-        why = ("This site can run both on its own key, a few times a day for each person. On your own key there is no such limit."
-               if ours else "This site has no key of its own. Without yours, you can still connect each provider and follow "
-                            "every move by hand.")
+        why = ("Optional: this site lends its own a few times a day." if ours else
+               "Without one, you can still connect each provider and follow every move by hand.")
         key = f"""<h2>Your Mistral key</h2>
-<p>The agent chooses the moves with a Mistral model ({e(model)}), and Ask answers questions with it. {why}</p>"""
+<p>It runs the agent and Ask ({e(model)}). {why}</p>"""
     field = "" if model is None else (
         '<input id="mistral-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" '
         'pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" '
         'placeholder="Your Mistral key (optional)" aria-label="Your Mistral key, optional" aria-describedby="key-note">')
-    note = "" if model is None else """<p class="note" id="key-note">Where the key goes: your browser keeps it for this tab only, until the
-tab is closed, and sends it to this site with each request to start the agent or ask a question. This site sends it on
-to Mistral's API (api.mistral.ai), and nowhere else. It holds the key in memory for that one question or that one run
-of the agent, and never writes it to disk, a log or a cookie. Mistral AI is a French company; a key is made in your
-Mistral account, under API keys.</p>
+    note = "" if model is None else """<details class="note" id="key-note"><summary>Where your key goes</summary><p>Your browser keeps it
+for this tab only, until the tab is closed, and sends it to this site with each request to start the agent or ask a
+question. This site sends it on to Mistral's API (api.mistral.ai), and nowhere else. It holds the key in memory for
+that one question or that one run of the agent, and never writes it to disk, a log or a cookie. Mistral AI is a French
+company; a key is made in your Mistral account, under API keys.</p></details>
 <p class="note" id="key-kept" hidden>A key is kept in this tab already. Leave the field empty to use it, or paste another.</p>
 <script>
 (() => {
@@ -599,11 +606,9 @@ Mistral account, under API keys.</p>
   });
 })();
 </script>"""
-    body = f"""<p class="lede">{e(scene["title"])}, from its connectors. Simulated: {e(scene["label"])}.</p>
-<p>A workspace starts empty, with a shelf of connectors: simulated GitHub, Cloudflare and AWS accounts, and saved
-Fly.io and Vercel reads. Each one you connect adds a place to start. Then follow where they lead, one move at a time,
-or let the agent choose the moves. Each move is checked code: it reads what the evidence names and runs nothing it
-finds.</p>
+    body = f"""<p class="lede">{e(scene["title"])}, from its connectors <span class="tag" title="{e(scene["label"])}">simulated</span></p>
+<p>Connect its accounts, then follow where they lead, or let the agent choose. Every move, and who made it, is kept in
+the workspace's Activity log.</p>
 {key}
 <form class="lead" id="new" method="post" action="/i">
 <input type="hidden" name="sim" value="{e(name)}">
@@ -1330,7 +1335,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 whole = f'{meta["title"]}, started from {lead_words(meta)}' + (" (a constructed example)" if meta.get("demo") or meta.get("sim") else "")
                 self.send(200, "text/html; charset=utf-8", shell(
                     crumb=f'<span class="crumb" title="{e(whole)}">· <b>{e(meta["title"])}</b>{said}</span>',
-                    right='<a class="build" href="export" download title="A zip of its journal, its Relate store and the graph in Cypher">Export</a>'
+                    right='<button type="button" class="build" id="activity-open" aria-expanded="false" aria-controls="activity" hidden>Activity</button>'
+                          '<a class="build" href="export" download title="A zip of its journal, its Relate store and the graph in Cypher">Export</a>'
                           '<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
                     head=f'<meta name="investigation" content="{e(meta["title"])}">\n' + ask_meta))
             elif "/" + rest in feeds:
@@ -1344,6 +1350,13 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                                                               bring_name).encode("utf-8"))
             elif rest == "export":
                 self.export(folder, meta)
+            elif rest == "activity.json":  # read without waiting for a move: a line half written is asked for again
+                try:
+                    events = investigations.activity(folder, meta)
+                except (ValueError, OSError) as why:
+                    self.send(503, "application/json; charset=utf-8", json.dumps({"trouble": str(why)}).encode("utf-8"))
+                    return
+                self.send(200, "application/json; charset=utf-8", json.dumps({"events": events}, ensure_ascii=False).encode("utf-8"))
             elif rest == "favicon.ico":
                 self.send(204, "image/x-icon", b"")
             else:
@@ -1379,6 +1392,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             finally:
                 room.move.release()
             print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']}: exported, {len(body):,} bytes", flush=True)
+            investigations.note(folder, "export", bytes=len(body), file=filename)
             self.send(200, "application/zip", body, **{"Content-Disposition": f'attachment; filename="{filename}"'})
 
         do_DELETE = do_POST  # an explicit transaction is rolled back with DELETE /db/<name>/query/v2/tx/<id>

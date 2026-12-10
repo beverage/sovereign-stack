@@ -136,6 +136,18 @@
   .next .why { margin: 3px 0 3px; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .next li:first-child .why { -webkit-line-clamp: 6; }
   .next .said:focus { outline: none; }
+  .told .next .whyfold { margin-top: 3px; border: 0; }
+  .next .whyfold summary { cursor: pointer; list-style: none; font-size: 11.5px; color: var(--text-2); display: inline; padding: 0; }
+  .next .whyfold summary::-webkit-details-marker { display: none; }
+  .next .whyfold summary::after { content: none; }
+  .next .whyfold summary:hover { color: var(--text); }
+  .next .whyfold[open] .why { display: block; -webkit-line-clamp: unset; }
+  .next .tag { font-weight: 400; font-size: 11px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
+  .next .ok { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+  .next .plugs li { padding: 7px 0; }
+  .next .link { all: unset; cursor: pointer; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line); }
+  .next .link:hover { text-decoration-color: var(--text-2); }
+  .next .link:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
   .next .said:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   .next .ev { display: block; color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; }
   .next .qid { margin-right: 4px; }
@@ -328,6 +340,33 @@
   #v-graph [data-node] { all: unset; cursor: pointer; color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; overflow-wrap: anywhere; }
   #v-graph [data-node]:hover { text-decoration-color: var(--text-2); }
   #v-graph [data-node]:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  /* The activity log: what was done in this workspace and by whom, newest first, each with its evidence folded */
+  #activity { position: fixed; top: var(--top); right: 0; bottom: 0; width: 400px; z-index: 9; display: flex; flex-direction: column;
+              background: var(--surface); border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0, 0, 0, .18); }
+  #activity[hidden] { display: none; }
+  #activity header { display: flex; align-items: baseline; gap: 10px; padding: 16px 20px 12px; border-bottom: 1px solid var(--line); }
+  #activity h2 { font-size: 15px; margin: 0; }
+  #activity header .hint { flex: 1; font-size: 12px; color: var(--text-2); }
+  #activity .ghost { all: unset; cursor: pointer; font-size: 12.5px; color: var(--text-2); padding: 2px 6px; border-radius: 6px; }
+  #activity .ghost:hover { color: var(--text); } #activity .ghost:focus-visible { outline: 2px solid var(--eu); }
+  #activity ol { list-style: none; margin: 0; padding: 6px 20px 24px; overflow-y: auto; flex: 1; }
+  #activity li { padding: 11px 0; border-bottom: 1px solid var(--line); }
+  #activity li.fresh { animation: act-fresh 2.4s ease-out; }
+  @keyframes act-fresh { from { background: color-mix(in srgb, var(--eu) 12%, transparent); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { #activity li.fresh { animation: none; } }
+  #activity .act-meta { display: flex; gap: 8px; align-items: baseline; font-size: 11.5px; color: var(--text-2); margin: 0 0 3px; font-variant-numeric: tabular-nums; }
+  #activity .act-who { border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+  #activity .act-who.agent { border-style: dashed; }
+  #activity .act-text { margin: 0; font-size: 13px; line-height: 1.4; }
+  #activity .act-text .res { color: var(--text-2); }
+  #activity details { margin-top: 4px; }
+  #activity summary { cursor: pointer; font-size: 11.5px; color: var(--text-2); list-style: none; }
+  #activity summary::-webkit-details-marker { display: none; }
+  #activity summary::before { content: "▸ "; } #activity details[open] summary::before { content: "▾ "; }
+  #activity summary:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  #activity details ul { margin: 6px 0 0; padding: 0 0 0 12px; font-size: 11.5px; color: var(--text-2); line-height: 1.45; overflow-wrap: anywhere; }
+  #activity details li { padding: 2px 0; border: 0; }
+  @media (max-width: 760px) { #activity { width: 100%; } }
   #g-tip { position: fixed; z-index: 8; pointer-events: none; max-width: 280px; padding: 6px 9px; border-radius: 7px; background: var(--panel); border: 1px solid var(--line);
            font-size: 12px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
   #g-tip span { color: var(--text-2); } #g-tip[hidden] { display: none; }
@@ -735,6 +774,11 @@
 <div id="g-tip" role="tooltip" hidden></div>
 </section>
 </main>
+<aside id="activity" aria-labelledby="activity-h" hidden>
+  <header><h2 id="activity-h">Activity</h2><span class="hint" id="activity-sub"></span>
+    <button type="button" class="ghost" id="activity-close" aria-label="Close the activity log">Close</button></header>
+  <ol id="activity-list"></ol>
+</aside>
 <aside id="ask" aria-label="Ask" data-open="false" hidden>
   <div class="ask-sweep" aria-hidden="true"></div>
   <header class="ask-head">
@@ -966,14 +1010,15 @@ function draw(focus) {
     const verb = e.github ? 'Download and scan' : DO[e.move] || esc(e.move), words = `${verb} ${target(e)}`;
     return `<li><div class="step"><span><b>${verb}</b> ${esc(target(e))}</span>` +
       `<button type="button" data-id="${esc(e.id)}" aria-label="Follow: ${esc(words)}"${stop ? ' disabled' : ''}>${following === e.id ? 'Following…' : 'Follow'}</button></div>` +
-      `<p class="why">${esc(e.why)}</p>${evidence(e.evidence)}</li>`;
+      `<details class="whyfold"><summary>Why this move</summary><p class="why">${esc(e.why)}</p>${evidence(e.evidence)}</details></li>`;
   };
-  const head = said ? `<div class="said${said.refused ? ' refused' : ''}" tabindex="-1">${esc(said.text)}${(said.lines || []).map(l => `<span class="ev">${esc(l)}</span>`).join('')}</div>` : '';
+  const head = said ? `<div class="said${said.refused ? ' refused' : ''}" tabindex="-1">${esc(said.text)}` +
+    (said.logged && window.ACTIVITY ? ' <button type="button" class="link" data-activity>Evidence in Activity</button>' : '') + '</div>' : '';
   const list = entries === null ? `<p class="hint">${trouble ? 'The frontier could not be read (' + esc(trouble) + '). Asking again.' : 'Reading the frontier.'}</p>`
-    : moves.length ? `<ol>${moves.map(item).join('')}</ol>` +
-      '<p class="hint">Each move is checked code. It reads what the evidence names and runs nothing it finds. The first is the one the frontier ranks highest.</p>'
+    : moves.length ? `<ol>${moves.map(item).join('')}</ol>`
     : waiting.length ? '<p class="hint" style="margin:0">Nothing more can be followed from here yet.</p>'
     : shelf && !shelf.some(c => c.attached) ? '<p class="hint" style="margin:0">Nothing to follow yet. Connect a provider above: each one connected is a place to start.</p>'
+    : shelf && shelf.some(c => !c.attached) ? '<p class="hint" style="margin:0">Nothing left to follow from what is connected. Connect another provider for more.</p>'
     : '<p class="hint">Nothing is left to follow. Every lead in the graph has been followed, or searched with nothing found.</p>';
   const KIND = { zone: 'The zone', account: 'The account', repo: 'The repository', app: 'The app', host: 'The hostname', owner: 'The GitHub owner' };
   const later = entries && waiting.length ? `<p class="hint">Named in the graph, with no move here to follow ${waiting.length === 1 ? 'it' : 'them'} yet:</p><ul>` +
@@ -996,7 +1041,7 @@ function draw(focus) {
         'no key of its own. Paste yours to let it choose.</p>' + keyForm : `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`)
     : keyOpen && !mine ? keyForm
     : `<div class="agent-row"><button type="button" data-agent="start"${stop ? ' disabled' : ''}>Let the agent choose</button>` +
-      `<span class="hint">${esc(mine ? bring : agentName)} chooses up to ${budget} moves${mine ? ', on your Mistral key' : ''}. Code makes each one and checks it.</span>` +
+      `<span class="hint">Up to ${budget} moves, by ${esc(mine ? bring : agentName)}${mine ? ' on your key' : ''}</span>` +
       (mine ? '<button type="button" class="quiet" data-key-forget>Forget your key</button>'
         : bring ? '<button type="button" class="quiet" data-key-open>Use your own key</button>' : '') + '</div>';
   const step = t => {
@@ -1007,20 +1052,19 @@ function draw(focus) {
     if (!t.tool) return `<li class="look">It stopped: “${esc(t.said)}”</li>`;
     return `<li class="look">${esc(t.said || t.refused || t.tool)}${used ? ' · ' + used : ''}</li>`;
   };
-  const log = run ? `<details data-part="agent"${open.agent ? ' open' : ''}><summary>The agent's choices <span class="n">${run.moves} of ${run.budget}</span></summary><div class="fold">` +
+  const log = run && running ? `<details data-part="agent"${open.agent ? ' open' : ''}><summary>The agent's choices <span class="n">${run.moves} of ${run.budget}</span></summary><div class="fold">` +
     (run.ended ? `<div class="said">Stopped: ${esc(run.ended)}. ${run.moves} ${run.moves === 1 ? 'move' : 'moves'}` +
       (run.tokens ? `, ${Number(run.tokens).toLocaleString()} tokens` : '') + '.</div>' : '') +
     `<ol>${run.turns.map(step).join('')}</ol>` + (running ? '<p class="hint">Choosing the next move.</p>' : '') +
-    `<p class="hint">Chosen by ${esc(run.model)}. Each reason is in its own words; code made and checked each move.</p></div></details>` : '';
+    '</div></details>' : run && run.ended ? `<div class="said">The agent stopped: ${esc(run.ended)}. ${run.moves} ${run.moves === 1 ? 'move' : 'moves'}.` +
+      (window.ACTIVITY ? ' <button type="button" class="link" data-activity>Its reasons in Activity</button>' : '') + '</div>' : '';
   // A simulated workspace grows from its connectors: each one connected adds a starting point to the moves
-  const plug = c => `<li><div class="step"><span><b>${esc(c.title)}</b> ${c.how === 'saved' ? 'saved read' : 'simulated'}` +
-    (c.attached ? ' · connected' : '') + '</span>' + (c.attached ? '' :
+  const plug = c => `<li><div class="step"><span><b>${esc(c.title)}</b> <span class="tag">${c.how === 'saved' ? 'saved read' : 'simulated'}</span></span>` +
+    (c.attached ? `<span class="ok" title="${esc(c.said)}">✓ ${esc(c.who || 'connected')}</span>` :
     `<button type="button" data-connect="${esc(c.provider)}"${stop || connecting ? ' disabled' : ''}>${connecting === c.provider ? 'Connecting…' : 'Connect'}</button>`) +
-    `</div>${c.attached ? `<p class="why">${esc(c.said)}</p>` : ''}</li>`;
+    '</div></li>';
   const plugs = shelf ? `<details data-part="connectors"${open.connectors ? ' open' : ''}><summary>Connectors <span class="n">${shelf.filter(c => c.attached).length} of ${shelf.length}</span></summary><div class="fold">` +
-    `<p class="hint" style="margin:0 0 6px">Simulated: ${esc(shelf[0] ? shelf[0].label : '')}. Each token is filled in, and opens nothing anywhere else. ` +
-    'Connect asks the provider who the token is, as a real connector would; each connector then adds a move.</p>' +
-    `<ul>${shelf.map(plug).join('')}</ul></div></details>` : '';
+    `<ul class="plugs">${shelf.map(plug).join('')}</ul></div></details>` : '';
   boxes.forEach(box => {
     const typed = box.querySelector('input[data-key]'), value = typed ? typed.value : '', typing = !!typed && document.activeElement === typed;
     box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head + plugs +
@@ -1064,13 +1108,14 @@ async function follow(id) {
   following = '';
   if (r.refused) said = { refused: true, text: r.refused };
   else {
-    const found = r.nothing ? ` Found nothing: ${r.note}.` : r.found && r.found.length ? ` Found ${r.found.join(', ')}.` : '';
     const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    const grew = r.after.repos > r.before.repos ? `; it holds ${count(r.after.repos, 'repository', 'repositories')}` : '';
     const moves = r.new.filter(id => !id.startsWith('question:')).length, asked = r.new.length - moves;
-    const opened = [moves && count(moves, 'new move to follow', 'new moves to follow'), asked && count(asked, 'new open question', 'new open questions')].filter(Boolean);
-    said = { text: `${r.id}: ${r.github ? 'downloaded and scanned the repository' : DID[r.move] || r.move} ${r.target}.${found} The graph went from ${r.before.nodes} to ${r.after.nodes} nodes${grew}.` +
-      (opened.length ? ` ${opened.join(' and ')}.` : ''), lines: r.said };
+    const did = (r.github ? 'downloaded and scanned' : DID[r.move] || r.move);
+    const parts = [r.nothing ? 'found nothing' : r.listed && r.listed.length ? 'found ' + count(r.listed.length, 'repository', 'repositories')
+                   : r.found && r.found.length ? 'found ' + r.found.join(', ') : '',
+                   r.after.nodes !== r.before.nodes ? `${r.after.nodes > r.before.nodes ? '+' : ''}${r.after.nodes - r.before.nodes} nodes` : '',
+                   moves ? count(moves, 'new move', 'new moves') : '', asked ? count(asked, 'open question', 'open questions') : ''].filter(Boolean);
+    said = { text: `${did[0].toUpperCase()}${did.slice(1)} ${r.target}${parts.length ? ': ' + parts.join(', ') : ''}.`, logged: true };
   }
   SHELL.say(SHELL.view, said.text);
   version = ''; await load(); draw(true);
@@ -1086,7 +1131,7 @@ async function connect(provider) {
     r = await res.json();
   } catch (err) { r = { refused: 'The server did not answer. Whether it connected is not known: the list is read again.' }; }
   connecting = '';
-  said = r.refused ? { refused: true, text: r.refused } : { text: `Connected ${c.title}: ${r.connector.said}.` };
+  said = r.refused ? { refused: true, text: r.refused } : { text: `Connected ${c.title}${r.connector.who ? ' as ' + r.connector.who : ''}. It adds a move to follow.`, logged: true };
   SHELL.say(SHELL.view, said.text);
   version = ''; await load(); draw(true);
 }
@@ -1110,6 +1155,7 @@ window.GROW = {
 };
 boxes.forEach(box => {
   box.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b && !b.disabled) follow(b.dataset.id);
+    if (ev.target.closest('[data-activity]') && window.ACTIVITY) window.ACTIVITY.open();
     const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent);
     const c = ev.target.closest('button[data-connect]'); if (c && !c.disabled) connect(c.dataset.connect);
     if (ev.target.closest('[data-key-forget]')) { VISITOR.forget(); said = { text: 'Your key is forgotten in this tab.' }; SHELL.say(SHELL.view, said.text); draw(false); }
@@ -1127,6 +1173,57 @@ boxes.forEach(box => {
 });
 draw(false);
 (async function poll() { if (!following) await load(); setTimeout(poll, run && run.running ? 1500 : EVERY); })();
+})();
+
+// ==== Activity. On a workspace's page, the record of what was done in it and by whom, newest first: the workspace
+// started, each connector connected, each move (by you or the agent, with its reason), the agent's runs, each export.
+// Read from what the server keeps (activity.json); the evidence behind each line is folded under it.
+(function () {
+const named = document.querySelector('meta[name="investigation"]'), drawer = document.getElementById('activity'),
+      opener = document.getElementById('activity-open');
+if (!named || !drawer || !opener || location.protocol === 'file:') return;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const list = document.getElementById('activity-list'), sub = document.getElementById('activity-sub');
+let events = [], seen = new Set(), heard = '', first = true;
+const keyOf = e => [e.at || e.on, e.kind, e.ref || '', e.text].join('|');
+const today = new Date().toDateString();
+const when = e => {
+  if (!e.at) return e.on ? new Date(e.on + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+  const d = new Date(e.at), t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toDateString() === today ? t : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + t;
+};
+const isAgent = who => who && who !== 'You';
+function draw() {
+  list.innerHTML = events.map(e => {
+    const k = keyOf(e), fresh = !first && !seen.has(k);
+    const who = e.who ? `<span class="act-who${isAgent(e.who) ? ' agent' : ''}">${isAgent(e.who) ? 'Agent · ' + esc(e.who) : esc(e.who)}</span>` : '';
+    return `<li${fresh ? ' class="fresh"' : ''}><p class="act-meta"><time${e.at ? ` datetime="${esc(e.at)}"` : ''}>${esc(when(e))}</time>${who}</p>` +
+      `<p class="act-text">${esc(e.text)}${e.result ? `<span class="res"> · ${esc(e.result)}</span>` : ''}</p>` +
+      (e.detail && e.detail.length ? `<details><summary>Evidence</summary><ul>${e.detail.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '') + '</li>';
+  }).join('') || '<li class="hint">Nothing has been done here yet.</li>';
+  sub.textContent = events.length ? `${events.length} ${events.length === 1 ? 'entry' : 'entries'}, newest first` : '';
+  events.forEach(e => seen.add(keyOf(e))); first = false;
+}
+function label() { opener.innerHTML = `Activity<span class="n">${events.length}</span>`; opener.hidden = false; }
+async function load() {
+  let r = null;
+  try { const res = await fetch('activity.json', { cache: 'no-store' }); if (res.ok) r = await res.json(); } catch (e) {}
+  if (!r || !r.events) return;
+  const now = JSON.stringify(r.events); if (now === heard) return;
+  heard = now; events = r.events; label();
+  if (!drawer.hidden) { const open = [...list.querySelectorAll('details')].map(d => d.open); draw(); list.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; }); }
+}
+function show(on) {
+  drawer.hidden = !on; opener.setAttribute('aria-expanded', on);
+  if (on) { seen = new Set(seen); draw(); document.getElementById('activity-close').focus(); load(); }
+  else opener.focus();
+}
+opener.addEventListener('click', () => show(drawer.hidden));
+document.getElementById('activity-close').addEventListener('click', () => show(false));
+drawer.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); show(false); } });
+addEventListener('shell:poke', load);
+window.ACTIVITY = { open: () => show(true), load };
+load(); setInterval(load, 4000);
 })();
 
 // ==== What breaks
@@ -1947,7 +2044,8 @@ function settle() {
 }
 // The moves made so far in the store on screen, read from the graph: which lead, which move, what it found.
 function trail() {
-  const el = $('#b-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
+  // on a workspace's page the Activity log holds this, with who did each and when
+  const el = $('#b-moves'), log = !!document.querySelector('meta[name="investigation"]'); el.hidden = !MOVES.length || log; if (el.hidden) return;
   const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
   const item = m => {
     const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : m.lead_kind === 'github' ? (String(m.target).includes('/') ? 'the GitHub repository' : 'the GitHub owner') : esc(m.lead_kind || '')} ${esc(m.target)}`
@@ -2808,7 +2906,8 @@ function settle() {
 }
 // The moves made so far in the store on screen, read from the graph: which lead, which move, what it found.
 function trail() {
-  const el = $('#w-moves'); el.hidden = !MOVES.length; if (!MOVES.length) return;
+  // on a workspace's page the Activity log holds this, with who did each and when
+  const el = $('#w-moves'), log = !!document.querySelector('meta[name="investigation"]'); el.hidden = !MOVES.length || log; if (el.hidden) return;
   const what = f => esc(f.replace(/^Repo /, 'the repository ').replace(/^Zone /, 'the zone ').replace(/^Account /, 'the account '));
   const item = m => {
     const head = m.kind === 'lead' ? `the lead: ${m.lead_kind === 'repo' ? 'the repository' : m.lead_kind === 'host' ? 'the hostname' : m.lead_kind === 'github' ? (String(m.target).includes('/') ? 'the GitHub repository' : 'the GitHub owner') : esc(m.lead_kind || '')} ${esc(m.target)}`

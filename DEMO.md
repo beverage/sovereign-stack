@@ -90,7 +90,7 @@ It returns 4 paths, 15 nodes, one from each project that reaches Amazon, meeting
 | 4 | W | Type `run`, Enter | About 30 s |
 | 5 | W | Type `What if Amazon goes dark?`, Enter | About 10 s |
 | 6 | T | `Ctrl-R trail`, Enter | |
-| 7 | W, T, N | **Export** at the top of W; then T, `Ctrl-R cypher-shell`, Enter; then N, run the query | About 7 s for the load |
+| 7 | W, T, N | **Activity** at the top of W, open the newest agent entry's Evidence, close; **Export**; then T, `Ctrl-R cypher-shell`, Enter; then N, run the query | About 7 s for the load |
 | 8 | N | Nothing | |
 
 ## If something fails
