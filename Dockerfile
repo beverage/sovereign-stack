@@ -42,8 +42,9 @@ RUN --mount=from=ghcr.io/astral-sh/uv:0.10.0,source=/uv,target=/usr/local/bin/uv
 COPY . .
 # A copy keeps each file's mode from the checkout, and Relate writes its store owner-only (600): readable
 # by everyone here, or the app user can open neither the store nor anything else copied in that way.
+# Starts as root only to hand the volume (/data, mounted owned by root) to the app user; hosted/start.sh then
+# drops to that user before anything else runs.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app && chmod -R a+rX /app && relate --version
-USER app
 
 # DO_NOT_TRACK: the usual opt-out from usage reports, for any part of Relate that would send one.
 ENV DO_NOT_TRACK=1 PORT=8080 PYTHONUNBUFFERED=1

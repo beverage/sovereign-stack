@@ -1,5 +1,6 @@
-# The hosted version on Fly.io: one machine in Paris serving the committed store, read-only, to anyone,
-# with no password. The pages and Neo4j's Query API share the one HTTPS address; Fly ends TLS.
+# The hosted version on Fly.io: one machine in Paris, ours alone: the whole site is behind one shared key
+# (the Fly secret SITE_KEY). It serves the committed store, and keeps workspaces (investigations, the simulated
+# providers' among them) on a volume. The pages and Neo4j's Query API share the one HTTPS address; Fly ends TLS.
 # How to deploy it, and why the store is in the image and not on a volume: README.md, "The hosted version".
 #
 # App names are global on Fly. If this one is taken, change it here before `fly apps create`.
@@ -13,6 +14,12 @@ primary_region = "cdg"
 # a median of about 8 s a question. The key is a Fly secret, MISTRAL_API_KEY.
 [env]
   MISTRAL_MODEL = "mistral-large-latest"
+  DATA = "/data/investigations"
+
+# Workspaces survive a deploy here. Made once: fly volumes create stack_data --region cdg --size 1
+[mounts]
+  source = "stack_data"
+  destination = "/data"
 
 [http_service]
   internal_port = 8080
@@ -32,7 +39,7 @@ primary_region = "cdg"
     grace_period = "20s"
     interval = "30s"
     method = "GET"
-    path = "/blast.html"
+    path = "/healthz"  # answered without the site key
     timeout = "5s"
 
 [[vm]]

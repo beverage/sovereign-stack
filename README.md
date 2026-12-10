@@ -154,7 +154,6 @@ and the one key anything here asks for is a Mistral key, for the agent.
 | A Mistral key | The agent choosing the moves, on the page or in the terminal. Only its calls to Mistral leave your machine. |
 | A network connection | A public GitHub owner or repository, or a domain of your own, as the lead. Repositories are downloaded from GitHub, and names are read from public DNS, as you follow them. No key. |
 | Your own accounts | New read-only reads of your Fly.io, Cloudflare and Vercel accounts, for the moves to follow |
-| Only a browser | The [hosted version](#the-hosted-version): the committed store's page, and the graph in Cypher |
 
 ```bash
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
@@ -296,48 +295,30 @@ These reads are of real accounts, so they stay on your machine: do not commit th
 
 ## The hosted version
 
-The same store, served read-only to anyone, with no password and no key, at
-**https://sovereign-stack.fly.dev**.
+A copy of ours runs at **https://sovereign-stack.fly.dev**, behind one shared key: it is for us, not a
+public demo. To try it yourself, run it on your own machine ([Try it](#try-it)).
 
-- **The page:** [sovereign-stack.fly.dev](https://sovereign-stack.fly.dev/), with its two views,
-  What breaks and Where it runs, drawn from the committed `stack.rl`. The old addresses `/blast.html`
-  and `/map.html` lead to the view each was.
-- **The graph itself, in Cypher,** over Neo4j's HTTP Query API. Relate serves it; the database is
-  called `neo4j`. Every write is refused.
-
-```bash
-curl -s https://sovereign-stack.fly.dev/db/neo4j/query/v2 -H 'Content-Type: application/json' \
-  -d '{"statement": "MATCH (s:Service)-[:OPERATED_BY]->(o:Org {name: $org}) RETURN s.name", "parameters": {"org": "Amazon"}}'
-```
-
-From any web page, the same request with `fetch` works: cross-origin requests are allowed. A Query API
-client that asks for the discovery document at `/` with `Accept: application/json` gets Relate's.
-The labels, relationships and properties are in [`docs/REFERENCE.md`](docs/REFERENCE.md#the-graph).
+- **The page,** with its two views and Ask, drawn from the committed `stack.rl`.
+- **Workspaces:** investigations, the simulated providers' among them (Praxanto's GitHub, Cloudflare and
+  AWS: constructed, no such company exists). Everyone with the key shares them. They are kept on a volume.
+- **The graph itself, in Cypher,** over Neo4j's HTTP Query API at `/db/neo4j/query/v2`, from a browser
+  that has given the key. Relate serves it; every write is refused.
 
 A statement runs for at most 10 seconds and may hold 192 MB of working memory. One that needs more is
-stopped with an error, and the query service starts again within a few seconds; the pages are served
-apart from it and stay up.
+stopped with an error, and the query service starts again within a few seconds; the pages stay up.
 
 **A copy goes to Neo4j Aura** for browsing in Neo4j's own tools: every node but packages, and the files
 that reach a service or another repository (886 nodes). Relate stays the store; the copy is pushed by
 [`hosted/aura_copy.py`](hosted/aura_copy.py) after a change. The copy there now is the store of
-9 December, the same one the hosted version serves.
+9 December.
 
 **How it is built.** One container ([`Dockerfile`](Dockerfile), [`fly.toml`](fly.toml)) on one Fly.io
 machine in Paris, behind Fly's TLS. [`hosted/start.sh`](hosted/start.sh) runs `relate serve --http`
 on the store loaded into memory, which makes it read-only, and `serve.py` for the pages, which also
-passes the Query API through so both share one address. The store is in the image, not on a volume:
-an image built from a commit serves that commit's `stack.rl` with that commit's pages and queries, and
-nothing on the machine can drift from the repository or be lost when it stops. A volume earns its place
-only when something written there must outlive the machine, which a read-only store never does. The
-same container runs locally:
-
-```bash
-docker build -t sovereign-stack . && docker run --rm -p 8080:8080 sovereign-stack
-```
-
-The hosted version serves the committed store only. Growing a graph of your own, by Follow or with the
-agent, runs on your machine: see [Try it](#try-it).
+passes the Query API through so both share one address. The committed store is in the image, so an
+image built from a commit serves that commit's `stack.rl`; the workspaces are on a volume
+(`stack_data`, at `/data`), so they outlive a deploy. Its Fly secrets: `SITE_KEY` (the shared key, at
+least 12 characters) and `MISTRAL_API_KEY`.
 
 ## More
 

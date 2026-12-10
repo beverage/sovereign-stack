@@ -17,6 +17,13 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+# Started as root (Dockerfile): give the investigations folder on the volume to the app user, then run as it.
+if [ "$(id -u)" = 0 ]; then
+  if [ -n "${DATA:-}" ]; then mkdir -p "$DATA" && chown -R 10001:10001 "$DATA"; fi
+  export HOME=/
+  exec setpriv --reuid=10001 --regid=10001 --clear-groups -- sh "$0" "$@"
+fi
+
 PORT="${PORT:-8080}"
 RELATE_PORT="${RELATE_PORT:-7474}"
 PYTHON="${PYTHON:-/opt/venv/bin/python}"
@@ -38,4 +45,4 @@ relate_forever() {
 }
 
 relate_forever &
-exec "$PYTHON" serve.py --store stack.rl --host 0.0.0.0 --port "$PORT" --relate "http://127.0.0.1:$RELATE_PORT"
+exec "$PYTHON" serve.py --store stack.rl --host 0.0.0.0 --port "$PORT" --relate "http://127.0.0.1:$RELATE_PORT" ${DATA:+--data "$DATA"}

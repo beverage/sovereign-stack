@@ -19,4 +19,9 @@
 !map.html
 !stack.rl
 !seed/
+# the constructed examples and the simulated providers' scenarios, for workspaces (--data); and the two
+# public DNS reads a demo is given (investigations.py), not the other saved lookups
+!fixtures/
+!resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
+!resolve/reads/cloud.langfuse.com.json
 !hosted/start.sh

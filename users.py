@@ -284,18 +284,19 @@ def cookies(header: str | None) -> dict[str, str]:
 
 
 def configure(env, public: bool, data: Path | None, port: int, url: str | None = None,
-              web: str = WEB, api: str = API) -> SignIn | None:
+              web: str = WEB, api: str = API, keyed: bool = False) -> SignIn | None:
     """Sign-in for `serve.py`, from GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and SESSION_KEY in `env`, or None.
 
     None when none of the three is set: on 127.0.0.1 that is the one-person server of this machine. On a public
     address, investigations (`data`) need sign-in, so all three must be set, and `url` must name the address the OAuth
-    App's callback is on. Raises Unconfigured with what to set."""
+    App's callback is on, unless the whole site is behind one key (`keyed`, SITE_KEY): then everyone who has it
+    shares the investigations, as on this machine. Raises Unconfigured with what to set."""
     given = {name: (env.get(name) or "").strip() for name in NEEDED}
     if not any(given.values()):
-        if public and data is not None:
+        if public and data is not None and not keyed:
             raise Unconfigured("--data on an address beyond this machine needs sign-in with GitHub: set GITHUB_CLIENT_ID, "
-                               "GITHUB_CLIENT_SECRET and SESSION_KEY (docs/plans/hosted-accounts.md, B3), listen on 127.0.0.1, "
-                               "or leave --data out")
+                               "GITHUB_CLIENT_SECRET and SESSION_KEY (docs/plans/hosted-accounts.md, B3), put the site "
+                               "behind SITE_KEY, listen on 127.0.0.1, or leave --data out")
         return None
     missing = [name for name, value in given.items() if not value]
     if missing:

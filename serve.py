@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+import hmac
 import html
 import http.client
 import ipaddress
@@ -545,6 +546,24 @@ def plain_page(title: str, body: str, who: str = "") -> bytes:
 """.encode("utf-8")
 
 
+def key_page(said: str) -> bytes:
+    """The one page a site behind SITE_KEY shows without it: a field for the key. The page asked for, with its view
+    in the address's fragment, is carried through so the key leads back to it."""
+    note = f'<p class="said">{html.escape(said)}</p>' if said else ""
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sovereign Stack</title><style>
+body{{font:16px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f5f1;color:#1c1b19}}
+form{{display:grid;gap:.6rem;width:min(20rem,90vw)}} h1{{font-size:1.1rem;margin:0}} p{{margin:0;color:#57544e}}
+input{{font:inherit;padding:.55rem .7rem;border:1px solid #c9c5bc;border-radius:6px;background:#fff}}
+button{{font:inherit;padding:.55rem .7rem;border:0;border-radius:6px;background:#1c1b19;color:#fff;cursor:pointer}}
+.said{{color:#a33}}</style></head><body>
+<form method="post" action="/key"><h1>Sovereign Stack</h1><p>This copy is private. Enter its key.</p>{note}
+<input type="password" name="key" autocomplete="current-password" required autofocus aria-label="Site key">
+<input type="hidden" name="next" value="/"><button>Open</button></form>
+<script>document.querySelector('[name=next]').value = location.pathname + location.search + location.hash</script>
+</body></html>""".encode("utf-8")
+
+
 def privacy_page(who: str, session: users.Session | None, owned: int, public: bool, where: str,
                  settings: str, refused: str | None = None) -> bytes:
     """What sign-in keeps, where, for how long, and the button that deletes it. `where` is the data folder, for this
@@ -635,7 +654,8 @@ def ask_setup(public: bool, model: str = agent.MODEL) -> dict:
 
 def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
             data: Path | None = None, agent_model=None, agent_off: str | None = "The agent is not set up on this server.",
-            sign_in: users.SignIn | None = None, askers: dict | None = None) -> type[BaseHTTPRequestHandler]:
+            sign_in: users.SignIn | None = None, askers: dict | None = None,
+            site_key: str | None = None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
     rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
     agent_name = agent_model().name if agent_model else None
@@ -658,6 +678,9 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
              "/blast.html": "blast.html", "/map.html": "map.html"}  # the old addresses: redirects to a view
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     upstream = urlsplit(relate_at) if relate_at else None
+    # SITE_KEY: the whole site behind one shared key, for a hosted copy that is ours alone. The browser keeps a cookie
+    # that proves the key was given, never the key itself.
+    unlocked = hmac.new(site_key.encode("utf-8"), b"sovereign-stack site", hashlib.sha256).hexdigest() if site_key else None
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, status: int, kind: str, body: bytes, **headers: str) -> None:
@@ -671,11 +694,51 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             self.wfile.write(body)
 
         def refused(self) -> bool:
-            """Asked for under another name than this machine's own: refused, unless the server is public."""
-            if public or self.headers.get("Host") in hosts:
+            """Asked for under another name than this machine's own: refused, unless the server is public. Behind a site
+            key, anything asked without it is answered with the page that asks for it."""
+            if not (public or self.headers.get("Host") in hosts):
+                self.send(403, "text/plain; charset=utf-8", b"this server answers on 127.0.0.1 only\n")
+                return True
+            return self.locked()
+
+        def locked(self) -> bool:
+            if unlocked is None:
                 return False
-            self.send(403, "text/plain; charset=utf-8", b"this server answers on 127.0.0.1 only\n")
+            path = urlsplit(self.path).path
+            if path == "/healthz":  # Fly's check
+                return False
+            if path.startswith(sim.PREFIX + "/") and self.client_address[0] in ("127.0.0.1", "::1"):
+                return False  # the readers, on this machine, asking the simulated providers
+            cookies = dict(part.strip().partition("=")[::2] for part in (self.headers.get("Cookie") or "").split(";") if "=" in part)
+            if hmac.compare_digest(cookies.get("site", ""), unlocked):
+                return False
+            if self.command == "POST" and path == "/key":
+                self.unlock()
+            elif self.command == "GET" and "text/html" in self.headers.get("Accept", ""):
+                self.send(401, "text/html; charset=utf-8", key_page(""))
+            else:
+                self.send(401, "application/json; charset=utf-8", b'{"refused": "this site needs its key"}')
             return True
+
+        def unlock(self) -> None:
+            """POST /key: the site key, from the form. Right, a cookie for 30 days and back to the page asked for."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 <= length <= 4096:
+                self.send(413, "text/plain; charset=utf-8", b"too long\n")
+                return
+            form = dict(parse_qsl(self.rfile.read(length).decode("utf-8", "replace")))
+            if not hmac.compare_digest(form.get("key", "").strip().encode("utf-8"), site_key.encode("utf-8")):
+                time.sleep(1)  # a guess a second, at most, per connection
+                self.send(401, "text/html; charset=utf-8", key_page("That is not this site's key."))
+                return
+            back = form.get("next", "/")
+            if not back.startswith("/") or back.startswith("//") or "\\" in back or any(c in back for c in "\r\n"):
+                back = "/"
+            cookie = f"site={unlocked}; Path=/; Max-Age={30 * 86400}; HttpOnly; SameSite=Lax" + ("; Secure" if public else "")
+            self.send(303, "text/plain; charset=utf-8", b"", Location=back, **{"Set-Cookie": cookie})
 
         def wants_discovery(self) -> bool:
             """A Query API client asks for the discovery document at /; a browser asks for a page."""
@@ -1199,6 +1262,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "application/json; charset=utf-8", feeds[url.path].answer(store, have).encode("utf-8"))
             elif url.path == "/favicon.ico":
                 self.send(204, "image/x-icon", b"")
+            elif url.path == "/healthz":
+                self.send(200, "text/plain; charset=utf-8", b"ok\n")
             elif url.path.startswith(sim.PREFIX + "/"):  # the simulated providers, read by the readers as the real ones are
                 status, kind, body, headers = sim.answer(self.path, dict(self.headers))
                 self.send(status, kind, body, **headers)
@@ -1243,8 +1308,12 @@ def main() -> None:
     except ValueError:  # a name, not an address
         public = args.host != "localhost"
     data = args.data.resolve() if args.data is not None else None
+    site_key = (os.environ.get("SITE_KEY") or "").strip() or None
+    if site_key and len(site_key) < 12:
+        sys.exit("SITE_KEY must be at least 12 characters")
     try:
-        sign_in = users.configure(os.environ, public, data, args.port, url=args.url, web=args.github, api=args.github_api)
+        sign_in = users.configure(os.environ, public, data, args.port, url=args.url, web=args.github, api=args.github_api,
+                                  keyed=bool(site_key))
     except users.Unconfigured as why:
         sys.exit(str(why))
     if data is not None:
@@ -1255,11 +1324,13 @@ def main() -> None:
     askers = ask_setup(public, args.agent_model)
     sim.serve_at(f"http://127.0.0.1:{args.port}{sim.PREFIX}")  # the readers reach the simulated providers here, from this machine
     server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data,
-                                                                  agent_model=model, agent_off=off, sign_in=sign_in, askers=askers))
+                                                                  agent_model=model, agent_off=off, sign_in=sign_in, askers=askers,
+                                                                  site_key=site_key))
     shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
-        print(f"  listening on {args.host}:{args.port}, answering under any name", flush=True)
+        print(f"  listening on {args.host}:{args.port}, answering under any name"
+              + (", behind its site key" if site_key else ""), flush=True)
     print(f"  where it runs  http://{shown}:{args.port}/#view=where")
     print(f"  what breaks    http://{shown}:{args.port}/#view=breaks", flush=True)
     if args.relate:
