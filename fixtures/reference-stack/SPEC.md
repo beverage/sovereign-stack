@@ -12,16 +12,17 @@ throwaway store and match. Nothing here is in `stack.rl` yet.
 
 ## Repositories
 
-All six live in `fixtures/reference-stack/<name>/`. Providers are seed rows only; nothing is added to
-`seed/providers.toml`. No owner's statements. Three constructed account reads were added on 9 December
+All six live in `fixtures/reference-stack/<name>/`. Providers are seed rows. The first build added nothing to
+`seed/providers.toml`; Matomo Cloud and Exoscale, added on 10 December 2026, brought rows of their own (see
+"Analytics and object storage" below). No owner's statements. Three constructed account reads were added on 9 December
 2026, under `fixtures/accounts/`; see "Constructed reads" below. No scan folds them in, so `stack.rl`
 holds Praxanto's code layer only.
 
 | Repository | What, language | Deploys to | Calls (how) | Providers it reaches (how) |
 |---|---|---|---|---|
-| `praxanto-web` | Patient site and staff console; TypeScript, four workspaces (`apps/patient`, `apps/clinic`, `packages/auth`, `packages/api-client`) | Vercel, `cdg1` (two `vercel.json`) | `praxanto-gateway` (address written in `packages/api-client`) | Clerk (import `@clerk/clerk-react`, only inside `packages/auth`) |
+| `praxanto-web` | Patient site and staff console; TypeScript, four workspaces (`apps/patient`, `apps/clinic`, `packages/auth`, `packages/api-client`) | Vercel, `cdg1` (two `vercel.json`) | `praxanto-gateway` (address written in `packages/api-client`) | Clerk (import `@clerk/clerk-react`, only inside `packages/auth`); Matomo Cloud (addresses `praxanto.matomo.cloud` and `cdn.matomo.cloud` in `apps/patient/src/analytics.ts`, setting `VITE_MATOMO_SITE_ID`) |
 | `praxanto-gateway` | Public API; TypeScript | Fly.io, `cdg` | `praxanto-booking`, `praxanto-assistant` (settings `PRAXANTO_BOOKING_URL`, `PRAXANTO_ASSISTANT_URL`; the comment above each names the app's address) | Clerk (import `@clerk/backend`) |
-| `praxanto-booking` | Appointments; Python | Fly.io, `cdg` | `praxanto-billing` (setting `PRAXANTO_BILLING_URL`) | Supabase (import `supabase`); Aiven for Apache Kafka (setting `KAFKA_BOOTSTRAP_SERVERS`, comment names it) |
+| `praxanto-booking` | Appointments; Python | Fly.io, `cdg` | `praxanto-billing` (setting `PRAXANTO_BILLING_URL`) | Supabase (import `supabase`); Aiven for Apache Kafka (setting `KAFKA_BOOTSTRAP_SERVERS`, comment names it); Exoscale Simple Object Storage (address `sos-ch-gva-2.exo.io` in `app/referrals.py`, settings `EXOSCALE_SOS_BUCKET`, `EXOSCALE_SOS_KEY`, `EXOSCALE_SOS_SECRET`) |
 | `praxanto-billing` | Invoices and payment links; Python | Fly.io, `fra` | none | Payflows (settings `PAYFLOWS_API_URL`, `PAYFLOWS_CLIENT_ID`, `PAYFLOWS_CLIENT_SECRET`); Aiven for PostgreSQL (setting `DATABASE_URL`) |
 | `praxanto-assistant` | Suggests which kind of appointment to book; Python | Fly.io, `cdg` | none | Qovery AI gateway (settings `MODEL_GATEWAY_URL`, `MODEL_GATEWAY_KEY`); Amazon Bedrock (address `bedrock-runtime.eu-west-3.amazonaws.com` in code, setting `AWS_BEARER_TOKEN_BEDROCK`); Langfuse Cloud (address `cloud.langfuse.com` in code) |
 | `praxanto-reminders` | Worker that reads booking events and sends reminders; Python | Fly.io, `cdg` | none; nothing calls it | Aiven for Apache Kafka (same setting); Resend (import `resend`); an SMS setting `SMS_API_URL` with nobody evidenced behind it, left as unknown on purpose |
@@ -59,6 +60,16 @@ under `fixtures/reference-stack/` for the workspace "Praxanto" and marks it `con
 
 5. Ownership that changed on a date
    assistant app/tracing.py ⟶ Langfuse Cloud ⟶ Langfuse (DE), acquired by ClickHouse, Inc. (US) on 2026-01-16
+
+6. Storage in Switzerland, owned through Austria (added 10 December 2026)
+   booking app/main.py → routes.py → referrals.py ⟶ Exoscale Simple Object Storage, ch-gva-2 (Geneva)
+   ⟶ Exoscale (Akenes SA, Lausanne; where it is registered is not stated), a majority bought by
+   A1 Digital International GmbH (AT) on 2017-08-30, owned by Telekom Austria AG (AT), controlled by
+   América Movil (MX) since 2014-06-27
+
+7. A provider that runs on another, by its own word (added 10 December 2026)
+   web apps/patient/src/main.tsx → analytics.ts ⟶ Matomo Cloud (InnoCraft, NZ)
+                                                  ⟶ AWS (Frankfurt, backups in Dublin) ⟶ Amazon.com, Inc. (US)
 ```
 
 ## Patterns
@@ -71,6 +82,8 @@ under `fixtures/reference-stack/` for the workspace "Praxanto" and marks it `con
 | An EU-operated provider on a non-EU one | Chains 1 and 2 (Payflows, Qovery AI gateway) | Yes, from the seed's hops |
 | A dependency with no import or HTTP call | Chain 4 | The two ends, yes. The link from `praxanto-booking` to `praxanto-reminders`, no. Both files hold the topic name `"appointments.booked"`. Smallest change: record the topic a file produces to or consumes from, and join repositories that share one on the same Kafka service. |
 | Dated ownership (extra) | Chain 5 | Yes: `--as-of 2026-01-01` gives no answer for ClickHouse, Inc. |
+| Ownership three companies deep, across three countries | Chain 6 | Yes: `--org "América Movil"` reaches the referral letters through Exoscale, A1 Digital and Telekom Austria; `--as-of 2017-01-01` gives no answer |
+| A provider that names its own host | Chain 7 | Yes, from the seed's hop, quoted from InnoCraft's processing agreement. Where Matomo Cloud runs for `praxanto-web` stays an open question: the code writes no region, and the provider decides |
 
 ## Expected answers
 
@@ -90,6 +103,12 @@ Checked after the build against a throwaway store: all three print as written he
 3. `uv run python queries.py --only what-if --org "Clerk" --repo praxanto-web`
    One row: `praxanto-web / packages/auth: Clerk -> Clerk`, 1 file. Behind it 5 more files (3 at 1,
    2 at 2). No "Across" section.
+4. Added 10 December 2026: `uv run python queries.py --only what-if --org "América Movil" --repo praxanto-booking`
+   One row: `praxanto-booking / (root): Exoscale Simple Object Storage -> Exoscale`, 1 file. Behind it 2 more
+   files (1 at 1, 1 at 2). Across: `praxanto-gateway -> praxanto-booking`, then `praxanto-web ->
+   praxanto-gateway`. With `--as-of 2017-01-01`: nothing in the scanned code reaches it. With `--org
+   InnoCraft --repo praxanto-web`: one row, `praxanto-web / apps/patient: Matomo Cloud -> InnoCraft`, 2 files.
+   Answers 1 to 3 print the same as before these two providers were added.
 
 The four-service chain itself was checked with one read-only Cypher query on the same store. It returns
 one row: `praxanto-web/packages/api-client/src/index.ts` ⇒ `praxanto-gateway/src/upstreams/booking.ts` ⇒
@@ -137,12 +156,13 @@ the replay of each.
    `read-zone`, two `read-account` (the Vercel team names `praxanto-web`, the Fly.io organisation the
    five others), two `resolve-host`, and six moves that each bring in one repository. Which of those six
    are `scan-repo` and which `find-app` depends on the order chosen. Read both accounts before any scan
-   and all six are `scan-repo` (294 nodes, 462 relationships; 289 and 459 before the seed gained three AWS
-   regions and two places later on 10 December, and 245 and 375 before the domain endings and the
-   mail and certificate records were added that morning). The agent read the Vercel team, scanned
+   and all six are `scan-repo` (324 nodes, 502 relationships). The agent read the Vercel team, scanned
    `praxanto-web`, followed the four apps the code calls with `find-app`, and read the Fly.io
-   organisation last (295 nodes, 463 relationships; 290 and 460 before the three regions, 246 and 376 before 10 December). Either way `praxanto-reminders` comes only from the
-   Fly.io read, and `lead replay` rebuilds the same store.
+   organisation last (325 nodes, 503 relationships). Earlier counts, in the same two orders: 294 and 462,
+   295 and 463 before Matomo Cloud and Exoscale were added on the evening of 10 December; 289 and 459,
+   290 and 460 before the seed gained three AWS regions and two places that afternoon; 245 and 375,
+   246 and 376 before the domain endings and the mail and certificate records that morning. Either way
+   `praxanto-reminders` comes only from the Fly.io read, and `lead replay` rebuilds the same store.
 2. `uv run python queries.py --store <run>.live --only account`: under "Running, and declared by a
    scanned repository", `praxanto-gateway ... in fra x1, cdg x2` followed by `differs: the deploy config
    names cdg; machines run in cdg, fra`. Under the zone, `api.praxanto.example: proxied through it -> the
@@ -199,8 +219,8 @@ Checked on 10 December 2026 with `tests/test_sim.py` and a scratch workspace.
 
 1. A workspace with all five connectors attached (GitHub, Cloudflare and AWS simulated, Fly.io and Vercel
    saved), followed in rank order, takes **13 moves**: `list-repos`, six `scan-repo`, four
-   `read-account` and two `resolve-host`. It ends with nothing left to follow, at 300 nodes and 479
-   relationships. The live reads are saved in the workspace's `reads/accounts/`, and a replay with no fake
+   `read-account` and two `resolve-host`. It ends with nothing left to follow, at 330 nodes and 519
+   relationships (300 and 479 before Matomo Cloud and Exoscale were added). The live reads are saved in the workspace's `reads/accounts/`, and a replay with no fake
    answering gives the same store.
 2. `uv run python queries.py --store <workspace>.live --only account`, under "Running, and declared by a
    scanned repository": `praxanto-assistant (praxanto-assistant): an Amazon Bedrock inference profile
@@ -216,6 +236,25 @@ Checked on 10 December 2026 with `tests/test_sim.py` and a scratch workspace.
    profile alone, through `Amazon Bedrock -> Claude models -> Anthropic`. With `--repo praxanto-assistant`,
    the profile alone: the bucket belongs to the account, not to a project. The What breaks page shows the
    same, in its answer, its numbers ("In an account"), its panel and its table.
+
+## Analytics and object storage
+
+Added on 10 December 2026, so that two more kinds of answer come from the code: a company owned through
+other companies in other countries, and a provider that says which provider it runs on. Both are found by
+the address written in the code, the way the Bedrock and Langfuse addresses are.
+
+| Repository | File | Writes | Found as |
+|---|---|---|---|
+| `praxanto-web` | `apps/patient/src/analytics.ts`, started from `main.tsx` | The tracker Matomo gives a Cloud account: hits to `https://praxanto.matomo.cloud/`, the script from `https://cdn.matomo.cloud/praxanto.matomo.cloud/matomo.js` | Matomo Cloud, operated by InnoCraft (New Zealand). Its processing agreement says it runs on AWS in Frankfurt, with backups in Dublin: a hop to AWS, so Amazon's what-if gains `Matomo Cloud -> AWS -> Amazon`. No region is in the code, so Where it runs keeps it on the shelf, where the provider decides |
+| `praxanto-booking` | `app/referrals.py`, used by `routes.py` | Referral letters a patient attaches to a booking, in a bucket at `https://sos-ch-gva-2.exo.io` | Exoscale Simple Object Storage in `ch-gva-2`, a pin in Geneva. Exoscale (Akenes SA, Lausanne) is majority-owned by A1 Digital International GmbH since 2017-08-30, which Telekom Austria AG owns, which América Movil (Mexico) controls since 2014-06-27 |
+
+Each address ends under a registry the seed already holds: `matomo.cloud` under `.cloud`, `exo.io` under
+`.io`. The client in `referrals.py` is `minio`, which the seed does not name, so the import says nothing; an
+S3 client from AWS would have read as AWS. The saved Fly.io and Vercel reads gained the new setting names,
+so they still match each `.env.example`. A scan opens two questions: where Matomo Cloud runs for
+`praxanto-web`, and where Exoscale's company is registered. The seed's sources are in its comments and
+rows; the ones read for Exoscale's owners are Telekom Austria's release of 30 August 2017, its notice of
+30 June 2014 and RCR Wireless of 26 July 2023.
 
 ## Rebuilding the store with the fixture
 

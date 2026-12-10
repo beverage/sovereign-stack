@@ -81,7 +81,8 @@
     }
    ],
    "env_names": [
-    "VITE_CLERK_PUBLISHABLE_KEY"
+    "VITE_CLERK_PUBLISHABLE_KEY",
+    "VITE_MATOMO_SITE_ID"
    ],
    "production": {
     "at": "2026-12-08",
