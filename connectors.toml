@@ -66,6 +66,8 @@ shows = "which repositories exist, the environments each deploys to, and the nam
 
 [aws]
 name = "AWS"
+# A reader exists since 10 December 2026: account/aws.py (STS, Resource Explorer, and Bedrock's inference profiles).
+# It has read only the simulated AWS of a constructed workspace (sim/), never a real account, so the decision stands.
 state = "declined"
 reads = ["AWS", "Amazon Bedrock", "Amazon Cognito"]
 stated = "AWS is probably not necessary. Nothing uses AWS directly."

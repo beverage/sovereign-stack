@@ -12,6 +12,7 @@
 !scan/*.py
 !resolve/*.py
 !account/*.py
+!sim/*.py
 !*.toml
 !*.template.html
 !blast.html

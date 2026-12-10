@@ -137,10 +137,11 @@ the replay of each.
    `read-zone`, two `read-account` (the Vercel team names `praxanto-web`, the Fly.io organisation the
    five others), two `resolve-host`, and six moves that each bring in one repository. Which of those six
    are `scan-repo` and which `find-app` depends on the order chosen. Read both accounts before any scan
-   and all six are `scan-repo` (289 nodes, 459 relationships; 245 and 375 before the domain endings and the
-   mail and certificate records were added on 10 December). The agent read the Vercel team, scanned
+   and all six are `scan-repo` (294 nodes, 462 relationships; 289 and 459 before the seed gained three AWS
+   regions and two places later on 10 December, and 245 and 375 before the domain endings and the
+   mail and certificate records were added that morning). The agent read the Vercel team, scanned
    `praxanto-web`, followed the four apps the code calls with `find-app`, and read the Fly.io
-   organisation last (290 nodes, 460 relationships; 246 and 376 before 10 December). Either way `praxanto-reminders` comes only from the
+   organisation last (295 nodes, 463 relationships; 290 and 460 before the three regions, 246 and 376 before 10 December). Either way `praxanto-reminders` comes only from the
    Fly.io read, and `lead replay` rebuilds the same store.
 2. `uv run python queries.py --store <run>.live --only account`: under "Running, and declared by a
    scanned repository", `praxanto-gateway ... in fra x1, cdg x2` followed by `differs: the deploy config
@@ -157,6 +158,64 @@ the replay of each.
    Mailjet (spf.mailjet.com): Mailjet -> Sinch AB`. With `--org "SWITCH"`, two lines: Proton Mail receives
    the zone's mail and may send it, `Proton Mail -> .ch registry -> SWITCH`. With `--org "GMO GlobalSign
    Holdings K.K."`, one: the zone may have its certificates issued by GlobalSign.
+
+## Simulated providers: a run from connectors
+
+Added on 10 December 2026 for the online entry (`docs/plans/simulated-providers.md`). A workspace starts
+from nothing but connectors. `fixtures/sim/praxanto/scenario.json` is what the simulated providers answer
+(`sim/`): a GitHub that lists `praxanto`'s six repositories and serves this folder's files as their
+tarballs, a Cloudflare that serves the zone of `fixtures/accounts/cloudflare-praxanto.json`, and an AWS
+account. The Fly.io and Vercel reads are the saved ones above. Every answer says it is constructed, and
+every token and key in the scenario opens nothing anywhere else.
+
+### The simulated AWS account
+
+Read through `account/aws.py`, which signs each request (Signature Version 4) as AWS checks it; the fake
+checks the signature against the scenario's secret. Three calls, all reads: STS `GetCallerIdentity`,
+Resource Explorer `Search` in `eu-west-3`, and Bedrock `ListInferenceProfiles` (the account's own
+profiles) in `eu-west-3`, where the code calls Bedrock.
+
+| | Holds |
+|---|---|
+| The account | `444455556666`, read as the role `praxanto-readonly`. |
+| Inference profile `praxanto-assistant` | In `eu-west-3`, an application inference profile copied from the system profile `eu.anthropic.claude-sonnet-5-5`, so a request to it may be served in `eu-central-1`, `eu-north-1`, `eu-south-1`, `eu-south-2`, `eu-west-1` or `eu-west-3`. Those are the destinations AWS's model card for Claude Sonnet 5.5 gives for the EU profile from `eu-west-3`, read on 10 December 2026. |
+| S3 bucket `praxanto-exports` | In `us-east-1`. |
+| IAM role `praxanto-readonly` | Global, so it is counted and not kept. |
+
+The profile is named after the repository, so the read joins it to the code's Bedrock use by name and by
+the region the code calls. A real account need not name its profiles that way. Nothing joins the bucket:
+no file names it.
+
+What the AWS read adds that the code does not show, on purpose:
+
+| | The code | The read |
+|---|---|---|
+| Where Claude is served | `bedrock-runtime.eu-west-3.amazonaws.com`: Paris. | Through the profile, any of six EU regions: Frankfurt, Stockholm, Milan, Spain, Ireland, Paris. All six are in the EU. |
+| `praxanto-exports` | No file names it. | An S3 bucket in `us-east-1`, Northern Virginia. What it holds was not read. |
+
+### Expected answers
+
+Checked on 10 December 2026 with `tests/test_sim.py` and a scratch workspace.
+
+1. A workspace with all five connectors attached (GitHub, Cloudflare and AWS simulated, Fly.io and Vercel
+   saved), followed in rank order, takes **13 moves**: `list-repos`, six `scan-repo`, four
+   `read-account` and two `resolve-host`. It ends with nothing left to follow, at 300 nodes and 479
+   relationships. The live reads are saved in the workspace's `reads/accounts/`, and a replay with no fake
+   answering gives the same store.
+2. `uv run python queries.py --store <workspace>.live --only account`, under "Running, and declared by a
+   scanned repository": `praxanto-assistant (praxanto-assistant): an Amazon Bedrock inference profile
+   (anthropic.claude-sonnet-5-5), active; asked in eu-west-3, it may serve a request in eu-central-1,
+   eu-north-1, eu-south-1, eu-south-2, eu-west-1, eu-west-3`, then `differs: the code calls Bedrock in
+   eu-west-3; through the profile a request may be served in` the same six. Under "Held in an account,
+   and named by no file in the scanned code": `praxanto-exports (AWS 444455556666): an S3 bucket, stored in
+   us-east-1 (Northern Virginia)`.
+3. `uv run python queries.py --store <workspace>.live --only what-if --org Amazon`, under "In an account":
+   the bucket, "stored in us-east-1 (Northern Virginia); no file in the scanned code names it", through
+   `AWS -> Amazon`, and the profile, "a request to it may be served in" the six regions, "the code of
+   praxanto-assistant names eu-west-3", through `Amazon Bedrock -> Amazon`. With `--org Anthropic`, the
+   profile alone, through `Amazon Bedrock -> Claude models -> Anthropic`. With `--repo praxanto-assistant`,
+   the profile alone: the bucket belongs to the account, not to a project. The What breaks page shows the
+   same, in its answer, its numbers ("In an account"), its panel and its table.
 
 ## Rebuilding the store with the fixture
 

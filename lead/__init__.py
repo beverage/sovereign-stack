@@ -10,6 +10,11 @@ A run with a folder of its own (run_world: an investigation, or `start github`) 
 only when a move is followed: download a public GitHub repository into the folder (github.py: checked, within
 limits, nothing in it run), and make a new public DNS read of a hostname, saved into the folder. The journal
 records both, and a replay reads what was saved and never touches the network.
+
+A simulated workspace (run_world with a scenario, `start workspace`) starts from the connectors attached to it
+(investigations.attach) instead of one lead. Its GitHub and Cloudflare are fakes that answer at the wire (sim/), read
+by the same readers as the real ones: `list-repos` lists the owner's repositories, `scan-repo` downloads one, and
+`read-account` reads the Cloudflare account live and saves the read in the folder, so a replay folds in the file.
 """
 from __future__ import annotations
 
@@ -28,7 +33,10 @@ import connectors
 import github
 import memory
 import resolve
+import sim
 from account import SNAPSHOTS, provenance
+from account import aws as aws_reader
+from account import cloudflare as cloudflare_reader
 from account import sync as sync_account
 from scan.build import load_links, load_repos, quiet
 from scan.load import load_seed, open_fresh
@@ -42,10 +50,10 @@ DEFAULT_STORE = "grown.live"
 ON_DISK = ("demo-repos/*", "fixtures/*/*")
 PROTECTED = (ROOT / "stack.rl", ROOT / "stack.live", memory.JOURNAL)
 HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON|NAMED_UNDER]"  # as queries.HOPS: routes, and the registry a hostname is named under
-ORDER = {"repo": 0, "app": 1, "zone": 2, "account": 3, "host": 4, "question": 5}
-KIND_WORDS = {"repo": "repository", "app": "called app", "zone": "DNS zone", "account": "account read", "host": "hostname",
+ORDER = {"owner": -1, "repo": 0, "app": 1, "zone": 2, "account": 3, "host": 4, "question": 5}
+KIND_WORDS = {"owner": "GitHub owner", "repo": "repository", "app": "called app", "zone": "DNS zone", "account": "account read", "host": "hostname",
               "resolution": "public DNS read", "question": "open question"}
-ACCOUNT_WORDS = {"fly": "Fly.io organisation", "vercel": "Vercel team", "cloudflare": "Cloudflare account"}
+ACCOUNT_WORDS = {"fly": "Fly.io organisation", "vercel": "Vercel team", "cloudflare": "Cloudflare account", "aws": "AWS account"}
 
 
 class Refused(Exception):
@@ -73,6 +81,7 @@ class World:
     dns: Path                   # the folder of saved public DNS reads
     folder: Path | None = None  # the run's own folder: public GitHub repositories are downloaded into its repos/. None: nothing is downloaded
     live_dns: bool = False      # resolve-host makes a new public DNS read when none is saved, and saves it into `dns`. False: saved reads only
+    sim: str | None = None      # a simulated scenario (sim/): its GitHub and Cloudflare are read at their fakes, and its connectors are the starting points
 
     def described(self) -> str:
         return ", ".join(shown(Path(p)) for p in self.repos)
@@ -81,21 +90,46 @@ class World:
 DEFAULT_WORLD = World(repos=tuple(str(ROOT / p) for p in ON_DISK), accounts=(SNAPSHOTS, CONSTRUCTED), dns=resolve.READS)
 
 
-def run_world(folder: Path, live: bool = True) -> World:
+def run_world(folder: Path, live: bool = True, sim_name: str | None = None) -> World:
     """A run with a folder of its own: its repos/ and reads/, and the constructed examples under fixtures/.
 
     It never reaches account/snapshots/ or demo-repos/, which hold the owner's real account reads and cloned private
     repositories. Repositories downloaded from GitHub go into folder/repos/; with `live`, new public DNS reads go into
     folder/reads/dns/. investigations.py gives each investigation one of these.
+
+    A simulated workspace (`sim_name`) reads only what its connectors bring into its folder: repositories the simulated
+    GitHub gives it, and account reads in its reads/accounts/. Nothing under fixtures/ is on its disk, and no public
+    DNS read is made: it holds the ones it was given.
     """
     folder = Path(folder).resolve()
+    if sim_name:
+        return World(repos=(str(folder / "repos" / "*"),), accounts=(folder / "reads" / "accounts",), dns=folder / "reads" / "dns",
+                     folder=folder, live_dns=False, sim=sim_name)
     return World(repos=(str(ROOT / "fixtures" / "*" / "*"), str(folder / "repos" / "*")),
                  accounts=(CONSTRUCTED, folder / "reads" / "accounts"), dns=folder / "reads" / "dns", folder=folder, live_dns=live)
 
 
 def world_of(lead: dict) -> World:
     """The World a run was started in, from its first move: its own folder's when it records one, else the default."""
-    return run_world(ROOT / lead["folder"], live=bool(lead.get("live"))) if lead.get("folder") else DEFAULT_WORLD
+    return run_world(ROOT / lead["folder"], live=bool(lead.get("live")), sim_name=lead.get("sim")) if lead.get("folder") else DEFAULT_WORLD
+
+
+def connectors_of(world: World) -> list[dict]:
+    """The connectors attached to a simulated workspace (investigations.attach), as its folder records them. None elsewhere."""
+    if world.sim is None or world.folder is None:
+        return []
+    try:
+        return json.loads((world.folder / "connectors.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _github_source(world: World, token: str | None) -> tuple[str, str | None, str]:
+    """Where GitHub is asked, with which token, and what it is called: the real one with the given token, or a scenario's fake with its own."""
+    if world.sim:
+        api, own = sim.github(world.sim)
+        return api, own, "the simulated GitHub"
+    return github.API, token, "GitHub"
 
 
 # A hostname a live public DNS read may be made of: letters, digits and hyphens, a dot at least, not an address, and
@@ -227,7 +261,7 @@ def build(store: Path, entries: list[dict], journal: Path, record: Path | None =
         for m in moves:
             if m.get("github"):  # a downloaded archive has no .git folder: where it came from is in the journal
                 conn.execute("MATCH (r:Repo {name: $name}) SET r.url = $url, r.commit = $commit, r.downloaded = $when",
-                             {"name": Path(m["path"]).name, "url": github.url(m["github"]["repo"]),
+                             {"name": Path(m["path"]).name, "url": None if m["github"].get("simulated") else github.url(m["github"]["repo"]),
                               "commit": (m["github"]["commit"] or "")[:12] or None, "when": m["github"]["downloaded"]})
         load_links(conn, scanned, say=quiet)
         with tempfile.TemporaryDirectory() as tmp:
@@ -268,7 +302,7 @@ def _write_moves(conn, moves: list[dict], journal: str) -> None:
              "evidence": m.get("evidence") or [], "on": m["on"], "nothing": bool(m.get("nothing")), "path": m.get("path"),
              "found": m.get("found") or [], "journal": journal if m["op"] == "lead" else None,
              "lead_kind": m.get("kind") if m["op"] == "lead" else None, "lead_value": m.get("value"),
-             "read": m.get("read"), "note": m.get("note"), "folder": m.get("folder"), "live": m.get("live"),
+             "read": m.get("read"), "note": m.get("note"), "folder": m.get("folder"), "live": m.get("live"), "sim": m.get("sim"),
              "listed": [x["name"] for x in m["listed"]] if m.get("listed") else None,
              "listed_pushed": [x["pushed"] for x in m["listed"]] if m.get("listed") else None,
              "listed_kb": [x["size_kb"] for x in m["listed"]] if m.get("listed") else None,
@@ -289,6 +323,8 @@ def _write_moves(conn, moves: list[dict], journal: str) -> None:
             found["Zone"][1].append({"id": m["id"], "key": m["target"], "evidence": why})
         if m.get("move") in ("read-zone", "read-account"):
             found["Account"][1].append({"id": m["id"], "key": m["account"], "evidence": why})
+        if m.get("move") == "read-account" and m.get("zones"):  # a whole Cloudflare account, read live: its zones too
+            found["Zone"][1].extend({"id": m["id"], "key": z, "evidence": why} for z in m["zones"])
         if m.get("move") == "resolve-host":
             found["Resolution"][1].append({"id": m["id"], "key": m["target"], "evidence": why})
     for label, (prop, edges) in found.items():  # labels cannot be parameters; this is a fixed table
@@ -342,7 +378,7 @@ def frontier(store: Path, include_closed: bool = False, world: World | None = No
 def _frontier(conn, store: str, include_closed: bool, world: World | None = None) -> list[dict]:
     q = lambda cypher, **params: [dict(r) for r in conn.execute(cypher, params)]
     lead = next(iter(q("MATCH (m:Move {id: 'm0'}) RETURN m.lead_kind AS kind, m.lead_value AS value, m.on AS on, m.listed AS listed, "
-                       "m.listed_pushed AS listed_pushed, m.listed_kb AS listed_kb, m.folder AS folder, m.live AS live")), None)
+                       "m.listed_pushed AS listed_pushed, m.listed_kb AS listed_kb, m.folder AS folder, m.live AS live, m.sim AS sim")), None)
     if lead is None:
         raise Refused(f"{store} was not grown from a lead; start one with: uv run python -m lead start")
     world = world or world_of(lead)
@@ -359,31 +395,58 @@ def _frontier(conn, store: str, include_closed: bool, world: World | None = None
         if not any(e["id"] == entry["id"] for e in entries):
             entries.append(entry)
 
-    # 1. repositories: the one the lead names, and those an account read shows something built from
+    # 0. a simulated workspace's connectors: each is a starting point until it has been read
+    accounts = {a["key"] for a in q("MATCH (c:Account) RETURN c.key AS key")}
+    lists = [dict(m) for m in q("MATCH (m:Move {kind: 'list-repos'}) RETURN m.id AS id, m.target AS owner, m.listed AS listed, "
+                                 "m.listed_pushed AS pushed, m.listed_kb AS kb, m.on AS on ORDER BY m.n")]
+    for c in connectors_of(world):
+        if c["provider"] == "github" and c["who"] not in {x["owner"] for x in lists}:
+            add("owner", c["who"], "list-repos", f"the GitHub connector is attached ({c['how']}): {c['said']}; listing asks GitHub which public "
+                f"repositories {c['who']} has, the most recently pushed first (forks and archived ones left out, at most {github.LISTED})",
+                [c["evidence"]], "m0")
+        elif c["provider"] == "cloudflare" and f"cloudflare:{c['org']}" not in accounts:
+            add("account", f"cloudflare:{c['org']}", "read-account", f"the Cloudflare connector is attached ({c['how']}): {c['said']}; reading "
+                "the account asks its API for every zone the token can see, each zone's DNS records, and its Pages projects, and saves "
+                "what it keeps in this workspace's reads/accounts/", [c["evidence"]], "m0", snapshot=None, live="cloudflare")
+        elif c["provider"] == "aws" and f"aws:{c['org']}" not in accounts:
+            add("account", f"aws:{c['org']}", "read-account", f"the AWS connector is attached ({c['how']}): {c['said']}; reading the account "
+                "asks Resource Explorer what it holds and in which regions, and Bedrock which inference profiles it has and where each "
+                "may serve a request, and saves what it keeps in this workspace's reads/accounts/", [c["evidence"]], "m0", snapshot=None, live="aws")
+        elif c["how"] == "saved" and f"{c['cloud']}:{c['org']}" not in accounts:
+            add("account", f"{c['cloud']}:{c['org']}", "read-account", f"the {c['title']} connector is attached: {c['said']}",
+                [c["evidence"]], "m0", snapshot=c["file"])
+
+    # 1. repositories: the one the lead names, those a GitHub listing holds, and those an account read shows something built from
     if lead["kind"] == "repo" and lead["value"] not in repos:
         path = disk.get(lead["value"])
         add("repo", lead["value"], "scan-repo" if path else None,
             f"the lead names it; on disk at {shown(path)}" + (" (a constructed example)" if constructed(path) else "") if path
             else "the lead names it; no repository of that name is on disk, and nothing is cloned", [], "m0", path=shown(path) if path else None)
-    listed: list[str] = []
     if lead["kind"] == "github":
         owner, one = github.parse(lead["value"])
-        listed = [] if one else list(lead["listed"] or [])
-        for n, (name, pushed, kb) in enumerate([(one, None, 0)] if one else zip(listed, lead["listed_pushed"] or [""] * len(listed), lead["listed_kb"] or [0] * len(listed))):
+        lists.insert(0, {"id": "m0", "owner": owner, "one": one, "listed": [] if one else list(lead["listed"] or []),
+                         "pushed": lead["listed_pushed"], "kb": lead["listed_kb"], "on": lead["on"]})
+    gh = "the simulated GitHub" if world.sim else "GitHub"
+    listed: dict[str, str] = {}  # a repository's name -> the owner whose listing holds it
+    for got in lists:
+        owner, one, names = got["owner"], got.get("one"), list(got["listed"] or [])
+        listed.update({name: owner for name in names})
+        for n, (name, pushed, kb) in enumerate([(one, None, 0)] if one else zip(names, got["pushed"] or [""] * len(names), got["kb"] or [0] * len(names))):
             if name in repos:
                 continue
             full = f"{owner}/{name}"
             why = ("the lead names it: a public repository on GitHub" if one else
-                   f"GitHub lists it among {owner}'s public repositories (listed {lead['on']}; forks and archived ones left out, "
+                   f"{gh} lists it among {owner}'s public repositories (listed {got['on']}; forks and archived ones left out, "
                    f"at most the {github.LISTED} most recently pushed); last pushed {pushed}")
             if kb > github.MAX_REPO_KB:
                 why += f"; GitHub counts it at {kb / 1024:.0f} MB, over the {github.MAX_REPO_KB // 1024} MB this reads, so it is not downloaded"
             elif world.folder:
-                why += "; following it downloads it from GitHub into this run's folder (its files are read as data; nothing in it is installed, built or run)"
+                why += f"; following it downloads it from {gh} into this run's folder (its files are read as data; nothing in it is installed, built or run)"
             else:
                 why += "; nothing is downloaded in this World"
             add("repo", full, "scan-repo" if world.folder and kb <= github.MAX_REPO_KB else None, why,
-                [github.url(full)], "m0", github=full, path=None, order=n)
+                [f"{gh}: {full} (simulated: no such repository exists)" if world.sim else github.url(full)], got["id"],
+                github=full, path=None, order=n)
     for d in q("MATCH (c:Account)-[:RUNS]->(d:Deployment) WHERE d.built_from IS NOT NULL "
                "RETURN d.name AS app, d.kind AS kind, d.built_from AS built_from, d.built_from_basis AS basis, d.read AS read, "
                "c.key AS account, c.service AS service, c.org AS org, c.constructed AS constructed, d.status AS status ORDER BY app"):
@@ -413,7 +476,7 @@ def _frontier(conn, store: str, include_closed: bool, world: World | None = None
         if a["searched_on"]:
             why += f"; searched on {a['searched_on']}: {a['note']}"
         if a["app"] in listed and a["app"] not in repos:
-            why += f"; GitHub's listing of {lead['value']} holds a repository named {a['app']} (repo:{lead['value']}/{a['app']}), not downloaded yet"
+            why += f"; {gh}'s listing of {listed[a['app']]} holds a repository named {a['app']} (repo:{listed[a['app']]}/{a['app']}), not downloaded yet"
         add("app", a["app"], "find-app", why, [f"{f['repo']} {f['evidence']} ({f['via']})" for f in files],
             origin, len(behind({f["key"] for f in counted})), searched=bool(a["searched_on"]))
 
@@ -436,7 +499,6 @@ def _frontier(conn, store: str, include_closed: bool, world: World | None = None
             [read["path"]] if read else [], origin, snapshot=read["file"] if read else None)
 
     # 4. saved reads of platform accounts that something in the graph points into
-    accounts = {a["key"] for a in q("MATCH (c:Account) RETURN c.key AS key")}
     folded = {(d["account"], d["name"]) for d in q("MATCH (c:Account)-[:RUNS]->(d:Deployment) RETURN c.key AS account, d.name AS name")}
     declared = q("MATCH (r:Repo)-[:HAS_ASSET]->(a:Asset {kind: 'deploy'})-[:OF]->(s:Service) RETURN r.name AS repo, a.name AS app, s.name AS service")
     called = q("MATCH (f:File)-[c:CALLS_APP]->(a:CalledApp) RETURN DISTINCT a.name AS app, f.repo AS repo, c.evidence AS evidence")
@@ -568,8 +630,11 @@ def start(kind: str, value: str, store: Path, journal: Path, force: bool = False
     requests and never written anywhere. A run with a folder records the folder in m0, so its World can be found again.
     """
     check_targets(store, journal)
-    if kind not in ("repo", "host", "github"):
-        raise Refused("a lead is a repo (a directory name on disk), a host (a domain) or github (a public GitHub owner, or owner/repo)")
+    if kind not in ("repo", "host", "github", "workspace"):
+        raise Refused("a lead is a repo (a directory name on disk), a host (a domain), github (a public GitHub owner, or owner/repo), "
+                      "or a workspace (a simulated scenario, whose connectors are its starting points)")
+    if kind == "workspace" and (world.sim != value or world.folder is None):
+        raise Refused(f"a workspace starts from a simulated scenario ({', '.join(sim.names())}), in a folder of its own")
     if kind == "repo" and value not in on_disk(world):
         raise Refused(f"no repository named {value!r} is on disk under {world.described().replace(', ', ' or ')}; nothing is cloned")
     if kind == "host" and world.live_dns and not public_name(value):
@@ -581,6 +646,8 @@ def start(kind: str, value: str, store: Path, journal: Path, force: bool = False
     entry = {"op": "lead", "id": "m0", "kind": kind, "value": value.lower() if kind == "host" else value, "on": today or date.today().isoformat()}
     if world.folder is not None:
         entry.update(folder=shown(world.folder), live=world.live_dns)
+        if world.sim:
+            entry["sim"] = world.sim
     if kind == "github":
         entry.update(_github_lead(value, token))
     journal.parent.mkdir(parents=True, exist_ok=True)
@@ -615,12 +682,15 @@ def _download(full: str, world: World, token: str | None) -> tuple[str, dict, li
         raise Refused(f"a repository named {name} is already on disk at {shown(clash[0])}; two repositories of one name cannot be "
                       f"told apart, so github.com/{full} is not downloaded")
     into.mkdir(parents=True, exist_ok=True)
+    api, token, gh = _github_source(world, token)
     try:
-        got = github.download(full, into / name, token)
+        got = github.download(full, into / name, token, api)
     except github.Refused as why:
         raise Refused(str(why)) from None
+    if world.sim:
+        got["simulated"] = world.sim
     path = shown(into / name)
-    said = [f"downloaded github.com/{got['repo']} at commit {(got['commit'] or 'unknown')[:12]} into {path}: {got['files']} files, "
+    said = [f"downloaded {'github.com/' + got['repo'] if not world.sim else got['repo'] + ' from ' + gh} at commit {(got['commit'] or 'unknown')[:12]} into {path}: {got['files']} files, "
             f"{got['bytes'] / 1e6:.1f} MB unpacked; nothing in it was installed, built or run"]
     if got["left_out"]:
         said.append("left out: " + ", ".join(f"{kind} ({n})" for kind, n in got["left_out"].items()))
@@ -629,6 +699,91 @@ def _download(full: str, world: World, token: str | None) -> tuple[str, dict, li
     if not token:
         said.append(f"note: {github.NO_TOKEN}")
     return path, got, said
+
+
+def _list_repos(owner: str, world: World, token: str | None) -> tuple[dict, list[str]]:
+    """List an owner's public repositories, as a GitHub connector does. Returns what the journal records, and what to say."""
+    api, token, gh = _github_source(world, token)
+    try:
+        got = github.listing(owner, token, api)
+    except github.Refused as why:
+        raise Refused(str(why)) from None
+    if not got["repos"]:
+        raise Refused(f"{gh} lists no public repositories of {got['owner']} that are not forks or archived")
+    left = [f"{got[k]} {k}" for k in ("forks", "archived") if got[k]]
+    return ({"listed": got["repos"], "listing": {k: got[k] for k in ("seen", "forks", "archived")}},
+            [f"{gh} lists {got['seen']} public repositories of {got['owner']}" + (f" ({', '.join(left)} left out)" if left else "") +
+             f": {', '.join(r['name'] for r in got['repos'])}; nothing is downloaded until one is followed"])
+
+
+def _read_aws(target: str, store: Path, world: World, today: str | None) -> tuple[dict, list[str]]:
+    """Read an AWS account through its APIs, as its connector does, and save what is kept in the workspace's reads/accounts/.
+
+    Bedrock is asked in the region Resource Explorer searches from and in every region where the graph shows code
+    calling Bedrock. Only a simulated workspace reads AWS live: its fake, signed with the scenario's own keys.
+    """
+    if not world.sim or world.folder is None:
+        raise Refused(f"account:{target}: only a simulated workspace reads an AWS account live here")
+    api, creds = sim.aws(world.sim)
+    a, label = sim.scenario(world.sim)["aws"], sim.scenario(world.sim)["label"]
+    conn = relate.connect(str(store), read_only=True)
+    try:
+        called = sorted({r["code"] for r in conn.execute("MATCH (x:Asset)-[:OF]->(:Service {name: 'Amazon Bedrock'}), (x)-[:IN]->(g:Region) "
+                                                          "WHERE g.cloud = 'aws' RETURN DISTINCT g.code AS code")})
+    finally:
+        conn.close()
+    asked = sorted({a["explorer"], *called})
+    try:
+        snap = aws_reader.collect(creds, a["explorer"], asked, api, by=f"AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS ({label})",
+                                  today=today)
+    except aws_reader.Refused as why:
+        raise Refused(f"the AWS read failed: {why}; nothing was saved") from None
+    org = target.split(":", 1)[1]
+    if snap["org"] != org:
+        raise Refused(f"the keys are for the AWS account {snap['org']}, not {org}; nothing was saved")
+    snap.update(constructed=True, simulated=world.sim, about=f"Read through account/aws.py from the simulated AWS: {label}. {a.get('source', '')}".strip())
+    path = world.folder / "reads" / "accounts" / f"aws-{org}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(snap, indent=1) + "\n", encoding="utf-8")
+    said = [f"read the AWS account {org} through its APIs (the simulated AWS), signed in as the {snap['identity']['kind'].replace('-', ' ')} "
+            f"{snap['identity']['name']}: Resource Explorer, searched in {a['explorer']}, lists {len(snap['resources'])} regional "
+            f"resource{'s' if len(snap['resources']) != 1 else ''} and {snap['global_resources']} global; Bedrock, asked in "
+            f"{', '.join(asked)}, lists {len(snap['profiles'])} inference profile{'s' if len(snap['profiles']) != 1 else ''}; saved to {shown(path)}"]
+    said += [f"{r['type']} {r['name']} in {r['region']}" for r in snap["resources"]]
+    said += [f"inference profile {p['name']} ({', '.join(p['model'])}), asked in {p['region']}: may serve a request in {', '.join(p['destinations'])}"
+             for p in snap["profiles"]]
+    return {**snap, "file": path.name, "path": shown(path)}, said
+
+
+def _read_cloudflare(target: str, world: World, today: str | None) -> tuple[dict, list[str]]:
+    """Read a whole Cloudflare account through its API, as its connector does, and save what is kept in the workspace's reads/accounts/.
+
+    Only a simulated workspace reads Cloudflare live: its fake, with the scenario's own token. A replay folds in the saved file.
+    """
+    if not world.sim or world.folder is None:
+        raise Refused(f"account:{target}: only a simulated workspace reads a Cloudflare account live here")
+    api, token = sim.cloudflare(world.sim)
+    label = sim.scenario(world.sim)["label"]
+    try:
+        snaps = cloudflare_reader.collect(None, token, api, by=f"Cloudflare API v4, at the simulated Cloudflare ({label})")
+    except SystemExit as why:
+        raise Refused(f"the Cloudflare read failed: {why}; nothing was saved") from None
+    org = target.split(":", 1)[1]
+    snap = next((s for s in snaps if s["org"] == org), None)
+    if snap is None:
+        raise Refused(f"the token sees no Cloudflare account {org} ({', '.join(s['org'] for s in snaps) or 'none'}); nothing was saved")
+    snap.update(read=today or snap["read"], constructed=True, simulated=world.sim,
+                about=f"Read through account/cloudflare.py from the simulated Cloudflare: {label}.")
+    path = world.folder / "reads" / "accounts" / f"cloudflare-{org}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(snap, indent=1) + "\n", encoding="utf-8")
+    records = sum(len(z["records"]) for z in snap["zones"])
+    return ({**snap, "file": path.name, "path": shown(path)},
+            [f"read the Cloudflare account {org} through its API (the simulated Cloudflare): {len(snap['zones'])} "
+             f"zone{'s' if len(snap['zones']) != 1 else ''} ({', '.join(z['name'] for z in snap['zones'])}), {records} DNS records, "
+             f"{len(snap['pages'])} Pages project{'s' if len(snap['pages']) != 1 else ''}; saved to {shown(path)}",
+             "kept: names, record types, whether Cloudflare proxies a name, where a name points, SPF includes and CAA issuers; "
+             "addresses and the text of other TXT records were dropped"])
 
 
 def follow(frontier_id: str, store: Path, today: str | None = None, world: World | None = None, token: str | None = None,
@@ -658,7 +813,20 @@ def follow(frontier_id: str, store: Path, today: str | None = None, world: World
             "frontier": frontier_id, "from": entry["from"], "why": entry["why"], "evidence": entry["evidence"],
             "on": today or date.today().isoformat(), **({"chosen_by": chosen_by} if chosen_by else {})}
     said: list[str] = []
-    if entry["move"] == "scan-repo" and entry.get("github"):
+    if entry["move"] == "list-repos":
+        got, more = _list_repos(move["target"], world, token)
+        move.update(got)
+        said += more
+    elif entry["move"] == "read-account" and entry.get("live") == "cloudflare":
+        read, more = _read_cloudflare(move["target"], world, today)
+        move.update(snapshot=read["file"], read=read["read"], account=f"cloudflare:{read['org']}", new_read=True,
+                    zones=[z["name"] for z in read["zones"]])
+        said += more
+    elif entry["move"] == "read-account" and entry.get("live") == "aws":
+        read, more = _read_aws(move["target"], store, world, today)
+        move.update(snapshot=read["file"], read=read["read"], account=f"aws:{read['org']}", new_read=True)
+        said += more
+    elif entry["move"] == "scan-repo" and entry.get("github"):
         move["path"], move["github"], more = _download(entry["github"], world, token)
         if move["github"]["stopped"]:
             move["note"] = f"{move['github']['stopped']}; the rest of the repository was not unpacked"

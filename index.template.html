@@ -838,13 +838,14 @@ const named = document.querySelector('meta[name="investigation"]'), boxes = [...
 if (!named || !boxes.length || location.protocol === 'file:') return;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DO = { 'read-zone': 'Read the zone', 'read-account': 'Read the account', 'scan-repo': 'Scan the repository',
-             'find-app': 'Find the repository behind the app', 'resolve-host': 'Look up the hostname' };
+             'find-app': 'Find the repository behind the app', 'resolve-host': 'Look up the hostname', 'list-repos': 'List the repositories of' };
 const DID = { 'read-zone': 'read the zone', 'read-account': 'read the account', 'scan-repo': 'scanned the repository',
-              'find-app': 'looked for the repository behind the app', 'resolve-host': 'looked up the hostname' };
+              'find-app': 'looked for the repository behind the app', 'resolve-host': 'looked up the hostname', 'list-repos': 'listed the repositories of' };
 const EVERY = 3000;
 let entries = null, version = '', busy = false, following = '', said = null, trouble = '';
 let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
-const open = { moves: true, questions: false, agent: true };  // which folds are open, kept across each drawing
+let shelf = null, connecting = '';  // a simulated workspace's connectors, and the one being connected
+const open = { moves: true, questions: false, agent: true, connectors: true };  // which folds are open, kept across each drawing
 const target = e => e.id.slice(e.id.indexOf(':') + 1);
 const evidence = list => { list = list || [];
   return list.slice(0, 2).map(p => `<span class="ev">${esc(p)}${String(p).startsWith('fixtures/') ? ' · constructed example' : ''}</span>`).join('') +
@@ -864,8 +865,9 @@ function draw(focus) {
     : moves.length ? `<ol>${moves.map(item).join('')}</ol>` +
       '<p class="hint">Each move is checked code. It reads what the evidence names and runs nothing it finds. The first is the one the frontier ranks highest.</p>'
     : waiting.length ? '<p class="hint" style="margin:0">Nothing more can be followed from here yet.</p>'
+    : shelf && !shelf.some(c => c.attached) ? '<p class="hint" style="margin:0">Nothing to follow yet. Connect a provider above: each one connected is a place to start.</p>'
     : '<p class="hint">Nothing is left to follow. Every lead in the graph has been followed, or searched with nothing found.</p>';
-  const KIND = { zone: 'The zone', account: 'The account', repo: 'The repository', app: 'The app', host: 'The hostname' };
+  const KIND = { zone: 'The zone', account: 'The account', repo: 'The repository', app: 'The app', host: 'The hostname', owner: 'The GitHub owner' };
   const later = entries && waiting.length ? `<p class="hint">Named in the graph, with no move here to follow ${waiting.length === 1 ? 'it' : 'them'} yet:</p><ul>` +
     waiting.map(e => `<li><div class="step"><span><b>${KIND[e.kind] || esc(e.kind)}</b> ${esc(target(e))}</span></div><p class="why">${esc(e.why)}</p></li>`).join('') + '</ul>' : '';
   const qs = questions.length ? `<details data-part="questions"${open.questions ? ' open' : ''}><summary>Open questions <span class="n">${questions.length}</span></summary><div class="fold">` +
@@ -891,8 +893,17 @@ function draw(focus) {
       (run.tokens ? `, ${Number(run.tokens).toLocaleString()} tokens` : '') + '.</div>' : '') +
     `<ol>${run.turns.map(step).join('')}</ol>` + (running ? '<p class="hint">Choosing the next move.</p>' : '') +
     `<p class="hint">Chosen by ${esc(run.model)}. Each reason is in its own words; code made and checked each move.</p></div></details>` : '';
+  // A simulated workspace grows from its connectors: each one connected adds a starting point to the moves
+  const plug = c => `<li><div class="step"><span><b>${esc(c.title)}</b> ${c.how === 'saved' ? 'saved read' : 'simulated'}` +
+    (c.attached ? ' · connected' : '') + '</span>' + (c.attached ? '' :
+    `<button type="button" data-connect="${esc(c.provider)}"${stop || connecting ? ' disabled' : ''}>${connecting === c.provider ? 'Connecting…' : 'Connect'}</button>`) +
+    `</div>${c.attached ? `<p class="why">${esc(c.said)}</p>` : ''}</li>`;
+  const plugs = shelf ? `<details data-part="connectors"${open.connectors ? ' open' : ''}><summary>Connectors <span class="n">${shelf.filter(c => c.attached).length} of ${shelf.length}</span></summary><div class="fold">` +
+    `<p class="hint" style="margin:0 0 6px">Simulated: ${esc(shelf[0] ? shelf[0].label : '')}. Each token is filled in, and opens nothing anywhere else. ` +
+    'Connect asks the provider who the token is, as a real connector would; each connector then adds a move.</p>' +
+    `<ul>${shelf.map(plug).join('')}</ul></div></details>` : '';
   boxes.forEach(box => {
-    box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head +
+    box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head + plugs +
       `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${control}${list}${later}</div></details>` + log + qs;
     box.hidden = false;
   });
@@ -908,9 +919,10 @@ async function load() {
     trouble = r.trouble || '';
     const was = busy; busy = !!r.busy;
     run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12;
+    const plugged = JSON.stringify(r.connectors || null) !== JSON.stringify(shelf); shelf = r.connectors || null;
     const heard = JSON.stringify(run && [run.running, run.turns.length, run.ended]), changed = heard !== heardRun; heardRun = heard;
     if (r.entries) { const moved = !!version; entries = r.entries; version = r.version; draw(false); if (moved) dispatchEvent(new Event('shell:poke')); }
-    else if (busy !== was || changed || (trouble && entries === null)) draw(false);
+    else if (busy !== was || changed || plugged || (trouble && entries === null)) draw(false);
     if (changed && run && !run.running && run.ended) SHELL.say(SHELL.view, `The agent stopped: ${run.ended}.`);
   } else if (entries === null) draw(false);
 }
@@ -939,6 +951,19 @@ async function follow(id) {
   version = ''; await load(); draw(true);
   dispatchEvent(new Event('shell:poke'));  // both views read the store again now
 }
+async function connect(provider) {
+  const c = (shelf || []).find(x => x.provider === provider); if (!c || connecting) return;
+  connecting = provider; said = { text: `Connecting ${c.title}.` }; draw(false);
+  let r = null;
+  try {
+    const res = await fetch('connect', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ provider }) });
+    r = await res.json();
+  } catch (err) { r = { refused: 'The server did not answer. Whether it connected is not known: the list is read again.' }; }
+  connecting = '';
+  said = r.refused ? { refused: true, text: r.refused } : { text: `Connected ${c.title}: ${r.connector.said}.` };
+  SHELL.say(SHELL.view, said.text);
+  version = ''; await load(); draw(true);
+}
 async function agent(what) {
   let r = null;
   try { r = await (await fetch(what === 'stop' ? 'agent/stop' : 'agent', { method: 'POST' })).json(); } catch (e) { r = { refused: 'The local server did not answer.' }; }
@@ -949,7 +974,8 @@ async function agent(what) {
 }
 boxes.forEach(box => {
   box.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b && !b.disabled) follow(b.dataset.id);
-    const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent); });
+    const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent);
+    const c = ev.target.closest('button[data-connect]'); if (c && !c.disabled) connect(c.dataset.connect); });
   box.addEventListener('toggle', ev => { const part = ev.target.dataset && ev.target.dataset.part; if (part) open[part] = ev.target.open; }, true);
 });
 draw(false);
@@ -1455,6 +1481,22 @@ const zonesOf = a => { const seen = new Set();
 const zoneList = zs => `<ul>${zs.map(z => `<li><b>${esc(z.zone)}</b> ${ZONE_SAYS[z.rel] || esc(z.rel)} ${esc(z.service)}${z.names && z.names.length ? ' (' + esc(z.names.join(', ')) + ')' : ''}` +
   (z.chain.length > 2 ? `<div>${esc(z.chain.join(' → '))}</div>` : '') + `<div class="ev">${esc(z.evidence || '')}</div></li>`).join('')}</ul>`;
 const zoneNote = zs => `<p class="hint">Not in the code: the zone's own records, from ${zs.some(z => z.read) ? 'an account read of ' + esc([...new Set(zs.filter(z => z.read).map(z => z.read))].sort().join(', ')) + '; it may have changed since' : 'its ending'}. A name under an ending resolves only while that ending's registry runs.</p>`;
+// What a connected account holds on a service the organisation operates (an AWS read: a bucket, an inference profile).
+// None of it is in the code. What no file names belongs to the account, not to a project, so it is left out when one
+// project is chosen; what the read joins to a project's use stays for that project.
+const heldOf = a => (a.held || []).filter(h => (!state.ws || (WS.of.Account || {})[h.account] === state.ws) && (!state.repo || h.repos.includes(state.repo)));
+const HELD_IS = { bucket: 'an S3 bucket', 'inference profile': 'an Amazon Bedrock inference profile' };
+const heldWhere = h => h.regions.map(([code, place]) => place ? `${code} (${place})` : code).join(', ') || 'no region listed';
+const heldSays = h => h.kind === 'bucket' ? 'stored in ' + heldWhere(h) : h.kind === 'inference profile' ? 'a request to it may be served in ' + heldWhere(h) : 'in ' + heldWhere(h);
+const heldCode = h => h.repos.length ? `The code of ${andList(h.repos)} names ${andList(h.asked) || 'no region'}.` : 'No file in the scanned code names it.';
+const heldList = hs => `<ul>${hs.map(h => `<li><b>${esc(h.name)}</b>, ${esc(HELD_IS[h.kind] || h.kind)}${h.model ? ' (' + esc(h.model) + ')' : ''} in the ${esc(h.provider)} account ${esc(h.org)}: ` +
+  `${esc(heldSays(h))}. ${esc(heldCode(h))}<div>${esc(h.chain.join(' → '))}</div><div class="ev">${esc(h.evidence || '')}</div></li>`).join('')}</ul>`;
+const heldNote = hs => `<p class="hint">Not in the code: what a connected account holds, read ${esc([...new Set(hs.map(h => h.read))].sort().join(', '))}; it may have changed since. What a bucket holds was not read.</p>`;
+const regionsSaid = h => h.regions.length > 2 ? plural(h.regions.length, 'region', 'regions') : h.regions.map(r => r[0]).join(' and ') || 'no region listed';
+const heldShort = h => h.kind === 'inference profile'
+  ? `through the inference profile ${h.name}, ${h.repos.length ? andList(h.repos) + "'s requests" : 'requests'} to ${h.service} may be served in ${regionsSaid(h)}` + (h.asked.length ? `, where the code names only ${andList(h.asked)}` : '')
+  : `the ${h.provider} account holds ${h.kind === 'bucket' ? 'the bucket' : 'the ' + h.kind} ${h.name} in ${regionsSaid(h)}${h.repos.length ? '' : ', which no file names'}`;
+const heldSentence = hs => hs.length ? ' ' + esc(`Not in the code: ${hs.map(heldShort).join('; ')}.`) : '';
 const frontNote = fs => `<p class="hint">Not in the code: a hostname in a connected account leads to an app the repository deploys. Account read ${esc([...new Set(fs.map(f => f.read))].sort().join(', '))}; it may have changed since.</p>`;
 const hopText = (l, x) => {
   const verb = { ROUTES_TO: 'routes to', SERVES: 'serves', HOSTED_ON: 'is hosted on', NAMED_UNDER: 'answers at names under', ACQUIRED_BY: 'was acquired by',
@@ -1530,18 +1572,22 @@ function lede() {
   const n = files ? files.files.size : 0, unsure = files ? [...files.files].filter(f => !m.links.some(l => l.sure.has(f))).length : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
   const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size, projects = reachers(A);
   const zs = zonesOf(A), zoneNames = [...new Set(zs.map(z => z.zone))];
+  const hs = heldOf(A), heldRegions = new Set(hs.flatMap(h => h.regions.map(r => r[0]))).size, unnamed = hs.filter(h => !h.repos.length).length;
   $('#b-h1').textContent = `What breaks if ${state.org} goes dark`;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
   const none = !m.nodes.length;  // nothing reaches it: no path, so nothing on one to count
   // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
-  $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length || zs.length ? '<p class="cap">In the code</p>' : '') +
+  $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length || zs.length || hs.length ? '<p class="cap">In the code</p>' : '') +
     [state.repo ? null : [none ? '—' : projects.length, projects.length === 1 ? 'project reaches it' : 'projects reach it'], [n, n === 1 ? 'file reaches it' : 'files reach it'],
      state.repo ? [none ? '—' : behind, behind === 1 ? 'more file imports its way to them' : 'more files import their way to them'] : null,
      [none ? '—' : questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].filter(Boolean).map(stat).join('') + '</div>' +
     (fronts.length ? `<div class="grp"><p class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</p>` +
       [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') + '</div>' : '') +
     (zs.length ? `<div class="grp"><p class="cap">In a zone · ${esc(zoneNames.join(', '))}</p>` +
-      [[zoneNames.length, zoneNames.length === 1 ? 'zone names it' : 'zones name it'], [zs.length, zs.length === 1 ? 'record or ending leads to it' : 'records and endings lead to it']].map(stat).join('') + '</div>' : '');
+      [[zoneNames.length, zoneNames.length === 1 ? 'zone names it' : 'zones name it'], [zs.length, zs.length === 1 ? 'record or ending leads to it' : 'records and endings lead to it']].map(stat).join('') + '</div>' : '') +
+    (hs.length ? `<div class="grp"><p class="cap">In an account · read ${esc([...new Set(hs.map(h => h.read))].sort().join(', '))}</p>` +
+      [[hs.length, hs.length === 1 ? 'thing an account holds on it' : 'things an account holds on it'], [heldRegions, heldRegions === 1 ? 'region it is in or may run in' : 'regions they are in or may run in'],
+       [unnamed, unnamed === 1 ? 'is named by no file' : 'are named by no file']].map(stat).join('') + '</div>' : '');
   // the sentence: how many files, in what, and the first company on their way to it, most files first
   const fetchOnly = files && [...files.files].every(f => !m.links.some(l => l.calls.has(f)));
   const scope = state.repo ? `<b>${esc(state.repo)}</b>` : state.ws ? `the workspace <b>${esc(wsLabel(state.ws))}</b>` : 'the scanned code';
@@ -1557,12 +1603,12 @@ function lede() {
     : !n
     ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '') +
       (zs.length ? ` ${zoneNames.length === 1 ? 'The zone' : 'The zones'} ${esc(zoneNames.join(' and '))} ${zoneNames.length === 1 ? 'leads' : 'lead'} to it for ${zoneNames.length === 1 ? 'its' : 'their'} ` +
-        andList([...new Set(zs.map(z => ZONE_FOR[z.rel]))]) + `, through ${esc(andList(zoneVias(zs)))} (not in the code).` : '')
+        andList([...new Set(zs.map(z => ZONE_FOR[z.rel]))]) + `, through ${esc(andList(zoneVias(zs)))} (not in the code).` : '') + heldSentence(hs)
     : (state.repo ? `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`
       : `<b>${plural(projects.length, 'project', 'projects')}</b> in ${scope} ${projects.length === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`) +
       `<span class="also">${state.repo ? '' : `${plural(n, 'file', 'files')} reach it${behind ? `, and ${behind} more import their way to them` : ''}.`}` + made(files, n) +
       (unsure ? ` ${unsure === n ? (n === 1 ? 'It reaches' : 'All of them reach') : unsure + ' of the ' + n + ' reach'} it only through a candidate: a provider the documents name, which nothing in the code confirms.` : '') +
-      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '') + '</span>';
+      (fetchOnly ? ' None of them calls it: files are only fetched from it (models, data). When the fetch happens is not modelled.' : '') + heldSentence(hs) + '</span>';
 }
 // The longest chain on screen: imports up to the file that calls, each further call from the called app's repository,
 // then the file that reaches the provider. The panel lists it; the graph can light its path.
@@ -1582,6 +1628,8 @@ function overview() {
   if (fronts.length) h += fold('fronts', 'In front of it', fronts.length, frontNote(fronts) + frontList(fronts));
   const zs = zonesOf(A);
   if (zs.length) h += fold('zones', 'Named in a zone', zs.length, zoneNote(zs) + zoneList(zs));
+  const hs = heldOf(A);
+  if (hs.length) h += fold('held', 'In an account', hs.length, heldNote(hs) + heldList(hs));
   if (questions.size) h += fold('questions', 'Not evidenced, on this path', questions.size, questionList([...questions.values()]));
   // one workspace: the calls that leave it and the calls that come in, each named after the other workspace
   if (state.ws) {
@@ -1645,6 +1693,11 @@ function table() {
   if (zs.length) $('#b-table').innerHTML += '<p class="hint" style="margin:14px 0 0">Named in a zone (not in the code: the zone\'s own records, or its ending).</p>' +
     '<table><tr><th>Zone</th><th>Says</th><th>Names</th><th>Chain</th><th>Evidence</th></tr>' +
     zs.map(z => `<tr><td>${esc(z.zone)}</td><td>${ZONE_SAYS[z.rel] || esc(z.rel)} ${esc(z.service)}</td><td>${esc((z.names || []).join(', '))}</td><td>${esc(z.chain.join(' → '))}</td><td>${esc(z.evidence || '')}</td></tr>`).join('') + '</table>';
+  const hs = heldOf(M.A);
+  if (hs.length) $('#b-table').innerHTML += '<p class="hint" style="margin:14px 0 0">In an account (not in the code: what a connected account holds; what a bucket holds was not read).</p>' +
+    '<table><tr><th>Account</th><th>Held</th><th>Where</th><th>The code</th><th>Chain</th><th>Evidence</th></tr>' +
+    hs.map(h => `<tr><td>${esc(h.provider)} ${esc(h.org)}</td><td>${esc(h.name)}, ${esc(HELD_IS[h.kind] || h.kind)}${h.model ? ' (' + esc(h.model) + ')' : ''}</td><td>${esc(heldSays(h))}</td>` +
+      `<td>${esc(heldCode(h))}</td><td>${esc(h.chain.join(' → '))}</td><td>${esc(h.evidence || '')}</td></tr>`).join('') + '</table>';
 }
 
 // ---- controls
@@ -1708,7 +1761,7 @@ function refresh(animate) {
 const reach = a => { const deployed = new Set(a.deploys.filter(d => inWs(d.repo)).map(d => d.repo)).size, fronts = frontsOf(a, inWs).length;
   return [fileCount(a) ? plural(fileCount(a), 'file', 'files') : deployed ? plural(deployed, 'deployment', 'deployments') : '',
     fronts ? plural(fronts, 'hostname', 'hostnames') + ' by an account' : '',
-    zonesOf(a).length ? 'named in a zone' : ''].filter(Boolean).join(', ') || (a.regions.some(g => inWs(g.repo)) ? 'a region a repository names' : a.across.some(x => inWs(x.caller) && !inWs(x.callee)) ? 'through a call into another workspace' : 'nothing in this workspace'); };
+    zonesOf(a).length ? 'named in a zone' : '', heldOf(a).length ? 'held in an account' : ''].filter(Boolean).join(', ') || (a.regions.some(g => inWs(g.repo)) ? 'a region a repository names' : a.across.some(x => inWs(x.caller) && !inWs(x.callee)) ? 'through a call into another workspace' : 'nothing in this workspace'); };
 // An organisation the workspace on screen does not reach is left out of the list, and named in a sentence under it.
 // The one chosen stays, so a link that asks for it still shows it, and says why there is nothing to draw.
 const NOTHING = 'nothing in this workspace';
@@ -1723,7 +1776,7 @@ function orgOptions() {
   return names;
 }
 // the other workspaces whose code reaches an organisation, for one this workspace does not reach
-const reachedFrom = a => [...new Set([...a.rows, ...a.deploys, ...a.fronts, ...a.regions].map(x => wsOf(x.repo)).concat((a.zones || []).map(z => (WS.of.Zone || {})[z.zone])).filter(w => w && w !== state.ws))]
+const reachedFrom = a => [...new Set([...a.rows, ...a.deploys, ...a.fronts, ...a.regions].map(x => wsOf(x.repo)).concat((a.zones || []).map(z => (WS.of.Zone || {})[z.zone]), (a.held || []).map(h => (WS.of.Account || {})[h.account])).filter(w => w && w !== state.ws))]
   .map(key => WS.workspaces.find(w => w.key === key)).filter(Boolean);
 // What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
 // (served by serve.py, it grows) shows the same workspace, organisation and project, or shows them once they are there.
