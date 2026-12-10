@@ -51,6 +51,7 @@ import http.client
 import ipaddress
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -264,9 +265,10 @@ class Room:
         return bool(self.agent and self.agent["running"])
 
     def frontier_answer(self, folder: Path, meta: dict, have: str | None, agent_off: str | None = None,
-                        agent_name: str | None = None) -> str:
+                        agent_name: str | None = None, bring_key: str | None = None) -> str:
         """The frontier, read again only when the store has changed; while a move is being made, the list as it was.
-        Always with the agent's run, and why the agent cannot be started here, if it cannot."""
+        Always with the agent's run, and why the agent cannot be started here, if it cannot. `bring_key` names the
+        model a visitor's own Mistral key would run, when this server takes one."""
         busy = self.move.locked()
         if busy:
             version, body = self.frontier or (None, "null")
@@ -286,7 +288,8 @@ class Room:
         agent = dict(self.agent, turns=self.agent["turns"][-60:]) if self.agent else None
         shelf = investigations.connectors(folder.parent, meta["owner"], meta["id"]) if meta.get("sim") else None
         head = json.dumps({"version": version, "busy": busy or self.agent_running(), "trouble": None, "agent": agent,
-                           "agent_off": agent_off, "agent_name": agent_name, "budget": BUDGET, "connectors": shelf}, ensure_ascii=False)[:-1]
+                           "agent_off": agent_off, "agent_name": agent_name, "bring_key": bring_key, "budget": BUDGET,
+                           "connectors": shelf}, ensure_ascii=False)[:-1]
         return head + ',"entries":' + (body if have != version else "null") + "}"
 
     def make_move(self, folder: Path, meta: dict, frontier_id: str, token: str | None, chosen_by: dict) -> dict:
@@ -337,12 +340,13 @@ class Room:
                      "nothing": bool(move.get("nothing")), "note": move.get("note"), "said": done["said"],
                      "before": counted(done["before"]), "after": counted(done["after"]), "new": done["new_frontier"]}
 
-    def start_agent(self, folder: Path, meta: dict, model, token: str | None, budget: int = BUDGET) -> None:
-        """Let the agent choose up to `budget` moves, in a thread of its own. Raises Busy if a run or a move is under way."""
+    def start_agent(self, folder: Path, meta: dict, model, token: str | None, budget: int = BUDGET, yours: bool = False) -> None:
+        """Let the agent choose up to `budget` moves, in a thread of its own. Raises Busy if a run or a move is under way.
+        `yours`: the model runs on the key the visitor sent. The key lives in `model`, which only this run's thread holds."""
         if self.agent_running() or self.move.locked():
             raise Busy("The agent is already choosing moves here, or a move is being made.")
         self.stopping = False
-        self.agent = {"running": True, "model": model.name, "budget": budget, "moves": 0, "tokens": 0, "turns": [], "ended": None,
+        self.agent = {"running": True, "model": model.name, "yours": yours, "budget": budget, "moves": 0, "tokens": 0, "turns": [], "ended": None,
                       "started": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
         store, world = investigations.store_of(folder, meta), investigations.world(folder)
 
@@ -452,11 +456,11 @@ built or run. A domain's public DNS is read when you follow one of its names. {l
         f'<form method="post" action="/i"><input type="hidden" name="demo" value="{e(key)}">'
         f'<button class="primary" type="submit">Start from {e(d["value"])}</button></form></div>'
         for key, d in investigations.DEMOS.items()) + "".join(
-        f'<div class="demo"><h3>{e(sim.scenario(key)["title"])}, from its connectors</h3><p>A workspace with simulated GitHub and '
-        f'Cloudflare accounts, and saved Fly.io and Vercel reads. Connect them, then follow where they lead, or let the agent choose.</p>'
+        f'<div class="demo"><h3>{e(sim.scenario(key)["title"])}, from its connectors</h3><p>A workspace with simulated GitHub, '
+        f'Cloudflare and AWS accounts, and saved Fly.io and Vercel reads. Connect them, then follow where they lead, or let the agent choose.</p>'
         f'<span class="tag">Simulated: {e(sim.scenario(key)["label"])}.</span>'
-        f'<form method="post" action="/i"><input type="hidden" name="sim" value="{e(key)}">'
-        f'<button class="primary" type="submit">Start a workspace</button></form></div>'
+        f'<form method="get" action="/new"><input type="hidden" name="sim" value="{e(key)}">'
+        f'<button class="primary" type="submit">New workspace</button></form></div>'
         for key in sim.names())
     if rows:
         body = "".join(
@@ -546,6 +550,58 @@ def plain_page(title: str, body: str, who: str = "") -> bytes:
 """.encode("utf-8")
 
 
+def setup_page(name: str, ours: bool, model: str | None, who: str = "") -> bytes:
+    """GET /new?sim=<name>: the screen before a simulated workspace starts, with a field for the visitor's own Mistral
+    key. The field has no name, so the form never sends it: a script keeps it in the tab's session storage, and the
+    workspace's page sends it only with a request to start the agent or ask a question. `ours`: this server has a key
+    of its own. `model`: what a visitor's key runs, or None when this server takes none."""
+    e = html.escape
+    scene = sim.scenario(name)
+    if model is None:
+        key = ("<p>The agent chooses the moves, and Ask answers questions, on this site's own Mistral key.</p>" if ours else
+               "<p>This site runs no model. You can connect each provider and follow every move by hand.</p>")
+    else:
+        why = ("This site can run both on its own key, a few times a day for each person. On your own key there is no such limit."
+               if ours else "This site has no key of its own. Without yours, you can still connect each provider and follow "
+                            "every move by hand.")
+        key = f"""<h2>Your Mistral key</h2>
+<p>The agent chooses the moves with a Mistral model ({e(model)}), and Ask answers questions with it. {why}</p>"""
+    field = "" if model is None else (
+        '<input id="mistral-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" '
+        'pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" '
+        'placeholder="Your Mistral key (optional)" aria-label="Your Mistral key, optional" aria-describedby="key-note">')
+    note = "" if model is None else """<p class="note" id="key-note">Where the key goes: your browser keeps it for this tab only, until the
+tab is closed, and sends it to this site with each request to start the agent or ask a question. This site sends it on
+to Mistral's API (api.mistral.ai), and nowhere else. It holds the key in memory for that one question or that one run
+of the agent, and never writes it to disk, a log or a cookie. Mistral AI is a French company; a key is made in your
+Mistral account, under API keys.</p>
+<p class="note" id="key-kept" hidden>A key is kept in this tab already. Leave the field empty to use it, or paste another.</p>
+<script>
+(() => {
+  const form = document.getElementById('new'), field = document.getElementById('mistral-key'), kept = document.getElementById('key-kept');
+  try { kept.hidden = !sessionStorage.getItem('mistral-key'); } catch (e) {}
+  form.addEventListener('submit', () => {
+    const v = field.value.trim();
+    if (v) try { sessionStorage.setItem('mistral-key', v); } catch (e) {}
+    field.value = '';
+  });
+})();
+</script>"""
+    body = f"""<p class="lede">{e(scene["title"])}, from its connectors. Simulated: {e(scene["label"])}.</p>
+<p>A workspace starts empty, with a shelf of connectors: simulated GitHub, Cloudflare and AWS accounts, and saved
+Fly.io and Vercel reads. Each one you connect adds a place to start. Then follow where they lead, one move at a time,
+or let the agent choose the moves. Each move is checked code: it reads what the evidence names and runs nothing it
+finds.</p>
+{key}
+<form class="lead" id="new" method="post" action="/i">
+<input type="hidden" name="sim" value="{e(name)}">
+{field}
+<button class="primary" type="submit">Start the workspace</button>
+</form>
+{note}"""
+    return plain_page("New workspace", body, who)
+
+
 def key_page(said: str) -> bytes:
     """The one page a site behind SITE_KEY shows without it: a field for the key. The page asked for, with its view
     in the address's fragment, is carried through so the key leads back to it."""
@@ -565,7 +621,7 @@ button{{font:inherit;padding:.55rem .7rem;border:0;border-radius:6px;background:
 
 
 def privacy_page(who: str, session: users.Session | None, owned: int, public: bool, where: str,
-                 settings: str, refused: str | None = None) -> bytes:
+                 settings: str, refused: str | None = None, bring: bool = False) -> bytes:
     """What sign-in keeps, where, for how long, and the button that deletes it. `where` is the data folder, for this
     machine; `settings` is GitHub's page of authorized apps. Every value is escaped here."""
     e = html.escape
@@ -584,6 +640,12 @@ you have open, then signs you out. It cannot be undone.</p>
 <a href="{e(settings)}">Settings, Applications, Authorized OAuth Apps</a>.</p>"""
     else:
         delete = '<p>Sign in with GitHub to see what is kept for you and delete it.</p>'
+    key_section = "" if not bring else """<h2>A Mistral key, if you paste one</h2>
+<p>Your browser keeps it in this tab's session storage until the tab is closed, and sends it to this site with each
+request to start the agent or ask a question. This site uses it only to call Mistral's API (api.mistral.ai) for that
+question or that run of the agent, and holds it in memory only while that lasts. It is never written to disk, a log or
+a cookie. The question, and what the workspace's graph holds, go to Mistral with it.</p>
+"""
     body = f"""{f'<p class="refused" role="alert">{e(refused)}</p>' if refused else ''}
 <p class="lede">This site keeps as little as it can about you, and you can delete all of it.</p>
 <h2>When you sign in</h2>
@@ -610,7 +672,7 @@ session, and used only to ask GitHub for the public repositories you choose to s
 allows 5,000 calls an hour rather than 60. It is never written to disk, a log or a cookie. Your browser holds only a
 random session id, signed by the server. When the server restarts, it forgets every session and token, so everyone
 is signed out; investigations stay.</p>
-<h2>Cookies</h2>
+{key_section}<h2>Cookies</h2>
 <p>Two, both HttpOnly: one for ten minutes while you sign in, and one that holds your session id. The page keeps your
 choice of a light or dark theme in your browser's local storage. There are no other cookies, and no analytics.</p>
 <h2>Delete everything</h2>
@@ -637,6 +699,17 @@ def agent_setup(public: bool, stand_in: Path | None = None, model: str = agent.M
 
 ASK_PER_DAY = 40    # hosted: questions one person may ask in a day, on our key
 ASK_BODY = 16384    # a question, the link, and the last few questions and answers
+KEY_HEADER = "X-Mistral-Key"                   # a visitor's own Mistral key, sent by the page with a request that needs it
+KEY_SHAPE = re.compile(r"[A-Za-z0-9_-]{16,200}")
+
+
+def visitor_setup(model: str = agent.MODEL):
+    """What a visitor's own Mistral key runs: a function from the key to the model, or None when this server takes no
+    visitor's key (BRING_KEY=off, or the agent or Ask turned off). The key is used for the request it came with, or
+    the run it started, and is never printed, logged or written."""
+    if any(os.environ.get(name, "").strip().lower() == "off" for name in ("BRING_KEY", "AGENT", "ASK")):
+        return None
+    return lambda key: agent.mistral_with(key, os.environ, model, theirs=True)
 
 
 def ask_setup(public: bool, model: str = agent.MODEL) -> dict:
@@ -655,7 +728,7 @@ def ask_setup(public: bool, model: str = agent.MODEL) -> dict:
 def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
             data: Path | None = None, agent_model=None, agent_off: str | None = "The agent is not set up on this server.",
             sign_in: users.SignIn | None = None, askers: dict | None = None,
-            site_key: str | None = None) -> type[BaseHTTPRequestHandler]:
+            site_key: str | None = None, visitor_model=None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
     rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
     agent_name = agent_model().name if agent_model else None
@@ -667,6 +740,10 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
     asked_site: dict[str, int] = {}            # hosted: day -> questions asked on the whole site
     ask_per_site = int(os.environ.get("ASK_DAILY") or 400)
     ask_meta = f'<meta name="ask" content="{askers["default"].title()}">\n' if askers.get("default") else ""  # the page shows Ask
+    # visitor_model: a function from a visitor's own Mistral key to the model it runs, or None. The page keeps the key
+    # in the tab and sends it with each request to start the agent or ask a question.
+    bring_name = visitor_model("0" * 32).name if visitor_model else None  # made only for its name: no call is made
+    ask_meta += f'<meta name="bring-key" content="{html.escape(bring_name)}">\n' if bring_name else ""
     rooms_lock = threading.Lock()
 
     def room_of(iid: str) -> Room:
@@ -918,7 +995,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             session = self.session()
             owned = len(investigations.listing(data, session.owner)) if session else 0
             self.send(status, "text/html; charset=utf-8", privacy_page(self.account(), session, owned, public, str(data),
-                                                                       sign_in.web + "/settings/applications", refused))
+                                                                       sign_in.web + "/settings/applications", refused,
+                                                                       bring=visitor_model is not None))
 
         def delete_everything(self) -> None:
             """POST /me/delete: every investigation the signed-in account owns, its row, and all its sessions."""
@@ -969,6 +1047,14 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                     "Authorized OAuth Apps</a>.</p>")
             self.reply(200, "text/html; charset=utf-8", plain_page("Everything you made here is deleted", body, account_bar(None)),
                        [("Set-Cookie", users.cookie(users.SESSION_COOKIE, "", max_age=0, secure=self.secure()))])
+
+        def their_key(self) -> str | None:
+            """The visitor's own Mistral key, from the header the page sends: None when there is none or this server takes
+            none, "" when it is not the shape of a key. Used for this request only, and never printed or kept."""
+            given = (self.headers.get(KEY_HEADER) or "").strip()
+            if not given or visitor_model is None:
+                return None
+            return given if KEY_SHAPE.fullmatch(given) else ""
 
         def from_here(self) -> bool:
             """A form sent by this server's own pages: same origin, as the browser says."""
@@ -1107,19 +1193,25 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             if iid is not None and found is None:
                 answer(404, {"refused": "no such investigation here"})
                 return
-            choice = body.get("model") if body.get("model") in ("mistral", "claude") else askers["default"]
-            other = next((k for k in ("mistral", "claude") if k != choice and askers.get(k)), None)
-            if not choice or askers.get(choice) is None:
+            key = self.their_key()
+            if key == "":
+                answer(400, {"refused": "That is not the shape of a Mistral key: paste it again, or forget it."})
+                return
+            makers = dict(askers, mistral=(lambda: visitor_model(key)) if key else askers["mistral"])
+            choice = body.get("model") if body.get("model") in ("mistral", "claude") else "mistral" if key else askers["default"]
+            other = next((k for k in ("mistral", "claude") if k != choice and makers.get(k)), None)
+            yours = bool(key) and choice == "mistral"  # on the visitor's own key: not counted against ours
+            if not choice or makers.get(choice) is None:
                 answer(409, {"refused": "Questions are not set up on this server." if not choice else
                              f"{choice.title()} is not offered on this server.", "retry_with": other})
                 return
             day = datetime.date.today().isoformat()
             who = self.asker()
-            if public and asked_by.get((who, day), 0) >= ASK_PER_DAY:
+            if public and not yours and asked_by.get((who, day), 0) >= ASK_PER_DAY:
                 answer(429, {"refused": f"Ask answers at most {ASK_PER_DAY} questions a day for each person here, on our key. "
                                         "The views and Follow still work."})
                 return
-            if public and asked_site.get(day, 0) >= ask_per_site:
+            if public and not yours and asked_site.get(day, 0) >= ask_per_site:
                 answer(429, {"refused": "Ask has answered as many questions today as this site allows, on our key."})
                 return
             if found is not None:
@@ -1137,9 +1229,11 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 answer(503, {"refused": "The store has not been read yet: ask again in a moment."})
                 return
             link = dict(parse_qsl(str(body.get("link") or "").lstrip("#")))
-            asked_by[(who, day)] = asked_by.get((who, day), 0) + 1
-            asked_site[day] = asked_site.get(day, 0) + 1
-            model = askers[choice]()
+            if not yours:
+                asked_by[(who, day)] = asked_by.get((who, day), 0) + 1
+                asked_site[day] = asked_site.get(day, 0) + 1
+            model = makers[choice]()
+            by = agent.label(model) + (" · on your key" if yours else "")
             try:
                 done = asking.answer(model, facts, str(body.get("question") or ""), link, str(body.get("pinned") or ""),
                                      body.get("history") if isinstance(body.get("history"), list) else [],
@@ -1149,11 +1243,11 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             except lead.Refused as why:
                 print(f"{datetime.datetime.now():%H:%M:%S}  {label_}: a question went unanswered: {why}", file=sys.stderr, flush=True)
-                answer(502, {"failed": str(why), "by": agent.label(model), "retry_with": other})
+                answer(502, {"failed": str(why), "by": by, "retry_with": other})
                 return
-            print(f"{datetime.datetime.now():%H:%M:%S}  {label_}: answered a question: {done['by']}, {done['tokens']} tokens"
+            print(f"{datetime.datetime.now():%H:%M:%S}  {label_}: answered a question: {by}, {done['tokens']} tokens"
                   + (f", showed {done['patch']}" if done["patch"] else ""), flush=True)
-            answer(200, {k: done[k] for k in ("text", "patch", "offer", "by")})
+            answer(200, {**{k: done[k] for k in ("text", "patch", "offer")}, "by": by})
 
         def agent(self, parts: list[str]) -> None:
             """POST /i/<id>/agent starts the agent's run; POST /i/<id>/agent/stop asks it to stop before its next call."""
@@ -1171,10 +1265,22 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 room.stopping = True
                 answer(200, {"stopping": room.agent_running()})
                 return
-            if agent_model is None:
+            key = self.their_key()
+            if key == "":
+                answer(400, {"refused": "That is not the shape of a Mistral key: paste it again, or forget it."})
+                return
+            if agent_model is None and not key:
                 answer(409, {"refused": agent_off})
                 return
             day = datetime.date.today().isoformat()
+            if key:  # on the visitor's own key: none of our limits, which count runs on ours
+                try:
+                    room.start_agent(*found, visitor_model(key), self.token(), yours=True)
+                except Busy as why:
+                    answer(409, {"refused": str(why)})
+                    return
+                answer(202, {"started": True, "model": room.agent["model"], "yours": True})
+                return
             if public and agent_runs.get((self.owner(), day), 0) >= AGENT_PER_DAY:
                 answer(429, {"refused": f"The agent runs at most {AGENT_PER_DAY} times a day for each person here, on our key. "
                                         "Follow still works, and the agent can run again tomorrow."})
@@ -1189,7 +1295,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             agent_runs[(self.owner(), day)] = agent_runs.get((self.owner(), day), 0) + 1
             site_runs[day] = site_runs.get(day, 0) + 1
-            answer(202, {"started": True, "model": room.agent["model"]})
+            answer(202, {"started": True, "model": room.agent["model"], "yours": False})
 
         def investigation(self, url) -> None:
             """GET /i/<id>/ (the page), /i/<id>/blast.json and /i/<id>/map.json (its data), /i/<id>/frontier.json."""
@@ -1217,7 +1323,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif rest == "frontier.json":
                 have = parse_qs(url.query).get("have", [None])[0]
                 self.send(200, "application/json; charset=utf-8",
-                          room_of(meta["id"]).frontier_answer(folder, meta, have, None if agent_model else agent_off, agent_name).encode("utf-8"))
+                          room_of(meta["id"]).frontier_answer(folder, meta, have, None if agent_model else agent_off, agent_name,
+                                                              bring_name).encode("utf-8"))
             elif rest == "favicon.ico":
                 self.send(204, "image/x-icon", b"")
             else:
@@ -1244,6 +1351,12 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif ask_meta and url.path in ("/", "/index.html"):
                 page = (HERE / "index.template.html").read_text(encoding="utf-8")
                 self.send(200, "text/html; charset=utf-8", page.replace("</head>", ask_meta + "</head>", 1).encode("utf-8"))
+            elif data is not None and url.path == "/new":
+                name = parse_qs(url.query).get("sim", [""])[0]
+                if name not in sim.names():
+                    self.send(303, "text/plain; charset=utf-8", b"", Location="/me")
+                else:
+                    self.send(200, "text/html; charset=utf-8", setup_page(name, agent_model is not None, bring_name, self.account()))
             elif data is not None and url.path == "/me":
                 self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
                                                                    token=bool(self.token()), who=self.account()))
@@ -1322,10 +1435,11 @@ def main() -> None:
         sys.exit("--agent-stand-in is for this machine only")
     model, off = agent_setup(public, args.agent_stand_in.resolve() if args.agent_stand_in else None, args.agent_model)
     askers = ask_setup(public, args.agent_model)
+    visitor = visitor_setup(args.agent_model)
     sim.serve_at(f"http://127.0.0.1:{args.port}{sim.PREFIX}")  # the readers reach the simulated providers here, from this machine
     server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data,
                                                                   agent_model=model, agent_off=off, sign_in=sign_in, askers=askers,
-                                                                  site_key=site_key))
+                                                                  site_key=site_key, visitor_model=visitor))
     shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
@@ -1340,6 +1454,8 @@ def main() -> None:
         print(f"  the agent      {agent.label(model()) if model else off}", flush=True)
         print(f"  Ask            " + (", ".join(f"{k}{' (the default)' if k == askers['default'] else ''}" for k in ("mistral", "claude")
                                                   if askers[k]) or "off: no key for Mistral or Claude"), flush=True)
+        print(f"  a visitor's key " + (f"taken: it runs Mistral {visitor('0' * 32).name}, for one request or one run" if visitor
+                                      else "not taken (BRING_KEY, AGENT or ASK is off)"), flush=True)
     if sign_in is not None:
         print(f"  sign-in        with GitHub at {sign_in.web}, callback {sign_in.callback}; users kept in {sign_in.db}", flush=True)
     try:

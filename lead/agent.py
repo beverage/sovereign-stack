@@ -15,7 +15,8 @@ for ever. Every move the agent makes is recorded in the journal with who chose i
 one-sentence reason and the tokens that turn used.
 
 The model is Mistral's chat completions API with function calling, called with the standard library;
-MISTRAL_API_KEY comes from the shell (or, hosted, a Fly secret) and is sent to api.mistral.ai only. With
+MISTRAL_API_KEY comes from the shell (or, hosted, a Fly secret) and is sent to api.mistral.ai only. A visitor's
+own key, pasted on the page, goes the same way: `serve.py` makes a Mistral on it for one request or one run. With
 ASK_MODEL=claude it is Anthropic's Messages API instead (class Claude, CLAUDE_API_KEY), behind the same interface.
 Recorded is a stand-in that makes the moves of a recorded run in order: for tests, and for showing the
 loop where no key is set. It says it is a stand-in wherever its name is shown.
@@ -85,10 +86,12 @@ FORBIDDEN = re.compile(r"\b(LOAD\s+CSV|CALL|USE)\b", re.IGNORECASE)  # read-only
 class Mistral:
     """Mistral's chat completions API, with function calling. The key is sent to Mistral only, never printed or written."""
 
-    def __init__(self, key: str, model: str = MODEL, url: str = MISTRAL, timeout: float = 60.0, reasoning: str | None = None) -> None:
+    def __init__(self, key: str, model: str = MODEL, url: str = MISTRAL, timeout: float = 60.0, reasoning: str | None = None,
+                 theirs: bool = False) -> None:
         if not key:
             raise Refused("no Mistral key: set MISTRAL_API_KEY in the shell that starts this")
         self.key, self.model, self.url, self.timeout = key, model, url, timeout
+        self.theirs = theirs        # a key the visitor pasted, sent with their request: their words when Mistral refuses it
         self.reasoning = reasoning  # reasoning_effort, for a model that thinks first (Mistral Large: low, medium or high)
         self.parallel = False       # several tool calls in one turn: never for moves, which are made one at a time
         self.name = model
@@ -105,7 +108,8 @@ class Mistral:
         except urllib.error.HTTPError as error:
             said = error.read().decode("utf-8", "replace")[:300]
             if error.code == 401:
-                raise Refused("Mistral refused the key (401): check MISTRAL_API_KEY") from None
+                raise Refused("Mistral refused your key (401): paste it again, or forget it" if self.theirs else
+                              "Mistral refused the key (401): check MISTRAL_API_KEY") from None
             if error.code == 429:
                 raise Refused("Mistral's rate limit was reached (429): try again in a minute") from None
             raise Refused(f"Mistral answered {error.code}: {said}") from None
@@ -214,11 +218,16 @@ def model_from(env, choice: str | None = None, mistral_model: str = MODEL):
     if choice != "mistral":
         return None, f"ASK_MODEL is {choice!r}: it names mistral or claude."
     key = env.get("MISTRAL_API_KEY") or ""
+    return ((lambda: mistral_with(key, env, mistral_model)), None) if key else \
+        (None, "Mistral needs a key: set MISTRAL_API_KEY in the shell that starts serve.py.")
+
+
+def mistral_with(key: str, env, mistral_model: str = MODEL, theirs: bool = False) -> Mistral:
+    """Mistral on `key`: the server's own, or one a visitor pasted (`theirs`), with the model and reasoning `env` names."""
     model = env.get("MISTRAL_MODEL") or mistral_model
     # a model that thinks before it answers (Mistral Large) thinks hard by default: low is several seconds faster a call
     reasoning = env.get("MISTRAL_REASONING") or ("low" if "large" in model else None)
-    return ((lambda: Mistral(key, model=model, reasoning=reasoning)), None) if key else \
-        (None, "Mistral needs a key: set MISTRAL_API_KEY in the shell that starts serve.py.")
+    return Mistral(key, model=model, reasoning=reasoning, theirs=theirs)
 
 
 def label(model) -> str:

@@ -272,13 +272,13 @@ class Failing:
 
 
 class OverHTTP(unittest.TestCase):
-    def serve(self, askers: dict) -> None:
+    def serve(self, askers: dict, visitor=None) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.data = Path(self.tmp.name)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        handler = serve.handler(self.data / "no-store.rl", self.port, data=self.data, askers=askers)
+        handler = serve.handler(self.data / "no-store.rl", self.port, data=self.data, askers=askers, visitor_model=visitor)
         self.server = ThreadingHTTPServer(("127.0.0.1", self.port), handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.tmp.cleanup)
@@ -290,11 +290,12 @@ class OverHTTP(unittest.TestCase):
         self.page = conn.getresponse().getheader("Location")
         conn.close()
 
-    def post(self, body, origin: str | None = None) -> tuple[int, dict]:
+    def post(self, body, origin: str | None = None, key: str | None = None) -> tuple[int, dict]:
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         conn.request("POST", self.page + "ask", body=data, headers={"Origin": origin or f"http://127.0.0.1:{self.port}",
-                                                                    "Content-Type": "application/json"})
+                                                                    "Content-Type": "application/json",
+                                                                    **({serve.KEY_HEADER: key} if key else {})})
         res = conn.getresponse()
         out = (res.status, json.loads(res.read()))
         conn.close()
@@ -358,6 +359,22 @@ class OverHTTP(unittest.TestCase):
         conn.request("GET", "/")
         self.assertIn(b'<meta name="ask" content="Mistral">', conn.getresponse().read())
         conn.close()
+
+    def test_a_visitors_key_answers_where_the_server_has_none(self) -> None:
+        key, given = "VisitorKey0123456789abcdefABCDEF", []
+        self.serve({"mistral": None, "claude": None, "default": None},
+                   lambda k: given.append(k) or Script(words("On the visitor's key.")))
+        self.assertEqual(self.post({"question": "q"})[0], 409)  # no key sent, and none here
+        self.assertEqual(self.post({"question": "q"}, key="short")[0], 400)
+        status, body = self.post({"question": "what breaks?", "link": "#view=breaks"}, key=key)
+        self.assertEqual((status, body["text"], body["by"]), (200, "On the visitor's key.", "Stand-in · script · on your key"))
+        self.assertEqual(given[-1], key)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        conn.request("GET", self.page)
+        page = conn.getresponse().read()
+        conn.close()
+        self.assertIn(b'<meta name="bring-key"', page)
+        self.assertNotIn(b'<meta name="ask"', page)  # the dock shows only while a key is kept in the tab
 
     def test_off_without_a_key(self) -> None:
         self.serve({"mistral": None, "claude": None, "default": None})

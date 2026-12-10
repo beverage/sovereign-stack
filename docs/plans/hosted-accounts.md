@@ -224,7 +224,8 @@ about 7.
     With no key the button is replaced by why. `serve.py --agent-stand-in <journal>` (this machine
     only) runs the page with the stand-in.
   - Hosted caps, kept in memory until B4: 3 runs per person per day, `AGENT_DAILY` for the whole site
-    (default 50), `AGENT=off`.
+    (default 50), `AGENT=off`. A run on the visitor's own Mistral key (10 December, `simulated-providers.md`)
+    is not counted; `BRING_KEY=off` stops the server taking one.
   - `tests/test_agent.py` (9 tests): the stand-in grows the recorded graph; a misbehaving model is
     refused a write, a slow query, a procedure, an unknown tool, unreadable arguments and an id not on
     the frontier; the budget, the call limit and Stop; a fake Mistral server checks the request and
