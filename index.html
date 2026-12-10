@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What breaks if it goes dark</title>
+<title>Where it runs, who you sign with, who controls it</title>
 <script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <style>
   /* ==== The shell: one header, two views. Each view keeps its own styles below, scoped to its section. */
@@ -419,8 +419,8 @@
 <header id="top">
   <span class="brand">sovereign-stack</span>
   <nav aria-label="Views">
-    <a data-view="breaks" href="#view=breaks">What breaks</a>
     <a data-view="where" href="#view=where">Where it runs</a>
+    <a data-view="breaks" href="#view=breaks">What breaks</a>
   </nav>
   <span class="grow"></span>
   <p class="live" id="live-breaks" hidden></p>
@@ -534,7 +534,7 @@ const SHELL = (() => {
   const named = document.querySelector('meta[name="investigation"]');  // an investigation's page: its title goes in the tab's
   const ORDER = ['view', 'ws', 'repo', 'org', 'lens', 'show'];
   const read = () => new URLSearchParams(location.hash.slice(1));
-  const viewOf = h => VIEWS[h.get('view')] ? h.get('view') : 'breaks';
+  const viewOf = h => VIEWS[h.get('view')] ? h.get('view') : 'where';
   // A narrow screen opens on the table, a wide one on the picture; a choice the reader makes is kept in the link
   const narrow = matchMedia('(max-width: 899px)');
   const showOf = h => ['table', 'picture'].includes(h.get('show')) ? h.get('show') : narrow.matches ? 'table' : 'picture';
@@ -2191,6 +2191,8 @@ function orgFacts(name) {
 // What breaks answers for an organisation it has read: offered for each that this dependency or company leads to
 const across = orgs => { const B = SHELL.data.breaks; if (!B) return '';
   return [...new Set(orgs)].filter(o => o && B.answers[o]).map(o => `<p class="go"><a href="${SHELL.href({ view: 'breaks', org: o })}">What breaks if ${esc(o)} goes dark →</a></p>`).join(''); };
+// What breaks is read after this view, which opens first: a panel already open gains its links when it arrives
+addEventListener('shell:data', () => { if (state.pinned || state.hover) detail(); });
 function detail() {
   const a = state.pinned || state.hover, box = $('#w-detail');
   if (!a) { box.innerHTML = '<p class="hint">' + (SHELL.touch.matches ? 'Tap a pin, a shelf dot or a company name to see the evidence behind it. Drag sideways to move the map.'

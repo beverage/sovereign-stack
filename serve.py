@@ -214,7 +214,7 @@ def shell(crumb: str = "", right: str = "", title: str | None = None, head: str 
     for old, new in (("</head>", head + SHELL_STYLE),
                      ('<span class="brand">sovereign-stack</span>', '<a class="brand" href="/">sovereign-stack</a>' + crumb),
                      ('<span class="grow"></span>', '<span class="grow"></span>' + right),
-                     ("<title>What breaks if it goes dark</title>", f"<title>{title} · sovereign-stack</title>" if title else None)):
+                     ("<title>Where it runs, who you sign with, who controls it</title>", f"<title>{title} · sovereign-stack</title>" if title else None)):
         if new is not None:
             assert page.count(old) == 1, f"index.template.html no longer has exactly one {old!r}"
             page = page.replace(old, new, 1)
@@ -1083,8 +1083,8 @@ def main() -> None:
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
         print(f"  listening on {args.host}:{args.port}, answering under any name", flush=True)
-    print(f"  what breaks    http://{shown}:{args.port}/#view=breaks")
-    print(f"  where it runs  http://{shown}:{args.port}/#view=where", flush=True)
+    print(f"  where it runs  http://{shown}:{args.port}/#view=where")
+    print(f"  what breaks    http://{shown}:{args.port}/#view=breaks", flush=True)
     if args.relate:
         print(f"  Query API      http://{shown}:{args.port}/db/neo4j/query/v2, forwarded to {args.relate}", flush=True)
     if data is not None:
