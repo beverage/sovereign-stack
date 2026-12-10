@@ -52,6 +52,7 @@ import ipaddress
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -64,6 +65,7 @@ import relate
 import ask as asking
 import blast
 import github
+import export
 import investigations
 import lead
 from lead import agent
@@ -1316,7 +1318,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 whole = f'{meta["title"]}, started from {lead_words(meta)}' + (" (a constructed example)" if meta.get("demo") or meta.get("sim") else "")
                 self.send(200, "text/html; charset=utf-8", shell(
                     crumb=f'<span class="crumb" title="{e(whole)}">· <b>{e(meta["title"])}</b>{said}</span>',
-                    right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
+                    right='<a class="build" href="export" download title="A zip of its journal, its Relate store and the graph in Cypher">Export</a>'
+                          '<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
                     head=f'<meta name="investigation" content="{e(meta["title"])}">\n' + ask_meta))
             elif "/" + rest in feeds:
                 have = parse_qs(url.query).get("have", [None])[0]
@@ -1327,10 +1330,28 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "application/json; charset=utf-8",
                           room_of(meta["id"]).frontier_answer(folder, meta, have, None if agent_model else agent_off, agent_name,
                                                               bring_name).encode("utf-8"))
+            elif rest == "export":
+                self.export(folder, meta)
             elif rest == "favicon.ico":
                 self.send(204, "image/x-icon", b"")
             else:
                 self.send(404, "text/plain; charset=utf-8", b"not here\n")
+
+        def export(self, folder: Path, meta: dict) -> None:
+            """GET /i/<id>/export: the workspace as a zip (export.py). Made between moves, never during one."""
+            room = room_of(meta["id"])
+            if not room.move.acquire(timeout=60):
+                self.send(409, "text/plain; charset=utf-8", b"a move is being made here: export when it is done\n")
+                return
+            try:
+                filename, body = export.bundle(folder, meta, investigations.store_of(folder, meta))
+            except (export.Failed, OSError, subprocess.SubprocessError) as why:
+                self.send(500, "text/plain; charset=utf-8", f"the export failed: {why}\n".encode("utf-8"))
+                return
+            finally:
+                room.move.release()
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']}: exported, {len(body):,} bytes", flush=True)
+            self.send(200, "application/zip", body, **{"Content-Disposition": f'attachment; filename="{filename}"'})
 
         do_DELETE = do_POST  # an explicit transaction is rolled back with DELETE /db/<name>/query/v2/tx/<id>
 

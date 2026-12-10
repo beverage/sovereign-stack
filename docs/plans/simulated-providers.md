@@ -2,7 +2,8 @@
 
 Status: planned on 10 December 2026. Built so far: the domain endings, the zone findings, the GitHub,
 Cloudflare and AWS fakes, the AWS reader, the live account reads and connectors as starting points
-(section 3, "As built"), the setup screen with the judge's own Mistral key (section 3, "The setup screen"), and the chat's orders (section 5).
+(section 3, "As built"), the setup screen with the judge's own Mistral key (section 3, "The setup screen"), the chat's orders (section 5),
+and Export (section 6).
 Features freeze on Friday 11 December, morning, Paris time.
 The Devpost deadline is Friday 11 December, 18:00 PST.
 
@@ -189,12 +190,16 @@ See open decision 4. Built on 10 December as recommended there: the chat makes n
 
 ## 6. Export
 
-A zip of three files:
+Built on 10 December (`export.py`, `GET /i/<id>/export`, the Export button in a workspace's header). A zip
+of three files and a README:
 
-- `journal.jsonl`, which `lead replay` rebuilds into the same store;
+- `journal.jsonl`, every move in order, with what chose it and why. (`lead replay` rebuilds a store from
+  it only beside the workspace's own reads, which stay on the server, so the README does not offer it.)
 - the Relate store itself (`relate clone` copies one);
 - `graph.cypher`, which loads into Neo4j or Aura. It chooses nodes the way `hosted/aura_copy.py` does
-  (`hosted/aura-scope.cypher`). `relate push` can copy to an Aura instance directly, so a later version
+  (`hosted/aura-scope.cypher`). Nodes are made in batches under a temporary label, which the relationships
+  find them by; the label, its property and its index are removed at the end. A test loads it back into a
+  new Relate store and checks the nodes, relationships and properties. `relate push` can copy to an Aura instance directly, so a later version
   could offer "Copy to your Aura" with the judge's own credentials.
 
 ## 7. The domain endings

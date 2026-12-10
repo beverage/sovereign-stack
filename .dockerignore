@@ -25,3 +25,5 @@
 !resolve/reads/bedrock-runtime.eu-west-3.amazonaws.com.json
 !resolve/reads/cloud.langfuse.com.json
 !hosted/start.sh
+# which nodes Export's graph.cypher holds (export.py), as for the copy to Aura
+!hosted/aura-scope.cypher
