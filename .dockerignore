@@ -6,6 +6,12 @@
 !pyproject.toml
 !uv.lock
 !*.py
+# serve.py imports these packages: their code only, never what sits beside it (account/snapshots/, resolve/reads/)
+!lead/*.py
+!memory/*.py
+!scan/*.py
+!resolve/*.py
+!account/*.py
 !*.toml
 !*.template.html
 !blast.html
