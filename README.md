@@ -143,27 +143,104 @@ pattern in the same query, not a join between two systems.
 
 ## Try it
 
-Discovery needs the world: accounts, DNS, a model. The evidence does not. Every read the agent folds in
-is a dated file in this repository, so what you can run depends only on what you bring. Each step
-below adds one thing.
+Discovery needs the world: accounts, DNS, a model. The evidence does not. Every read a move folds in
+is a dated file in this repository. So the constructed example grows on your machine with no network,
+and the one key anything here asks for is a Mistral key, for the agent.
 
 | You bring | You can run |
 |---|---|
-| Nothing | The [hosted version](#the-hosted-version): the page, and the graph in Cypher |
-| A clone and [`uv`](https://docs.astral.sh/uv/) | The page, the questions, a recorded agent run replayed with no model, and its trail. No key, no network. |
-| A model key | The agent itself, on a constructed stack whose account and DNS reads are committed: every kind of move, offline |
-| Your own code | The agent on your repository, and public DNS reads of the hostnames it writes (network, no key) |
-| Your own accounts | New reads of your Fly.io, Cloudflare and Vercel accounts, read-only, for the agent to follow |
+| A clone and [`uv`](https://docs.astral.sh/uv/) | The page and its two views. A graph of your own, grown from the constructed example one click at a time. The recorded run, replayed. The questions in the terminal. No key, no network. |
+| A Mistral key | The agent choosing the moves, on the page or in the terminal. Only its calls to Mistral leave your machine. |
+| A network connection | A public GitHub owner or repository, or a domain of your own, as the lead. Repositories are downloaded from GitHub, and names are read from public DNS, as you follow them. No key. |
+| Your own accounts | New read-only reads of your Fly.io, Cloudflare and Vercel accounts, for the moves to follow |
+| Only a browser | The [hosted version](#the-hosted-version): the committed store's page, and the graph in Cypher |
 
 ```bash
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
 ```
 
-**With a clone.** The page, What breaks and Where it runs as two views, served from the committed store
-at `http://127.0.0.1:8765/` (or open `index.html` from disk: the same page, baked from `stack.rl`):
+**The page.** Start the server:
 
 ```bash
-uv run python serve.py --store stack.rl
+uv run python serve.py --store stack.rl --data
+```
+
+`http://127.0.0.1:8765/` shows the committed store in two views, What breaks and Where it runs.
+(`index.html`, opened from disk, is the same page, baked from `stack.rl`.) **Build your own**, at the
+top right, leads to `http://127.0.0.1:8765/me`, where you grow a graph of your own. Each one is kept
+in a folder under `investigations/`, which git ignores.
+
+**Grow a graph, with no key.** On `/me`, choose **Start from praxanto.example**. Praxanto is a
+constructed example: a booking platform for clinics, with six repositories and accounts on Cloudflare,
+Vercel and Fly.io. No such company or account exists. The investigation opens on the two views, with
+a side panel:
+
+- **Next moves** lists what code can follow next, each with why and the evidence for it.
+- **Follow** makes that one move, with its checks, and redraws both views.
+
+Eleven moves reach all six repositories and the 18 services behind them, through a DNS zone, two
+accounts and two public DNS reads. Every move reads files in this repository:
+
+- the six repositories under [`fixtures/reference-stack/`](fixtures/reference-stack/);
+- three account reads under [`fixtures/accounts/`](fixtures/accounts/), which are constructed and
+  labelled so in every piece of evidence they produce;
+- two real public DNS reads, saved on 9 December 2026 under [`resolve/reads/`](resolve/reads/).
+
+The second example, Flanova, stops after one move. Its web app calls its API at a Scaleway address,
+and no move follows Scaleway yet.
+
+**With a Mistral key: let the agent choose.**
+
+- **The model:** `mistral-medium-latest` unless you name another, through Mistral's chat completions
+  API with function calling.
+- **The key** goes in `MISTRAL_API_KEY`, in the shell that starts the server. To keep it off the
+  screen and out of your shell's history, run this, paste the key and press Enter:
+
+```bash
+read -s MISTRAL_API_KEY && export MISTRAL_API_KEY
+```
+
+Start the server as above; `--agent-model <name>` picks another Mistral model. Start Praxanto on
+`/me`, then choose **Let the agent choose**.
+
+- **Each turn,** the model is shown the frontier and picks one entry, with a one-sentence reason. Code
+  makes the move and its checks, as it does for Follow.
+- **The budget** is 12 moves at most.
+- **The agent's choices** lists each move with its reason and the tokens that turn used, and the trail
+  in both views says the model chose it. **Stop the agent** stops it.
+- **The model has four tools and no shell:** the frontier, follow one entry, the trail to a name, and
+  read-only Cypher on the graph.
+- **What reaches Mistral** is the frontier, evidence quoted from the files, and the graph's own
+  answers. The key is sent to `api.mistral.ai` only, and is never written down.
+
+The same loop runs in the terminal, on a store of its own:
+
+```bash
+uv run python -m lead start host praxanto.example --store runs/mine.live --journal runs/mine.jsonl
+```
+
+```bash
+uv run python -m lead auto --store runs/mine.live
+```
+
+It prints each move with the model's reason, then why it stopped and how far the graph grew. Then
+ask how it came to know one thing:
+
+```bash
+uv run python -m lead trail praxanto-reminders --store runs/mine.live
+```
+
+**Without a key, the same loop.** A stand-in can take the model's place: `--agent-stand-in
+runs/praxanto-domain.jsonl` on `serve.py`, or `--stand-in runs/praxanto-domain.jsonl` on `lead auto`.
+It makes the recorded run's moves in order, and wherever its name is shown it says it is not a model.
+
+**The recorded run.** [`runs/praxanto-domain.md`](runs/praxanto-domain.md) records a run from the same
+domain. Claude Code was the agent, following [`agent/stack-scout/SKILL.md`](agent/stack-scout/SKILL.md);
+that way needs an Anthropic key, and [`agent/START.md`](agent/START.md) has its prompts. The run's
+journal rebuilds the same store with no model:
+
+```bash
+uv run python -m lead replay runs/praxanto-domain.jsonl --store runs/replay.live
 ```
 
 What breaks if one company goes dark, in the terminal, with the chain behind each answer:
@@ -172,37 +249,19 @@ What breaks if one company goes dark, in the terminal, with the chain behind eac
 uv run python queries.py --only what-if --org "Amazon"
 ```
 
-A recorded agent run, rebuilt from its journal with no model, then how it came to know one thing. The
-run started from a domain alone and used every kind of move: a DNS zone, two accounts, six repositories,
-two public DNS reads ([the record](runs/praxanto-domain.md)):
+**With a network connection: a lead of your own.** On `/me`, under **Start from a lead of your own**,
+name a public GitHub owner or repository, or a domain.
 
-```bash
-uv run python -m lead replay runs/praxanto-domain.jsonl --store runs/replay.live
-```
-
-```bash
-uv run python -m lead trail praxanto-reminders --store runs/replay.live
-```
-
-**With a model key: run the agent.** The agent is [Claude Code](https://claude.com/claude-code)
-following one instruction file, [`agent/stack-scout/SKILL.md`](agent/stack-scout/SKILL.md). The
-provider is Anthropic; it was built with Claude Opus 5.5 (`claude-opus-5-5`). The key goes where
-Claude Code looks for it: sign in when it starts, or set `ANTHROPIC_API_KEY` in the shell you start it
-from. Nothing in this repository reads the key. Open this folder in Claude Code and paste:
-
-> Follow agent/stack-scout/SKILL.md. The lead is the domain praxanto.example. Your budget is twelve
-> moves. Leads only: leave the questions open. Build the store in runs/mine.live with the journal
-> runs/mine.jsonl. Before each move, say which frontier entry you chose and why. When you stop, say
-> where nobody has looked.
-
-Then ask it: *How do you know about praxanto-reminders?* Praxanto is a constructed example, and so are
-its three account reads (under [`fixtures/accounts/`](fixtures/accounts/), labelled as constructed in
-every piece of evidence they produce). The two DNS reads are real. The agent makes no new read: it only
-folds in saved files, so this runs offline apart from the model. More prompts:
-[`agent/START.md`](agent/START.md).
+- An owner's public repositories go on the frontier. Following one downloads it from GitHub and scans
+  it. Nothing in it is installed, built or run.
+- A domain's names are read from public DNS as you follow them. Each read is saved in the
+  investigation's folder.
+- These are the only moves that reach GitHub or DNS.
+- Without a token, GitHub allows 60 API calls an hour. `GITHUB_TOKEN`, in the server's shell, lifts
+  that.
 
 **With your own code.** Clone a repository into `demo-repos/` (git ignores that folder) and name it as
-the lead, in the prompt above or by hand. Every move is one command, so no model is needed:
+the lead. Every move is one command, so no model is needed:
 
 ```bash
 uv run python -m lead start repo <your-repo> --store runs/mine.live --journal runs/mine.jsonl
@@ -220,9 +279,12 @@ frontier then offers it:
 uv run python -m resolve <hostname> --no-sync
 ```
 
-**With your own accounts.** Each reader is read-only, keeps setting names but never values, and saves
-its read under `account/snapshots/`, where `lead` finds it. Fly.io uses the login the `fly` command
-holds, Vercel the login the `vercel` command holds, and Cloudflare a token in `CLOUDFLARE_API_TOKEN`:
+**With your own accounts.** Each reader is read-only. It keeps setting names but never their values,
+and saves its read under `account/snapshots/`, where `lead` finds it. The readers sign in like this:
+
+- Fly.io: the login the `fly` command holds;
+- Vercel: the login the `vercel` command holds;
+- Cloudflare: a token in `CLOUDFLARE_API_TOKEN`.
 
 ```bash
 uv run python -m account cloudflare <your-zone> --no-sync
