@@ -4,7 +4,8 @@ Only GET requests to the listings below are ever made, and DNS records are read 
 only. The token is read from the environment by name and sent to api.cloudflare.com only. What is kept is what says where a hostname leads: the name, the
 record type, whether Cloudflare proxies it, and the hostname it points at. Addresses are dropped (a
 proxied record exists to hide them), and so is the text of TXT records, except the domains an SPF
-record includes, which name who may send mail. The account's own name is not kept: Cloudflare fills it
+record includes, which name who may send mail. Of a CAA record, only the issuer an `issue` or `issuewild`
+tag names is kept: who may issue the zone's certificates. The account's own name is not kept: Cloudflare fills it
 with an email address by default.
 """
 from __future__ import annotations
@@ -52,7 +53,25 @@ def record(r: dict) -> dict:
         kept["target"] = content.lower().rstrip(".")
     elif kind == "TXT" and "v=spf1" in content:
         kept["spf_includes"] = SPF_INCLUDE.findall(content)
+    elif kind == "CAA" and (issuer := caa_issuer(r)):
+        kept["issuer"] = issuer
     return kept
+
+
+def caa_issuer(r: dict) -> str | None:
+    """The issuer a CAA `issue` or `issuewild` record names, from the API's `data` or from its content (`0 issue "x.org"`).
+
+    Parameters after a semicolon are dropped; an empty issuer (`;`, nobody may issue) gives None, as do other tags.
+    """
+    data = r.get("data") or {}
+    tag, value = data.get("tag"), data.get("value")
+    if tag is None:
+        parts = (r.get("content") or "").split(None, 2)
+        tag, value = (parts[1], parts[2]) if len(parts) == 3 else (None, None)
+    if tag not in ("issue", "issuewild") or value is None:
+        return None
+    issuer = value.strip().strip('"').split(";", 1)[0].strip().lower()
+    return issuer or None
 
 
 def within(host: str | None, zones: set[str]) -> bool:

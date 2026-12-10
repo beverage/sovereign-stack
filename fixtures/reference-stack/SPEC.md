@@ -107,7 +107,7 @@ network and no key. Each file has the shape of a saved read, carries `"construct
 
 | File | Has the shape of | Holds |
 |---|---|---|
-| `fixtures/accounts/cloudflare-praxanto.json` | a Cloudflare account read | The zone `praxanto.example`. `praxanto.example`, `www.` and `pro.` point at `cname.vercel-dns.com`, DNS only. `api.` points at `praxanto-gateway.fly.dev`, **proxied**. Resend's sending records for `send.` (MX `feedback-smtp.eu-west-1.amazonses.com`, SPF `amazonses.com`), DKIM and DMARC. |
+| `fixtures/accounts/cloudflare-praxanto.json` | a Cloudflare account read | The zone `praxanto.example`. `praxanto.example`, `www.` and `pro.` point at `cname.vercel-dns.com`, DNS only. `api.` points at `praxanto-gateway.fly.dev`, **proxied**. Resend's sending records for `send.` (MX `feedback-smtp.eu-west-1.amazonses.com`, SPF `amazonses.com`), DKIM and DMARC. Added on 10 December: on the apex, MX `mail.protonmail.ch` and `mailsec.protonmail.ch`, an SPF record including `_spf.protonmail.ch` and `spf.mailjet.com`, and two CAA records naming `letsencrypt.org` and `globalsign.com`. |
 | `fixtures/accounts/vercel-praxanto.json` | a Vercel team read | Two projects built from `praxanto/praxanto-web` (root directories `apps/patient` and `apps/clinic`): `praxanto-patient` holds `praxanto.example` and `www.`, `praxanto-clinic` holds `pro.`. Latest production deployments in `cdg1`. |
 | `fixtures/accounts/fly-praxanto.json` | a Fly.io organisation read | Five apps, each built from `praxanto/<app>`: gateway (two machines in `cdg`, **one in `fra`**; certificate for `api.praxanto.example`), booking (two in `cdg`), billing (one in `fra`), assistant (one in `cdg`), reminders (one in `cdg`). Setting names as in each `.env.example`; no values. |
 
@@ -124,6 +124,8 @@ What the reads add that the code does not show, on purpose:
 | Cloudflare | No file names it. | `api.praxanto.example` is proxied through it: requests to the gateway pass through Cloudflare. |
 | `SMS_SENDER` | Set aside: no provider is evidenced behind the SMS settings. | Set in the running app, still tied to no provider. It stays unknown. |
 | Langfuse Cloud | `cloud.langfuse.com` in code. | Real DNS: it answers through an AWS load balancer in `eu-west-1`. |
+| Mail | Resend, through Amazon SES. | Mail is received by Proton Mail (Proton AG, Switzerland), under `.ch` (SWITCH), and Mailjet may send it (Sinch AB, Sweden). |
+| Certificates | Nothing. | Only Let's Encrypt (ISRG, United States) and GlobalSign (GMO GlobalSign Holdings, Japan) may issue them. |
 
 ### Expected answers
 
@@ -135,9 +137,10 @@ the replay of each.
    `read-zone`, two `read-account` (the Vercel team names `praxanto-web`, the Fly.io organisation the
    five others), two `resolve-host`, and six moves that each bring in one repository. Which of those six
    are `scan-repo` and which `find-app` depends on the order chosen. Read both accounts before any scan
-   and all six are `scan-repo` (245 nodes, 375 relationships). The agent read the Vercel team, scanned
+   and all six are `scan-repo` (289 nodes, 459 relationships; 245 and 375 before the domain endings and the
+   mail and certificate records were added on 10 December). The agent read the Vercel team, scanned
    `praxanto-web`, followed the four apps the code calls with `find-app`, and read the Fly.io
-   organisation last (246 nodes, 376 relationships). Either way `praxanto-reminders` comes only from the
+   organisation last (290 nodes, 460 relationships; 246 and 376 before 10 December). Either way `praxanto-reminders` comes only from the
    Fly.io read, and `lead replay` rebuilds the same store.
 2. `uv run python queries.py --store <run>.live --only account`: under "Running, and declared by a
    scanned repository", `praxanto-gateway ... in fra x1, cdg x2` followed by `differs: the deploy config
@@ -149,6 +152,11 @@ the replay of each.
    through it) and three for `praxanto-web` (it answers the name only).
 4. `uv run python -m lead trail praxanto-reminders --store <run>.live`: the lead, the zone, the Fly.io
    read, and the scan.
+5. `uv run python queries.py --store <run>.live --only what-if --org "Sinch AB"`: `no file in the scanned
+   code calls it`, then one line under "Named in a zone": `praxanto.example may send its mail through
+   Mailjet (spf.mailjet.com): Mailjet -> Sinch AB`. With `--org "SWITCH"`, two lines: Proton Mail receives
+   the zone's mail and may send it, `Proton Mail -> .ch registry -> SWITCH`. With `--org "GMO GlobalSign
+   Holdings K.K."`, one: the zone may have its certificates issued by GlobalSign.
 
 ## Rebuilding the store with the fixture
 

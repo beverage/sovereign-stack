@@ -29,6 +29,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from scan.seed import ending_of
+
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
 STATED = Path(__file__).resolve().parent / "stated.json"
 CONSTRAINTS = {"Account": "key", "Deployment": "key", "Zone": "name", "Host": "name"}
@@ -251,6 +253,31 @@ def _apps(conn, snap: dict, account: str, listed: list[dict]) -> int:
     return len(apps)
 
 
+# What a zone's own records name, by the relationship each kind is written as: who receives its mail (MX), who may
+# send it (the domains an SPF record includes), who may issue its certificates (CAA). None of it is in the code.
+ZONE_NAMES = {"mail": ("RECEIVES_MAIL_AT", "MX record"), "senders": ("SENDS_MAIL_VIA", "SPF include"),
+              "issuers": ("CERTIFICATES_FROM", "CAA record")}
+
+
+def _zone_names(conn, zones: list[dict], seed, how: str) -> None:
+    """Join each zone to the services its records name, when the seed knows the hostname, and to the registry of its ending."""
+    for key, (rel, what) in ZONE_NAMES.items():  # relationship types cannot be parameters; ZONE_NAMES is a fixed table
+        joined: dict[tuple[str, str], list[str]] = {}
+        for z in zones:
+            for host in z[key]:
+                if svc := seed.by_host(host):
+                    joined.setdefault((z["name"], svc.name), []).append(host)
+        _rows(conn, f"UNWIND $rows AS r MATCH (z:Zone {{name: r.zone}}), (s:Service {{name: r.service}}) "
+                    f"MERGE (z)-[n:{rel}]->(s) SET n.names = r.names, n.read = r.read, n.evidence = r.evidence",
+              [{"zone": zone, "service": service, "names": sorted(hosts), "read": next(z["read"] for z in zones if z["name"] == zone),
+                "evidence": f"{what}{'s' if len(hosts) > 1 else ''} in the zone {zone} naming {', '.join(sorted(hosts))}: {how}"}
+               for (zone, service), hosts in sorted(joined.items())])
+    _rows(conn, "UNWIND $rows AS r MATCH (z:Zone {name: r.zone}), (s:Service {name: r.registry}) "
+                "MERGE (z)-[n:NAMED_UNDER]->(s) SET n.source = r.source",
+          [{"zone": z["name"], "registry": registry, "source": seed.endings[ending_of(z["name"])]["source"]}
+           for z in zones if (registry := seed.registry_of(z["name"]))])
+
+
 def _hosts(conn, snap: dict, account: str, seed) -> int:
     """Hostnames a DNS account holds, each joined to what it leads to when something read says so."""
     how = provenance(snap)
@@ -264,6 +291,7 @@ def _hosts(conn, snap: dict, account: str, seed) -> int:
         zones.append({"name": zone["name"], "account": account, "status": zone.get("status"), "read": snap["read"],
                       "mail": sorted({r["target"] for r in records if r["type"] == "MX" and r.get("target")}),
                       "senders": sorted({d for r in records for d in r.get("spf_includes", [])}),
+                      "issuers": sorted({r["issuer"] for r in records if r["type"] == "CAA" and r.get("issuer")}),
                       "nameservers": sorted({r["target"] for r in records if r["type"] == "NS" and r["name"] == zone["name"] and r.get("target")})})
         for r in records:
             if r["type"] not in ("A", "AAAA", "CNAME"):
@@ -283,6 +311,8 @@ def _hosts(conn, snap: dict, account: str, seed) -> int:
         elif h["target"] and seed is not None and (svc := seed.by_host(h["target"])):
             to_service.append({"host": h["name"], "service": svc.name, "basis": f"its record points at {h['target']}"})
     _rows(conn, "UNWIND $rows AS r MATCH (c:Account {key: r.account}) MERGE (z:Zone {name: r.name}) SET z += r MERGE (c)-[:HOLDS]->(z)", zones)
+    if seed is not None:
+        _zone_names(conn, zones, seed, how)
     _rows(conn, "UNWIND $rows AS r MATCH (z:Zone {name: r.zone}) MERGE (h:Host {name: r.name}) SET h += r MERGE (z)-[:HAS_HOST]->(h)", list(hosts.values()))
     _rows(conn, "UNWIND $rows AS r MATCH (h:Host {name: r.host}), (d:Deployment {key: r.key}) MERGE (h)-[p:POINTS_TO]->(d) SET p.basis = r.basis", to_app)
     _rows(conn, "UNWIND $rows AS r MATCH (h:Host {name: r.host}), (s:Service {name: r.service}) MERGE (h)-[p:POINTS_TO]->(s) SET p.basis = r.basis", to_service)

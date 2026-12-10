@@ -41,7 +41,7 @@ CONSTRUCTED = ROOT / "fixtures" / "accounts"
 DEFAULT_STORE = "grown.live"
 ON_DISK = ("demo-repos/*", "fixtures/*/*")
 PROTECTED = (ROOT / "stack.rl", ROOT / "stack.live", memory.JOURNAL)
-HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON]"
+HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON|NAMED_UNDER]"  # as queries.HOPS: routes, and the registry a hostname is named under
 ORDER = {"repo": 0, "app": 1, "zone": 2, "account": 3, "host": 4, "question": 5}
 KIND_WORDS = {"repo": "repository", "app": "called app", "zone": "DNS zone", "account": "account read", "host": "hostname",
               "resolution": "public DNS read", "question": "open question"}

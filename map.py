@@ -41,11 +41,21 @@ RETURN a.repo AS repo, a.kind AS kind, a.name AS name, s.name AS service, g.clou
 ORDER BY service, code, repo, name
 """
 
-# From each service an asset is of: through hidden hops to whoever operates the far end, and from
+# What a DNS zone's own records name (an account read): who receives its mail, who may send it, who may issue its
+# certificates. None of it is in the code; each such service is drawn as a dependency of the zone, with no region.
+ZONE_RELS = "RECEIVES_MAIL_AT|SENDS_MAIL_VIA|CERTIFICATES_FROM"
+ON_MAP = f"(EXISTS {{ (:Asset)-[:OF]->(s) }} OR EXISTS {{ (:Zone)-[:{ZONE_RELS}]->(s) }})"
+ZONE_NAMED = f"""
+MATCH (z:Zone)-[r:{ZONE_RELS}]->(s:Service)
+RETURN z.name AS zone, type(r) AS rel, s.name AS service, r.names AS names, r.evidence AS evidence, r.read AS read
+ORDER BY service, zone, rel
+"""
+
+# From each service on the map: through hidden hops to whoever operates the far end, and from
 # that operator up through acquisitions to the company nobody else owns.
 CHAINS = """
 MATCH p = (s:Service)-[:ROUTES_TO|SERVES|HOSTED_ON]->{0,3}(t:Service)-[b:OPERATED_BY]->(op:Org)
-WHERE EXISTS { (:Asset)-[:OF]->(s) }
+WHERE """ + ON_MAP + """
 MATCH (op)-[:ACQUIRED_BY]->{0,3}(top:Org)
 WHERE NOT EXISTS { (top)-[:ACQUIRED_BY]->(:Org) }
 RETURN s.name AS service, [n IN nodes(p) | n.name] AS chain, b.role AS role, op.name AS op, top.name AS top,
@@ -79,6 +89,15 @@ DEPLOYS = "MATCH (r:Repo)-[d:DEPLOYS_TO]->(s:Service) RETURN r.name AS repo, s.n
 # Who decides where each service runs (seed/providers.toml, region_set): what would settle a missing region.
 REGION_SET = "MATCH (s:Service) WHERE s.region_set IS NOT NULL RETURN s.name AS name, s.region_set AS set, s.region_note AS note"
 REPOS = "MATCH (r:Repo) RETURN r.name AS name, r.commit AS commit ORDER BY name"
+# The registry each service's hostnames are named under (seed/providers.toml [[ending]], from IANA's root zone
+# database), and the organisation that manages it. A name resolves only while its registry runs; not control.
+NAMES = """
+MATCH (s:Service)-[n:NAMED_UNDER]->(r:Service)-[:OPERATED_BY]->(o:Org)
+WHERE """ + ON_MAP + """
+RETURN s.name AS service, r.name AS registry, r.ending AS ending, r.territory AS territory, o.name AS org,
+       n.note AS note, r.source AS source, r.as_of AS as_of
+ORDER BY service, ending
+"""
 # Lines of a project's own prose the agent recorded (memory says), by the services they name. Shown as what the
 # documents say; nothing is placed or linked by them.
 DOCUMENTS = """
@@ -152,6 +171,13 @@ def world_outline(path: Path) -> dict:
     return out
 
 
+def by_service(rows: list[dict]) -> dict:
+    out: dict[str, list] = {}
+    for r in rows:
+        out.setdefault(r.pop("service"), []).append(r)
+    return out
+
+
 def documents(rows: list[dict]) -> dict:
     """The recorded document lines by 'repo|service'."""
     out: dict[str, list] = {}
@@ -196,6 +222,8 @@ def collect(conn, outline: Path) -> dict:
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
         "region_set": {r["name"]: {"set": r["set"], "note": r["note"]} for r in rows(REGION_SET)},
         "dns": dns_reads(rows(DNS)),
+        "zones": rows(ZONE_NAMED),
+        "names": by_service(rows(NAMES)),
         "documents": documents(rows(DOCUMENTS)),
         "world": world_outline(outline),
     }

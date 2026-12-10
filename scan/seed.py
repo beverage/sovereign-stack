@@ -9,7 +9,20 @@ from pathlib import Path
 
 DEFAULT_SEED = Path(__file__).resolve().parent.parent / "seed" / "providers.toml"
 HOP_TYPES = ("ROUTES_TO", "SERVES", "HOSTED_ON")
-KINDS = ("hosted", "self-hostable", "library", "model")
+# A hostname's registry: made by the loader from the [[ending]] rows, never written as a [[hop]]. Kept apart from
+# HOP_TYPES because it is not a route a request takes: a name under an ending resolves only while its registry runs.
+NAMED_UNDER = "NAMED_UNDER"
+KINDS = ("hosted", "self-hostable", "library", "model", "registry")  # registry: a domain ending's, made from [[ending]] rows
+
+
+def ending_of(host: str) -> str | None:
+    """The last label of a hostname or hostname glob, when it is a plain word: `api.mistral.ai` and `*.mistral.ai` give `ai`."""
+    last = host.lower().rstrip(".").rsplit(".", 1)[-1]
+    return last if "." in host and re.fullmatch(r"[a-z]{2,}", last) else None
+
+
+def registry_name(ending: str) -> str:
+    return f".{ending} registry"
 
 
 @dataclass
@@ -69,6 +82,8 @@ class Seed:
     regions: list[dict] = field(default_factory=list)
     places: list[dict] = field(default_factory=list)
     questions: list[dict] = field(default_factory=list)  # what the people who wrote the seed could not find out
+    endings: dict[str, dict] = field(default_factory=dict)  # by ending, without its dot
+    names: list[dict] = field(default_factory=list)  # NAMED_UNDER hops: a hosted service to the registry of its hostnames' ending
 
     @classmethod
     def load(cls, path: Path = DEFAULT_SEED) -> "Seed":
@@ -116,7 +131,35 @@ class Seed:
         for acq in seed.acquisitions:
             if acq["org"] not in org_names or acq["by"] not in org_names:
                 raise ValueError(f"bad acquisition: {acq}")
+        seed._load_endings(data.get("ending", []), org_names)
         return seed
+
+    def _load_endings(self, rows: list[dict], org_names: set[str]) -> None:
+        """A service per ending, run by its manager, and a NAMED_UNDER hop to it from each hosted service that answers under it."""
+        for row in rows:
+            if row["manager"] not in org_names or not row.get("source") or row["name"] in self.endings:
+                raise ValueError(f"bad ending: {row}")
+            self.endings[row["name"]] = row
+        services = list(self.services.values())
+        for row in self.endings.values():
+            self.services[registry_name(row["name"])] = Service(
+                name=registry_name(row["name"]), kind="registry", operator=row["manager"], operator_role="registry manager")
+        for svc in services:
+            if svc.kind != "hosted":
+                continue
+            under: dict[str, list[str]] = {}
+            for host in svc.hosts:
+                if (ending := ending_of(host)) in self.endings:
+                    under.setdefault(ending, []).append(host)
+            for ending, hosts in sorted(under.items()):
+                row = self.endings[ending]
+                self.names.append({"from": svc.name, "rel": NAMED_UNDER, "to": registry_name(ending), "source": row["source"],
+                                   "as_of": row["as_of"], "note": f"It answers at {', '.join(hosts)}: names under .{ending}."})
+
+    def registry_of(self, host: str) -> str | None:
+        """The registry service of a hostname's ending, when the seed has a row for it."""
+        ending = ending_of(host)
+        return registry_name(ending) if ending in self.endings else None
 
     # ---- recognition
 

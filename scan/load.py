@@ -7,7 +7,7 @@ import relate
 
 from .attribute import UNKNOWN
 from .repo import RepoFacts
-from .seed import HOP_TYPES, Seed
+from .seed import HOP_TYPES, NAMED_UNDER, Seed, registry_name
 
 ORG_FIELDS = ("entity", "located_in", "location_kind", "contract_law", "eu_entity", "eu_entity_located_in",
               "eu_location_kind", "eu_contract_law", "eu_source", "note", "source", "as_of",
@@ -76,6 +76,13 @@ def load_seed(conn, seed: Seed) -> None:
     _rows(conn, "UNWIND $rows AS r MATCH (a:Org {name: r.org}), (b:Org {name: r.by}) "
                 "MERGE (a)-[q:ACQUIRED_BY]->(b) SET q.date = r.date, q.source = r.source, q.as_of = r.as_of, q.note = r.note",
           [{"note": None, **a} for a in seed.acquisitions])
+    # Domain endings: what IANA's record says of each registry, and the hop from each service that answers under it.
+    _rows(conn, "UNWIND $rows AS r MATCH (s:Service {name: r.name}) SET s.ending = r.ending, s.territory = r.territory, "
+                "s.technical = r.technical, s.source = r.source, s.as_of = r.as_of, s.note = r.note",
+          [{"name": registry_name(e["name"]), "ending": e["name"], "territory": e.get("territory"), "technical": e.get("technical"),
+            "source": e["source"], "as_of": e.get("as_of"), "note": e.get("note")} for e in seed.endings.values()])
+    _rows(conn, f"UNWIND $rows AS r MATCH (a:Service {{name: r.from}}), (b:Service {{name: r.to}}) "
+                f"MERGE (a)-[h:{NAMED_UNDER}]->(b) SET h.source = r.source, h.as_of = r.as_of, h.note = r.note", seed.names)
 
 
 def load_repo(conn, facts: RepoFacts, uses: list[dict], seed: Seed) -> None:

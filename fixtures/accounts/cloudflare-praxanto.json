@@ -5,7 +5,7 @@
  "read": "2026-12-09",
  "by": "constructed for the Praxanto example; no such account exists",
  "constructed": true,
- "about": "A constructed example, written by hand on 9 December 2026 for the Praxanto stack (fixtures/reference-stack/SPEC.md). No such account, zone, app or project exists, and nothing here was read from a provider. It has the shape of a saved read so that the lead can follow it with no network and no key.",
+ "about": "A constructed example, written by hand on 9 December 2026 for the Praxanto stack (fixtures/reference-stack/SPEC.md). No such account, zone, app or project exists, and nothing here was read from a provider. It has the shape of a saved read so that the lead can follow it with no network and no key. Mail and certificate records (MX, SPF, CAA) were added on 10 December 2026.",
  "zones": [
   {
    "name": "praxanto.example",
@@ -25,9 +25,42 @@
     },
     {
      "name": "praxanto.example",
+     "type": "CAA",
+     "proxied": false,
+     "issuer": "globalsign.com"
+    },
+    {
+     "name": "praxanto.example",
+     "type": "CAA",
+     "proxied": false,
+     "issuer": "letsencrypt.org"
+    },
+    {
+     "name": "praxanto.example",
      "type": "CNAME",
      "proxied": false,
      "target": "cname.vercel-dns.com"
+    },
+    {
+     "name": "praxanto.example",
+     "type": "MX",
+     "proxied": false,
+     "target": "mail.protonmail.ch"
+    },
+    {
+     "name": "praxanto.example",
+     "type": "MX",
+     "proxied": false,
+     "target": "mailsec.protonmail.ch"
+    },
+    {
+     "name": "praxanto.example",
+     "type": "TXT",
+     "proxied": false,
+     "spf_includes": [
+      "_spf.protonmail.ch",
+      "spf.mailjet.com"
+     ]
     },
     {
      "name": "pro.praxanto.example",
