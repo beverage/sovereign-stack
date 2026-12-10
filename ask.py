@@ -1,16 +1,22 @@
 """Ask: a question about what is on screen, answered by a model that may change what is shown.
 
 The page sends the question with its link (view, ws, repo, org, lens, show, dep) and the item pinned in its panel.
-Code checks that scope against the store and writes it at the top of the prompt. The model then has three tools:
+Code checks that scope against the store and writes it at the top of the prompt. The model then has these tools:
 
-    organisations()         the organisations the scanned code in scope reaches, and the projects that reach each
-    reaches(organisation)   whether code in scope reaches one organisation, through what, and where else it does
-    show(...)               set the link: the keys given replace the page's, the rest stay. Every name is checked first.
+    organisations()           the organisations the scanned code in scope reaches, and the projects that reach each
+    reaches(organisation)     whether code in scope reaches one organisation, through what, and where else it does
+    what_if(...)              several organisations, a country's, or every one outside the EU gone dark at once
+    runs_in(place)            what runs in a region, a city or a country, by what the code and its config write down
+    who_controls(name)        an organisation's incorporation and acquisitions, or the operators of a service
+    why(organisation, ...)    the evidence that code in scope reaches an organisation: file, chain, how sure
+    unknowns(subject)         the open questions in scope: what nobody has looked at yet
+    next_moves()              on an investigation's page, what can be followed next
+    show(...)                 set the link: the keys given replace the page's, the rest stay. Every name is checked first.
 
-The facts are read from the data the views draw (blast.build, through serve.py's feed), narrowed to the page's
-workspace and project by code: the model names the subject, code supplies the scope. No free statement reaches the
-graph from here. The model chooses what to show and says one or two sentences; the numbers on screen come from the
-view itself, so the chat never says a number the view does not. No move is made from here.
+The facts are read from the data the views draw (blast.build and map.collect, through serve.py's feeds), narrowed to
+the page's workspace and project by code: the model names the subject, code supplies the scope. No free statement
+reaches the graph from here. The model chooses what to show and says a sentence or two. It may state a number only as
+a tool returned it, and code drops a sentence with a number no tool returned. No move is made from here.
 
 Standard library only. The model is lead.agent's Mistral or Claude, or a stand-in in the tests.
 """
@@ -23,7 +29,7 @@ import re
 from lead import Refused
 from lead.agent import label
 
-CALLS = 4            # model calls for one question: a look or two, a show, and the answer
+CALLS = 5            # model calls for one question: a few looks, a show, and the answer
 QUESTION = 500       # characters of a question
 HISTORY = 6          # earlier questions and answers sent with a new one
 SAID = 700           # characters of an answer
@@ -39,16 +45,25 @@ SYSTEM = """You answer questions about a software stack's providers, on a page w
 Both can be narrowed to a workspace (ws) and a project (repo), and coloured by where it runs (lens=runs), who you \
 sign with (signs) or who controls it (controls). The person reading sees one of them now; what is on screen is below.
 
-Your part is to choose what to show, and to say one or two short sentences that point at it. Code draws the answer \
-and its numbers, with the evidence for every step, so:
+Your part is to look up the answer with the tools, choose what to show, and say one to three short sentences. Code \
+draws the views, with the evidence for every step, so:
 
-- Call show(...) to put the answer on screen. Set only what must change; what you leave out stays as it is. To \
-answer "what if X goes dark", show view=breaks with org set to the organisation.
+- Call show(...) to put the answer on screen when a view can show it. Set only what must change; what you leave out \
+stays as it is. "What if X goes dark" for one organisation: show view=breaks with org. Where something runs: \
+view=where, lens=runs. Who controls or which country: view=where, lens=controls. One dependency: view=where with dep.
+- What breaks shows one organisation at a time. For several at once, a country's companies, or everything outside \
+the EU, use what_if() and answer in words; show view=where with lens=controls when it helps.
 - Stay in the scope on screen. Clear ws or repo only when the question asks for more than is on screen.
-- Use organisations() or reaches(organisation) to check a name or what is reached before you show it.
-- Never state a number: the view states them. Never call anything "sovereign". Where nothing was found, say that \
-nothing scanned so far reaches it, never that nothing does. Name no alternative provider.
-- A question that only asks what something means needs no show: answer it in words.
+- Check a name with a tool before you show it. Use why() for "why" and "how sure", unknowns() for what is not \
+known, runs_in() for places, who_controls() for ownership and country, next_moves() for what to look at next.
+- Reaching an organisation means some code depends on it, through the chain shown; never say a project would stop \
+entirely, or that it is safe.
+- State a number only as a tool returned it. Never call anything "sovereign". Where nothing was found, say that \
+nothing scanned so far reaches it, never that nothing does. A candidate is a provider the documents name and the \
+code does not confirm: say so.
+- Never suggest a provider or an alternative. When the question names one, say what the graph knows of it \
+(who_controls, reaches), and nothing about whether to choose it.
+- A question that only asks what something means needs no tool: answer it in words.
 - Answer in the language of the question, in plain words: no lists, headings or markdown. Speak of what the view \
 shows as it will be after your show(), not as it was.
 
@@ -65,6 +80,35 @@ TOOLS = [
                                           "services, from which projects, and which other workspaces reach it.",
         "parameters": {"type": "object", "properties": {"organisation": {"type": "string", "description": "A company or service name, e.g. Amazon or AWS"}},
                        "required": ["organisation"]}}},
+    {"type": "function", "function": {
+        "name": "what_if", "description": "Several organisations gone dark at once: named ones, every one incorporated in "
+                                          "a country, or every one incorporated outside the EU. Which projects in scope "
+                                          "reach them and through what, and which reach none of them. Give one of the three.",
+        "parameters": {"type": "object", "properties": {
+            "organisations": {"type": "array", "items": {"type": "string"}, "description": "Company or service names"},
+            "country": {"type": "string", "description": "A country, by name or two-letter code, e.g. US"},
+            "outside_eu": {"type": "boolean", "description": "Every organisation incorporated outside the EU"}}}}},
+    {"type": "function", "function": {
+        "name": "runs_in", "description": "What the code in scope runs in a place: a cloud region code (eu-west-3), a "
+                                          "city, or a country. Only what the code, its config or its documents write down.",
+        "parameters": {"type": "object", "properties": {"place": {"type": "string"}}, "required": ["place"]}}},
+    {"type": "function", "function": {
+        "name": "who_controls", "description": "An organisation's legal entity, country of incorporation, EU entity and "
+                                               "acquisitions, with sources; or, for a service, the organisations that operate it.",
+        "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
+    {"type": "function", "function": {
+        "name": "why", "description": "The evidence that code in scope reaches an organisation: each file, the chain of "
+                                      "services, the basis, and whether it is confirmed or a candidate.",
+        "parameters": {"type": "object", "properties": {
+            "organisation": {"type": "string"}, "project": {"type": "string", "description": "Optional: one project in scope"}},
+                       "required": ["organisation"]}}},
+    {"type": "function", "function": {
+        "name": "unknowns", "description": "The open questions in scope: where something runs, who operates it, where a "
+                                           "company is incorporated, that nobody has answered yet. Optionally about one subject.",
+        "parameters": {"type": "object", "properties": {"subject": {"type": "string", "description": "Optional: a service, company or project"}}}}},
+    {"type": "function", "function": {
+        "name": "next_moves", "description": "On an investigation's page: the moves that can be followed next, and why each.",
+        "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "show", "description": "Change what is on screen. Give only the keys that must change; an empty string "
                                        "clears a key. Every name is checked against the graph before the page sees it.",
@@ -139,8 +183,8 @@ def org_named(data: dict, name: str) -> str | None:
 class Scope:
     """What is on screen, checked: unknown names are dropped and said."""
 
-    def __init__(self, data: dict, link: dict, pinned: str = "") -> None:
-        self.data, self.dropped = data, []
+    def __init__(self, data: dict, link: dict, pinned: str = "", where: dict | None = None, frontier: list | None = None) -> None:
+        self.data, self.dropped, self.where, self.frontier = data, [], where, frontier
         repos, keys = set(data.get("repos") or []), {w["key"] for w in workspaces(data)}
         self.view = link.get("view") if link.get("view") in VIEWS else "where"
         self.ws = link.get("ws") or ""
@@ -211,6 +255,164 @@ def reaches(scope: Scope, name: str) -> dict:
             "through": sorted({s for p in here for s in by[p]})[:8],
             "reached_in_this_workspace_by_other_projects": [p for p in in_ws if p not in here][:8] if scope.repo else [],
             "other_workspaces_that_reach_it": elsewhere}
+
+
+COUNTRIES = {"united states": "US", "usa": "US", "america": "US", "the us": "US", "united kingdom": "GB", "uk": "GB",
+             "britain": "GB", "france": "FR", "germany": "DE", "finland": "FI", "netherlands": "NL", "the netherlands": "NL",
+             "ireland": "IE", "sweden": "SE", "switzerland": "CH", "china": "CN", "japan": "JP", "canada": "CA",
+             "israel": "IL", "spain": "ES", "italy": "IT", "belgium": "BE", "denmark": "DK", "poland": "PL",
+             "luxembourg": "LU", "austria": "AT", "estonia": "EE", "india": "IN", "singapore": "SG", "australia": "AU"}
+
+
+def country_code(name: str) -> str:
+    name = (name or "").strip()
+    return name.upper() if len(name) == 2 else COUNTRIES.get(name.lower(), name.upper())
+
+
+def incorporated(data: dict, org: str) -> str | None:
+    code = ((data.get("orgs") or {}).get(org) or {}).get("incorporated_in")
+    return None if code in (None, "", "unknown") else code
+
+
+def what_if(scope: Scope, organisations=None, country: str = "", outside_eu: bool = False) -> dict:
+    data, eu = scope.data, set(scope.data.get("eu") or [])
+    orgs = set(data.get("orgs") or {}) | set(data.get("answers") or {})
+    dark, not_in_graph, unknown = [], [], []
+    if organisations:
+        for name in organisations if isinstance(organisations, list) else [organisations]:
+            o = org_named(data, str(name))
+            (dark if o else not_in_graph).append(o or str(name))
+        asked = "the organisations named"
+    elif country:
+        code = country_code(country)
+        dark = sorted(o for o in orgs if incorporated(data, o) == code)
+        unknown = sorted(o for o in orgs if incorporated(data, o) is None)
+        asked = f"every organisation incorporated in {code}"
+    elif outside_eu:
+        dark = sorted(o for o in orgs if incorporated(data, o) and incorporated(data, o) not in eu)
+        unknown = sorted(o for o in orgs if incorporated(data, o) is None)
+        asked = "every organisation incorporated outside the EU"
+    else:
+        return {"refused": "give organisations, a country, or outside_eu"}
+    here = in_scope(data, scope.ws, scope.repo)
+    hit: dict[str, dict[str, list[str]]] = {}
+    for o in dark:
+        for project, via in reachers((data.get("answers") or {}).get(o) or {}).items():
+            if project in here:
+                hit.setdefault(project, {})[o] = sorted(via)
+    unknown_here = sorted(o for o in unknown if set(reachers((data.get("answers") or {}).get(o) or {})) & here)
+    return {"asked": asked, "dark": dark[:30], "not_in_graph": not_in_graph,
+            "projects_in_scope": len(here), "projects_reached": len(hit),
+            "reached": {p: hit[p] for p in sorted(hit)[:15]},
+            "reach_none_of_them": sorted(here - set(hit))[:20],
+            "incorporation_not_known_but_reached_here": unknown_here,
+            "note": "A project that reaches none of them reaches none that the scan has found so far."}
+
+
+def runs_in(scope: Scope, place: str) -> dict:
+    where = scope.where
+    if not where:
+        return {"refused": "where things run is not read on this page yet"}
+    want = (place or "").strip().lower()
+    places = where.get("places") or {}
+    code = country_code(place)
+    here = in_scope(scope.data, scope.ws, scope.repo)
+    found = []
+    for a in where.get("assets") or []:
+        if a.get("repo") not in here or not (a.get("code") or a.get("place")):
+            continue
+        country = (places.get(a.get("place") or "") or {}).get("country")
+        if want in ((a.get("code") or "").lower(), (a.get("place") or "").lower(), (a.get("label") or "").lower()) or \
+                (len(code) == 2 and country == code):
+            found.append({"service": a.get("service"), "project": a.get("repo"), "region": a.get("code"),
+                          "place": a.get("place") or a.get("label"), "evidence": a.get("evidence"), "basis": a.get("basis")})
+    unplaced = sorted({a.get("service") for a in where.get("assets") or [] if a.get("repo") in here and not a.get("code") and not a.get("place")} - {None})
+    return {"place": place, "runs_there": found[:15], "more": max(0, len(found) - 15),
+            "no_region_written_for": unplaced[:15],
+            "note": "Only what the code, its config or its documents write down; a service with no region written is not placed."}
+
+
+def who_controls(scope: Scope, name: str) -> dict:
+    data, eu = scope.data, set(scope.data.get("eu") or [])
+    services = {s.lower(): s for s in data.get("services") or {}}
+    here = in_scope(data, scope.ws, scope.repo)
+
+    def card(org: str) -> dict:
+        o = (data.get("orgs") or {}).get(org) or {}
+        code = incorporated(data, org)
+        return {"organisation": org, "entity": o.get("entity"), "incorporated_in": code or "not known yet",
+                "in_the_eu": (code in eu) if code else None, "eu_entity": o.get("eu_entity"), "located_in": o.get("located_in"),
+                "source": o.get("source"), "as_of": o.get("as_of"),
+                "acquired_by": [a for a in data.get("acquired") or [] if a.get("org") == org],
+                "acquired": [a for a in data.get("acquired") or [] if a.get("by") == org],
+                "operates": sorted(s for s, v in (data.get("services") or {}).items()
+                                   if org in [re.sub(r" \(.*\)$", "", x) for x in v.get("operators") or []])[:12],
+                "reached_here": bool(set(reachers((data.get("answers") or {}).get(org) or {})) & here)}
+    s = services.get((name or "").strip().lower())
+    org = org_named(data, name)
+    if s and org and not (data["services"][s].get("operators") or []):
+        return {**card(org), "also_a_service": f"{s} is also a service ({data['services'][s].get('kind')}) with no operator: run by whoever hosts it"}
+    if s:
+        ops = [re.sub(r" \(.*\)$", "", x) for x in (data["services"][s].get("operators") or [])]
+        return {"service": s, "kind": data["services"][s].get("kind"), "operators": [card(o) for o in ops if o]}
+    if org:
+        return card(org)
+    return {"refused": f"{name!r} is not in the graph",
+            "closest": closest(name, set(data.get("orgs") or {}) | set(data.get("services") or {}))}
+
+
+def why(scope: Scope, name: str, project: str = "") -> dict:
+    data = scope.data
+    org = org_named(data, name)
+    if org is None:
+        return {"refused": f"{name!r} is not in the graph", "closest": closest(name, set(data.get("orgs") or {}) | set(data.get("services") or {}))}
+    here = in_scope(data, scope.ws, scope.repo)
+    if project:
+        if project not in here:
+            return {"refused": f"project {project!r} is not in the scope on screen"}
+        here = {project}
+    rows = []
+    for kind in ("rows", "deploys", "fronts", "regions"):
+        for r in ((data.get("answers") or {}).get(org) or {}).get(kind) or []:
+            if r.get("repo") in here:
+                rows.append({"project": r.get("repo"), "file": r.get("file") or r.get("name"), "via": r.get("via"),
+                             "chain": r.get("chain"), "basis": r.get("basis"), "evidence": r.get("evidence"),
+                             "confirmed": not r.get("candidate"), "candidate": r.get("candidate")})
+    if not rows:
+        return {"organisation": org, "reached_here": False, "note": "No code scanned so far in this scope reaches it."}
+    return {"organisation": org, "files": len({(r["project"], r["file"]) for r in rows}),
+            "confirmed": sum(r["confirmed"] for r in rows), "candidates": sum(not r["confirmed"] for r in rows),
+            "evidence": rows[:10]}
+
+
+def unknowns(scope: Scope, subject: str = "") -> dict:
+    here = in_scope(scope.data, scope.ws, scope.repo)
+    want = (subject or "").strip().lower()
+    open_ = [q for q in scope.data.get("questions") or [] if q.get("status") == "open" and (not q.get("repo") or q["repo"] in here)
+             and (not want or want in " ".join(str(q.get(k) or "") for k in ("subject", "name", "repo", "text")).lower())]
+    kinds: dict[str, int] = {}
+    for q in open_:
+        kinds[q.get("kind") or "open"] = kinds.get(q.get("kind") or "open", 0) + 1
+    return {"open_questions": len(open_), "by_kind": kinds,
+            "questions": [{"kind": q.get("kind"), "text": q.get("text"), "project": q.get("repo")} for q in open_[:10]]}
+
+
+def next_moves(scope: Scope) -> dict:
+    if scope.frontier is None:
+        return {"refused": "This page shows the main graph, which has no next moves. An investigation (Build your own) has them."}
+    return {"moves": len(scope.frontier), "next": [{"move": e.get("move"), "kind": e.get("kind"), "why": str(e.get("why") or "")[:240]}
+                                                   for e in scope.frontier[:8]]}
+
+
+NUMBER = re.compile(r"(?<![\w-])\d+(?:[.,]\d+)?(?![\w-])")
+
+
+def checked_numbers(text: str, said: str) -> str:
+    """Only the numbers a tool returned (or the question or the scope said): a sentence with any other is dropped."""
+    known = set(NUMBER.findall(said))
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    kept = [x for x in sentences if set(NUMBER.findall(x)) <= known]
+    return " ".join(kept)
 
 
 def check(scope: Scope, patch: dict) -> tuple[dict, list[str]]:
@@ -304,14 +506,16 @@ def clean_history(history) -> list[dict]:
     return out
 
 
-def answer(model, data: dict, question: str, link: dict, pinned: str = "", history=None) -> dict:
+def answer(model, data: dict, question: str, link: dict, pinned: str = "", history=None, where: dict | None = None,
+           frontier: list | None = None) -> dict:
     """Ask `model` one question about what is on screen. Returns the answer's words, the keys it set (checked), an
     offer to widen when nothing in scope reaches what was asked about, who answered, and the tokens used. Raises
     lead.Refused when the model does not answer."""
     question = (question or "").strip()[:QUESTION]
     if not question:
         raise ValueError("an empty question")
-    scope = Scope(data, link or {}, pinned)
+    scope = Scope(data, link or {}, pinned, where, frontier)
+    said = question + " " + scope.words()
     messages = [{"role": "system", "content": SYSTEM + "\n\n" + scope.words()}] + clean_history(history) + \
                [{"role": "user", "content": question}]
     shown: dict | None = None
@@ -320,7 +524,7 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
     for n in range(1, CALLS + 1):
         tools = TOOLS if n < CALLS else []  # the last call answers in words
         reply = model.chat(messages, tools) if tools else model.chat(messages + [
-            {"role": "user", "content": "Answer now in one or two sentences, with no tool."}], TOOLS)
+            {"role": "user", "content": "Answer now in one to three sentences, with no tool."}], TOOLS)
         message = reply["message"]
         tokens += int((reply.get("usage") or {}).get("total_tokens") or 0)
         calls = message.get("tool_calls") or []
@@ -341,6 +545,19 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
             elif name == "reaches":
                 result = reaches(scope, str(args.get("organisation") or ""))
                 asked_about = result.get("organisation") or asked_about
+            elif name == "what_if":
+                result = what_if(scope, args.get("organisations"), str(args.get("country") or ""), bool(args.get("outside_eu")))
+            elif name == "runs_in":
+                result = runs_in(scope, str(args.get("place") or ""))
+            elif name == "who_controls":
+                result = who_controls(scope, str(args.get("name") or ""))
+            elif name == "why":
+                result = why(scope, str(args.get("organisation") or ""), str(args.get("project") or ""))
+                asked_about = result.get("organisation") or asked_about
+            elif name == "unknowns":
+                result = unknowns(scope, str(args.get("subject") or ""))
+            elif name == "next_moves":
+                result = next_moves(scope)
             elif name == "show":
                 ok, refused = check(scope, args)
                 if ok and not refused:
@@ -352,10 +569,11 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
                     if "org" in args and args.get("org"):
                         asked_about = org_named(data, str(args["org"])) or asked_about
             else:
-                result = {"refused": f"there is no tool {name!r}; the tools are organisations, reaches and show"}
+                result = {"refused": f"there is no tool {name!r}"}
+            said += " " + json.dumps(result, ensure_ascii=False, default=str)
             messages.append({"role": "tool", "name": name or "unknown", "tool_call_id": call.get("id") or f"c{n}.{i}",
                              "content": json.dumps(result, ensure_ascii=False, default=str)})
-    text = re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", text or "")).strip()[:SAID]
+    text = checked_numbers(re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", text or "")).strip(), said)[:SAID]
     if not text or re.search(r"\bsovereign", text, re.IGNORECASE):  # a product rule the model was told; code keeps it
         text = "The view shows the answer." if shown else "There is no answer to show for that here."
     return {"text": text, "patch": shown, "offer": offer(scope, asked_about, shown) if asked_about else None,

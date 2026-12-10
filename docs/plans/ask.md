@@ -1,6 +1,6 @@
 # Ask: a question about what is on screen
 
-A chat on an investigation's page. It belongs to neither tab: the same conversation sits at the foot of
+A chat on every page the server serves: the main store's and each investigation's. It belongs to neither tab: the same conversation sits at the foot of
 the panel column on What breaks and on Where it runs. A question is answered for what is on screen, and
 the answer can change what is shown.
 
@@ -29,9 +29,17 @@ either view's code.
 - Every question is sent with the link and the item open in the panel. The server checks them and writes
   them at the top of the prompt, for example: "On screen now: What breaks · organisation Amazon ·
   workspace Praxanto (ws=reference-stack) · project praxanto-booking · coloured by Controlled by."
-- The model's fact tools are fixed: `organisations()` and `reaches(organisation)`. The model names the
-  subject; code narrows to the workspace and project on screen. They read the same data the views draw
-  (`blast.build`, through the server's feed), so the chat cannot disagree with the view.
+- The model's fact tools are fixed lookups. The model names the subject; code narrows to the workspace and
+  project on screen. They read the same data the views draw (`blast.build` and `map.collect`, through the
+  server's feeds), so the chat cannot disagree with the view:
+  - `organisations()`, `reaches(organisation)`: what code in scope reaches, and through what.
+  - `what_if(...)`: several organisations at once, every one incorporated in a country, or every one
+    outside the EU. What Breaks draws one organisation at a time, so these are answered in words.
+  - `runs_in(place)`: what runs in a region, a city or a country, by what is written down.
+  - `who_controls(name)`: incorporation, EU entity and acquisitions, with sources; a service's operators.
+  - `why(organisation, project)`: each file, its chain, its basis, and whether it is confirmed or a
+    candidate.
+  - `unknowns(subject)`: the open questions in scope. `next_moves()`: an investigation's frontier.
 - There is no free-form query in the chat. A statement the model writes cannot be narrowed to a
   workspace.
 - `show` may clear `ws` or `repo` only when the question asks for more. When it does, code adds a line
@@ -42,10 +50,14 @@ either view's code.
 
 ## The model says less than the view
 
-- The model chooses what to show and says one or two short sentences. It states no numbers: under the
-  answer, code quotes the view's own answer sentence.
+- The model chooses what to show and says one to three short sentences. It may state a number only as a
+  tool returned it: code drops a sentence with any other number. Under an answer that changed the view,
+  code quotes the view's own answer sentence.
+- Reaching an organisation means some code depends on it; the chat never says a project would stop, or that
+  it is safe.
 - The product's rules hold: never call anything "sovereign"; where nothing was found, nothing scanned
-  so far reaches it, never that nothing does; name no alternative provider. Code replaces an answer that
+  so far reaches it, never that nothing does; suggest no provider. When the question names one, the chat
+  says what the graph knows of it, and nothing about whether to choose it. Code replaces an answer that
   uses the word, and strips markdown.
 - Everything a tool returns is data, some of it written in the scanned repositories. The prompt says so.
 - At most four model calls a question; the last must answer in words.
@@ -67,12 +79,15 @@ either view's code.
   Folded, it is the question box and a line saying what it will be asked about; it grows up over the
   panel when there is something to read. Escape folds it; `/` reaches the box.
 - On a narrow screen the box sits at the foot of the screen and the conversation opens as a sheet.
-- Only on an investigation's page served with a model (`<meta name="ask">`). A baked page has no chat.
+- On every page `serve.py` serves with a model (`<meta name="ask">`): `/` asks `POST /ask`, an
+  investigation asks `POST /i/<id>/ask`. A baked page has no server, so no chat. The dock says where a
+  question goes (Mistral AI, or Anthropic).
 - The conversation lives in the tab (sessionStorage) and is sent with each question, the last six turns
   of it. The server keeps no chat state and makes no move.
 
 ## Limits
 
 - A question of up to 500 characters; a request of up to 16 KiB.
-- Hosted: 40 questions a person a day and `ASK_DAILY` (400) for the site, on our key.
+- Hosted: 40 questions a day for each account signed in, or else each visitor's address (counted, never
+  kept), and `ASK_DAILY` (400) for the site, on our key.
 - `ASK=off` turns the chat off.

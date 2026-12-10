@@ -30,12 +30,22 @@ FACTS = {
     "workspaces": {"workspaces": [
         {"key": "clinic", "name": "Clinic", "label": "Clinic (constructed example)", "repos": ["booking", "billing"]},
         {"key": "fun", "name": "Fun", "label": "Fun", "repos": ["game"]}]},
-    "orgs": {"Amazon": {}, "Microsoft": {}, "Supabase, Inc.": {}, "Hetzner": {}},
-    "services": {"AWS": {"operators": ["Amazon"]}, "Supabase": {"operators": ["Supabase, Inc."]}, "Azure": {"operators": ["Microsoft"]}},
+    "orgs": {"Amazon": {"incorporated_in": "US", "entity": "Amazon.com, Inc."}, "Microsoft": {"incorporated_in": "US"},
+             "Supabase, Inc.": {"incorporated_in": "US"}, "Hetzner": {"incorporated_in": "DE"}, "Langfuse": {"incorporated_in": "DE"},
+             "ClickHouse, Inc.": {"incorporated_in": "US"}, "Mystery": {"incorporated_in": "unknown"}},
+    "eu": ["DE", "FR"],
+    "acquired": [{"org": "Langfuse", "by": "ClickHouse, Inc.", "date": "2026-01-16", "source": "https://example.org"}],
+    "questions": [{"kind": "region", "status": "open", "text": "Where does Supabase run for booking?", "repo": "booking", "subject": "Supabase"},
+                  {"kind": "region", "status": "open", "text": "Where does Azure run for game?", "repo": "game", "subject": "Azure"},
+                  {"kind": "incorporation", "status": "open", "text": "Where is Mystery incorporated?", "repo": None, "subject": "Mystery"},
+                  {"kind": "region", "status": "closed", "text": "Answered", "repo": "booking", "subject": "AWS"}],
+    "services": {"AWS": {"operators": ["Amazon"]}, "Supabase": {"operators": ["Supabase, Inc."]}, "Azure": {"operators": ["Microsoft"]},
+                 "Langfuse": {"kind": "self-hostable", "operators": []}, "Mystery API": {"kind": "hosted", "operators": ["Mystery"]}},
     "answers": {
         "Amazon": {"rows": [{"repo": "booking", "chain": ["Supabase", "AWS"]}], "deploys": [], "fronts": [], "regions": []},
         "Supabase, Inc.": {"rows": [{"repo": "booking", "chain": ["Supabase"]}, {"repo": "billing", "chain": ["Supabase"]}]},
         "Microsoft": {"rows": [{"repo": "game", "chain": ["Azure"]}]},
+        "Mystery": {"rows": [{"repo": "billing", "chain": ["Mystery API"], "file": "pay.py", "candidate": "documented, not confirmed"}]},
     },
 }
 HERE = {"view": "breaks", "ws": "clinic", "repo": "booking", "org": "Supabase, Inc.", "lens": "controls"}
@@ -77,6 +87,69 @@ class Facts(unittest.TestCase):
         billing = ask.Scope(FACTS, {**HERE, "repo": "billing"})
         self.assertEqual(ask.offer(billing, "Amazon", None)["patch"], {"view": "breaks", "org": "Amazon", "repo": ""})
         self.assertIsNone(ask.offer(scope, "Amazon", None))
+
+
+WHERE = {"places": {"Paris": {"country": "FR"}, "Frankfurt": {"country": "DE"}},
+         "assets": [{"repo": "booking", "service": "AWS", "code": "eu-west-3", "place": "Paris", "evidence": "app.py:3", "basis": "hostname"},
+                    {"repo": "game", "service": "Azure", "code": "germanywestcentral", "place": "Frankfurt"},
+                    {"repo": "billing", "service": "Mystery API", "code": None, "place": None}]}
+
+
+class Questions(unittest.TestCase):
+    """The lookups beyond one organisation: several at once, places, control, evidence, what is not known."""
+
+    def test_what_if_a_country_or_everything_outside_the_eu(self) -> None:
+        clinic = ask.Scope(FACTS, {**HERE, "repo": ""})
+        us = ask.what_if(clinic, country="United States")
+        self.assertEqual((us["projects_in_scope"], us["projects_reached"]), (2, 2))
+        self.assertEqual(sorted(us["reached"]["booking"]), ["Amazon", "Supabase, Inc."])
+        self.assertEqual(us["reach_none_of_them"], [])  # billing reaches Supabase, Inc.
+        self.assertEqual(us["incorporation_not_known_but_reached_here"], ["Mystery"])
+        outside = ask.what_if(ask.Scope(FACTS, {}), outside_eu=True)
+        self.assertNotIn("Hetzner", outside["dark"])
+        self.assertIn("game", outside["reached"])
+        named = ask.what_if(clinic, organisations=["azure", "Oracle"])
+        self.assertEqual((named["dark"], named["not_in_graph"], named["projects_reached"]), (["Microsoft"], ["Oracle"], 0))
+
+    def test_runs_in_a_region_a_city_or_a_country(self) -> None:
+        every = ask.Scope(FACTS, {}, where=WHERE)
+        self.assertEqual([r["service"] for r in ask.runs_in(every, "eu-west-3")["runs_there"]], ["AWS"])
+        self.assertEqual([r["service"] for r in ask.runs_in(every, "Germany")["runs_there"]], ["Azure"])
+        self.assertEqual(ask.runs_in(every, "paris")["no_region_written_for"], ["Mystery API"])
+        self.assertEqual(ask.runs_in(ask.Scope(FACTS, HERE, where=WHERE), "Germany")["runs_there"], [])  # game is not in scope
+        self.assertIn("refused", ask.runs_in(ask.Scope(FACTS, HERE), "Paris"))
+
+    def test_who_controls_an_organisation_or_a_service(self) -> None:
+        scope = ask.Scope(FACTS, HERE)
+        langfuse = ask.who_controls(scope, "Langfuse")  # also a self-hostable service: the company is meant
+        self.assertEqual((langfuse["organisation"], langfuse["incorporated_in"], langfuse["in_the_eu"]), ("Langfuse", "DE", True))
+        self.assertEqual(langfuse["acquired_by"][0]["by"], "ClickHouse, Inc.")
+        self.assertEqual([o["organisation"] for o in ask.who_controls(scope, "aws")["operators"]], ["Amazon"])
+        self.assertEqual(ask.who_controls(scope, "Mystery")["incorporated_in"], "not known yet")
+        self.assertIn("closest", ask.who_controls(scope, "Amazn"))
+
+    def test_why_and_how_sure(self) -> None:
+        clinic = ask.Scope(FACTS, {**HERE, "repo": ""})
+        mystery = ask.why(clinic, "Mystery")
+        self.assertEqual((mystery["confirmed"], mystery["candidates"]), (0, 1))
+        self.assertEqual(ask.why(clinic, "Amazon", "booking")["evidence"][0]["chain"], ["Supabase", "AWS"])
+        self.assertIn("refused", ask.why(clinic, "Amazon", "game"))
+        self.assertFalse(ask.why(clinic, "Microsoft")["reached_here"])
+
+    def test_what_is_not_known_and_what_is_next(self) -> None:
+        clinic = ask.Scope(FACTS, {**HERE, "repo": ""})
+        self.assertEqual(ask.unknowns(clinic)["by_kind"], {"region": 1, "incorporation": 1})
+        self.assertEqual(ask.unknowns(clinic, "mystery")["open_questions"], 1)
+        self.assertIn("refused", ask.next_moves(clinic))
+        moves = ask.next_moves(ask.Scope(FACTS, HERE, frontier=[{"move": "follow", "kind": "repo", "why": "listed"}]))
+        self.assertEqual(moves["next"][0]["move"], "follow")
+
+    def test_a_sentence_with_a_number_no_tool_returned_is_dropped(self) -> None:
+        self.assertEqual(ask.checked_numbers("Two projects reach it. In fact 7 do. eu-west-3 is one.", "eu-west-3 and 2"),
+                         "Two projects reach it. eu-west-3 is one.")
+        done = ask.answer(Script(call("what_if", {"country": "US"}), words("2 of 2 projects reach a US company. That is 90 percent.")),
+                          FACTS, "what if the US cut us off", {**HERE, "repo": ""})
+        self.assertEqual(done["text"], "2 of 2 projects reach a US company.")
 
 
 class Turn(unittest.TestCase):
@@ -147,7 +220,7 @@ class ClaudeWire(unittest.TestCase):
         first, second = FakeAnthropic.seen
         self.assertEqual((first["key"], first["version"]), ("test-key-456", "2023-06-01"))
         self.assertIn("On screen now", first["body"]["system"])
-        self.assertEqual([t["name"] for t in first["body"]["tools"]], ["organisations", "reaches", "show"])
+        self.assertEqual([t["name"] for t in first["body"]["tools"]], ["organisations", "reaches", "what_if", "runs_in", "who_controls", "why", "unknowns", "next_moves", "show"])
         self.assertIn("input_schema", first["body"]["tools"][0])
         said, told = second["body"]["messages"][-2], second["body"]["messages"][-1]
         self.assertEqual(said["content"][0], {"type": "thinking", "thinking": "", "signature": "sig"})
@@ -232,6 +305,40 @@ class OverHTTP(unittest.TestCase):
         self.assertEqual(self.post(b"question=q")[0], 400)
         self.assertEqual(self.post({"question": "   "})[0], 400)
         self.assertEqual(self.post({"question": "q", "model": "claude"}), (409, {"refused": "Claude is not offered on this server.", "retry_with": "mistral"}))
+
+    def test_the_main_pages_ask_too_and_count_by_visitor(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        import investigations
+        meta = investigations.start_demo(Path(tmp.name), "local", "praxanto")
+        store = investigations.store_of(Path(tmp.name) / meta["id"], meta)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        handler = serve.handler(store, port, public=True,
+                                askers={"mistral": lambda: Script(words("Ask the main graph.")), "claude": None, "default": "mistral"})
+        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        old, serve.ASK_PER_DAY = serve.ASK_PER_DAY, 1
+        self.addCleanup(setattr, serve, "ASK_PER_DAY", old)
+
+        def post(address: str) -> tuple[int, dict]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+            conn.request("POST", "/ask", body=json.dumps({"question": "what breaks?", "link": "#view=breaks"}).encode(),
+                         headers={"Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json", "Fly-Client-IP": address})
+            res = conn.getresponse()
+            out = (res.status, json.loads(res.read()))
+            conn.close()
+            return out
+        self.assertEqual(post("203.0.113.1"), (200, {"text": "Ask the main graph.", "patch": None, "offer": None, "by": "Stand-in · script"}))
+        self.assertEqual(post("203.0.113.1")[0], 429)
+        self.assertEqual(post("203.0.113.2")[0], 200)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        conn.request("GET", "/")
+        self.assertIn(b'<meta name="ask" content="Mistral">', conn.getresponse().read())
+        conn.close()
 
     def test_off_without_a_key(self) -> None:
         self.serve({"mistral": None, "claude": None, "default": None})

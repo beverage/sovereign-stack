@@ -635,6 +635,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
     asked_by: dict[tuple[str, str], int] = {}  # hosted: (who, day) -> questions asked
     asked_site: dict[str, int] = {}            # hosted: day -> questions asked on the whole site
     ask_per_site = int(os.environ.get("ASK_DAILY") or 400)
+    ask_meta = f'<meta name="ask" content="{askers["default"].title()}">\n' if askers.get("default") else ""  # the page shows Ask
     rooms_lock = threading.Lock()
 
     def room_of(iid: str) -> Room:
@@ -713,11 +714,13 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.sign_out()
             elif sign_in is not None and data is not None and self.path == "/me/delete":
                 self.delete_everything()
+            elif self.path == "/ask":
+                self.question(None)
             elif data is not None and (self.path == "/i" or self.path.startswith("/i/")):
                 if sign_in is not None and self.session() is None:
                     self.sign_in_first()
                 elif self.path.count("/") == 3 and self.path.endswith("/ask"):
-                    self.question()
+                    self.question(self.path.split("/")[2])
                 else:
                     self.act()
             else:
@@ -959,8 +962,15 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             else:
                 self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
 
-        def question(self) -> None:
-            """POST /i/<id>/ask: one question about what is on screen, as JSON {question, link, pinned, history, model}.
+        def asker(self) -> str:
+            """Whom a question counts against, hosted: the account signed in, or else the visitor's address, as Fly's
+            proxy gives it. Only counted, never kept or shown."""
+            session = self.session()
+            return session.owner if session else "address:" + (self.headers.get("Fly-Client-IP") or self.client_address[0])
+
+        def question(self, iid: str | None) -> None:
+            """POST /ask (the main store) or /i/<id>/ask (an investigation's): one question about what is on screen, as
+            JSON {question, link, pinned, history, model}.
             The answer is {text, patch, offer, by}; a model that does not answer is said, with the other one if there is
             one. No move is made, and nothing is kept: the conversation lives in the page."""
             def answer(status: int, body: dict) -> None:
@@ -981,8 +991,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             except (UnicodeDecodeError, ValueError):
                 answer(400, {"refused": "the question was not JSON"})
                 return
-            found = investigations.get(data, self.owner(), self.path.split("/")[2])
-            if found is None:
+            found = investigations.get(data, self.owner(), iid) if iid is not None else None
+            if iid is not None and found is None:
                 answer(404, {"refused": "no such investigation here"})
                 return
             choice = body.get("model") if body.get("model") in ("mistral", "claude") else askers["default"]
@@ -992,34 +1002,44 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                              f"{choice.title()} is not offered on this server.", "retry_with": other})
                 return
             day = datetime.date.today().isoformat()
-            if public and asked_by.get((self.owner(), day), 0) >= ASK_PER_DAY:
+            who = self.asker()
+            if public and asked_by.get((who, day), 0) >= ASK_PER_DAY:
                 answer(429, {"refused": f"Ask answers at most {ASK_PER_DAY} questions a day for each person here, on our key. "
                                         "The views and Follow still work."})
                 return
             if public and asked_site.get(day, 0) >= ask_per_site:
                 answer(429, {"refused": "Ask has answered as many questions today as this site allows, on our key."})
                 return
-            folder, meta = found
-            store = investigations.store_of(folder, meta)
-            facts = room_of(meta["id"]).feeds["/blast.json"].data(store)
+            if found is not None:
+                folder, meta = found
+                where_from, room, label_ = investigations.store_of(folder, meta), room_of(meta["id"]), meta["id"]
+                facts, places = room.feeds["/blast.json"].data(where_from), room.feeds["/map.json"].data(where_from)
+                try:
+                    frontier = json.loads(room.frontier_answer(folder, meta, None))["entries"] or []
+                except (ValueError, KeyError, TypeError):
+                    frontier = []
+            else:
+                label_, frontier = "the main store", None
+                facts, places = feeds["/blast.json"].data(store), feeds["/map.json"].data(store)
             if facts is None:
-                answer(503, {"refused": "The investigation's store has not been read yet: ask again in a moment."})
+                answer(503, {"refused": "The store has not been read yet: ask again in a moment."})
                 return
             link = dict(parse_qsl(str(body.get("link") or "").lstrip("#")))
-            asked_by[(self.owner(), day)] = asked_by.get((self.owner(), day), 0) + 1
+            asked_by[(who, day)] = asked_by.get((who, day), 0) + 1
             asked_site[day] = asked_site.get(day, 0) + 1
             model = askers[choice]()
             try:
                 done = asking.answer(model, facts, str(body.get("question") or ""), link, str(body.get("pinned") or ""),
-                                     body.get("history") if isinstance(body.get("history"), list) else [])
+                                     body.get("history") if isinstance(body.get("history"), list) else [],
+                                     where=places, frontier=frontier)
             except ValueError as why:
                 answer(400, {"refused": str(why)})
                 return
             except lead.Refused as why:
-                print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} a question went unanswered: {why}", file=sys.stderr, flush=True)
+                print(f"{datetime.datetime.now():%H:%M:%S}  {label_}: a question went unanswered: {why}", file=sys.stderr, flush=True)
                 answer(502, {"failed": str(why), "by": agent.label(model), "retry_with": other})
                 return
-            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} answered a question: {done['by']}, {done['tokens']} tokens"
+            print(f"{datetime.datetime.now():%H:%M:%S}  {label_}: answered a question: {done['by']}, {done['tokens']} tokens"
                   + (f", showed {done['patch']}" if done["patch"] else ""), flush=True)
             answer(200, {k: done[k] for k in ("text", "patch", "offer", "by")})
 
@@ -1077,8 +1097,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "text/html; charset=utf-8", shell(
                     crumb=f'<span class="crumb" title="{e(whole)}">· <b>{e(meta["title"])}</b>{said}</span>',
                     right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
-                    head=f'<meta name="investigation" content="{e(meta["title"])}">\n' +
-                         (f'<meta name="ask" content="{e(askers["default"].title())}">\n' if askers.get("default") else "")))
+                    head=f'<meta name="investigation" content="{e(meta["title"])}">\n' + ask_meta))
             elif "/" + rest in feeds:
                 have = parse_qs(url.query).get("have", [None])[0]
                 answer = room_of(meta["id"]).feeds["/" + rest].answer(investigations.store_of(folder, meta), have)
@@ -1109,7 +1128,10 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif upstream and (url.path.startswith("/db/") or (url.path == "/" and self.wants_discovery())):
                 self.forward()
             elif data is not None and url.path in ("/", "/index.html"):
-                self.send(200, "text/html; charset=utf-8", shell(right='<a class="build" href="/me">Build your own</a>'))
+                self.send(200, "text/html; charset=utf-8", shell(right='<a class="build" href="/me">Build your own</a>', head=ask_meta))
+            elif ask_meta and url.path in ("/", "/index.html"):
+                page = (HERE / "index.template.html").read_text(encoding="utf-8")
+                self.send(200, "text/html; charset=utf-8", page.replace("</head>", ask_meta + "</head>", 1).encode("utf-8"))
             elif data is not None and url.path == "/me":
                 self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
                                                                    token=bool(self.token()), who=self.account()))

@@ -478,6 +478,7 @@
   .ask-start ul { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; padding: 0; list-style: none; }
   .ask-start button { font: inherit; font-size: 12.5px; text-align: left; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 16px;
                       padding: 5px 12px; cursor: pointer; }
+  .ask-start .ask-note { margin: 12px 0 0; font-size: 11.5px; }
   .ask-start button:hover { border-color: var(--text-2); background: color-mix(in srgb, var(--text) 5%, transparent); }
   /* the box: what it will be asked about, then the question */
   .ask-form { flex: none; padding: 10px 14px 14px 20px; margin: 0; }
@@ -2664,7 +2665,7 @@ const path = (before, after) => { const b = read(before), a = read(after), v = v
 const viewSays = v => { const el = document.getElementById(v === 'breaks' ? 'b-answer' : 'w-sub'); if (!el) return '';
   const c = el.cloneNode(true); c.querySelectorAll('.also').forEach(x => x.remove()); return c.textContent.trim(); };
 const suggestions = () => { const h = read(), here = h.get('repo') || (h.get('ws') ? wsName(h.get('ws')) : 'these projects');
-  return ['What if Amazon goes dark?', `Where does ${here} run outside the EU?`, 'What does Controlled by mean?']; };
+  return ['What if Amazon goes dark?', 'What if every US company cut us off?', `Why does ${here} reach Google?`, "What don't we know yet?"]; };
 
 const KEY = 'ask:' + location.pathname;
 let turns = [];
@@ -2677,8 +2678,9 @@ const draw = () => {
   clear.hidden = !turns.length;
   openBtn.hidden = !turns.length || dock.dataset.open === 'true';
   openBtn.textContent = turns.length === 1 ? '1 answer' : turns.length + ' answers';
-  if (!turns.length) { log.innerHTML = `<div class="ask-start"><p>Questions are answered for what is on screen, and the answer can change the view. ${esc(NAME[first])} answers.</p><ul>${
-    suggestions().map(s => `<li><button type="button" data-ask="${esc(s)}">${esc(s)}</button></li>`).join('')}</ul></div>`; return; }
+  if (!turns.length) { log.innerHTML = `<div class="ask-start"><p>Ask about what is on screen: what breaks, where it runs, who controls it, why, and what is not known yet. The answer can change the view.</p><ul>${
+    suggestions().map(s => `<li><button type="button" data-ask="${esc(s)}">${esc(s)}</button></li>`).join('')}</ul>` +
+    `<p class="ask-note">Your question and what is on screen are sent to ${esc(NAME[first] === 'Claude' ? 'Anthropic' : 'Mistral AI')} to answer. Nothing is kept on this server.</p></div>`; return; }
   log.innerHTML = turns.map((t, i) => {
     let body = '';
     if (t.state === 'wait') body = `<p class="ask-wait">${esc(t.step)}</p>`;
