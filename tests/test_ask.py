@@ -130,6 +130,11 @@ class Questions(unittest.TestCase):
         self.assertEqual((langfuse["organisation"], langfuse["incorporated_in"], langfuse["in_the_eu"]), ("Langfuse", "DE", True))
         self.assertEqual(langfuse["acquired_by"][0]["by"], "ClickHouse, Inc.")
         self.assertEqual([o["organisation"] for o in ask.who_controls(scope, "aws")["operators"]], ["Amazon"])
+        bracketed = {**FACTS, "orgs": {**FACTS["orgs"], "Qovery (BIRDSIGHT SAS)": {"incorporated_in": "FR"}},
+                     "services": {**FACTS["services"], "Qovery AI gateway": {"operators": ["Qovery (BIRDSIGHT SAS)"]}}}
+        gateway = ask.who_controls(ask.Scope(bracketed, HERE), "Qovery AI gateway")["operators"][0]
+        self.assertEqual((gateway["organisation"], gateway["incorporated_in"]), ("Qovery (BIRDSIGHT SAS)", "FR"))
+        self.assertEqual(ask.org_named(bracketed, "qovery ai gateway"), "Qovery (BIRDSIGHT SAS)")
         self.assertEqual(ask.who_controls(scope, "Mystery")["incorporated_in"], "not known yet")
         self.assertIn("closest", ask.who_controls(scope, "Amazn"))
 
@@ -254,6 +259,9 @@ class ClaudeWire(unittest.TestCase):
         self.assertIsNone(why)
         self.assertIn("CLAUDE_API_KEY", agent.model_from({"ASK_MODEL": "claude", "ANTHROPIC_API_KEY": "not this"})[1])
         self.assertIsInstance(agent.model_from({"MISTRAL_API_KEY": "k"})[0](), agent.Mistral)
+        large = agent.model_from({"MISTRAL_API_KEY": "k", "MISTRAL_MODEL": "mistral-large-latest"})[0]()
+        self.assertEqual((large.model, large.reasoning, large.parallel), ("mistral-large-latest", "low", False))
+        self.assertIsNone(agent.model_from({"MISTRAL_API_KEY": "k"})[0]().reasoning)
 
 
 class Failing:

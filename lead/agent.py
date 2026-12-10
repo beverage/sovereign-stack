@@ -85,15 +85,18 @@ FORBIDDEN = re.compile(r"\b(LOAD\s+CSV|CALL|USE)\b", re.IGNORECASE)  # read-only
 class Mistral:
     """Mistral's chat completions API, with function calling. The key is sent to Mistral only, never printed or written."""
 
-    def __init__(self, key: str, model: str = MODEL, url: str = MISTRAL, timeout: float = 60.0) -> None:
+    def __init__(self, key: str, model: str = MODEL, url: str = MISTRAL, timeout: float = 60.0, reasoning: str | None = None) -> None:
         if not key:
             raise Refused("no Mistral key: set MISTRAL_API_KEY in the shell that starts this")
         self.key, self.model, self.url, self.timeout = key, model, url, timeout
+        self.reasoning = reasoning  # reasoning_effort, for a model that thinks first (Mistral Large: low, medium or high)
+        self.parallel = False       # several tool calls in one turn: never for moves, which are made one at a time
         self.name = model
 
     def chat(self, messages: list[dict], tools: list[dict]) -> dict:
         body = json.dumps({"model": self.model, "messages": [{k: v for k, v in m.items() if k != "_blocks"} for m in messages], "tools": tools, "tool_choice": "auto",
-                           "parallel_tool_calls": False, "temperature": 0.2, "max_tokens": 800}).encode("utf-8")
+                           "parallel_tool_calls": self.parallel, "temperature": 0.2, "max_tokens": 800,
+                           **({"reasoning_effort": self.reasoning} if self.reasoning else {})}).encode("utf-8")
         request = urllib.request.Request(self.url, data=body, method="POST", headers={
             "Authorization": f"Bearer {self.key}", "Content-Type": "application/json", "Accept": "application/json"})
         try:
@@ -199,7 +202,9 @@ class Claude:
 
 
 def model_from(env, choice: str | None = None, mistral_model: str = MODEL):
-    """The model a setting names: ASK_MODEL (mistral, the default, or claude), with its key from `env`. Returns (a
+    """The model a setting names: ASK_MODEL (mistral, the default, or claude), with its key from `env`. MISTRAL_MODEL
+    names Mistral's model (mistral-medium-latest unless --agent-model says otherwise), MISTRAL_REASONING its reasoning
+    effort (low for a Large model), CLAUDE_MODEL Claude's. Returns (a
     function that makes it, or None; why not, or None)."""
     choice = (choice or env.get("ASK_MODEL") or "mistral").strip().lower()
     if choice == "claude":
@@ -209,7 +214,10 @@ def model_from(env, choice: str | None = None, mistral_model: str = MODEL):
     if choice != "mistral":
         return None, f"ASK_MODEL is {choice!r}: it names mistral or claude."
     key = env.get("MISTRAL_API_KEY") or ""
-    return ((lambda: Mistral(key, model=mistral_model)), None) if key else \
+    model = env.get("MISTRAL_MODEL") or mistral_model
+    # a model that thinks before it answers (Mistral Large) thinks hard by default: low is several seconds faster a call
+    reasoning = env.get("MISTRAL_REASONING") or ("low" if "large" in model else None)
+    return ((lambda: Mistral(key, model=model, reasoning=reasoning)), None) if key else \
         (None, "Mistral needs a key: set MISTRAL_API_KEY in the shell that starts serve.py.")
 
 

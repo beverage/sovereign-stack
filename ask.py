@@ -198,10 +198,17 @@ def org_named(data: dict, name: str) -> str | None:
     s = services.get(name.lower())
     if s:
         for op in s.get("operators") or []:
-            op = re.sub(r" \(.*\)$", "", op)
-            if op in orgs:
-                return op
+            if found := operator_org(op, orgs):
+                return found
     return None
+
+
+def operator_org(op: str, orgs) -> str | None:
+    """The organisation an operator names: itself ("Qovery (BIRDSIGHT SAS)" is one), or without a note in brackets."""
+    if op in orgs:
+        return op
+    bare = re.sub(r" \(.*\)$", "", op)
+    return bare if bare in orgs else None
 
 
 class Scope:
@@ -369,6 +376,7 @@ def who_controls(scope: Scope, name: str) -> dict:
     data, eu = scope.data, set(scope.data.get("eu") or [])
     services = {s.lower(): s for s in data.get("services") or {}}
     here = in_scope(data, scope.ws, scope.repo)
+    all_orgs = set(data.get("orgs") or {}) | set(data.get("answers") or {})
 
     def card(org: str) -> dict:
         o = (data.get("orgs") or {}).get(org) or {}
@@ -379,14 +387,14 @@ def who_controls(scope: Scope, name: str) -> dict:
                 "acquired_by": [a for a in data.get("acquired") or [] if a.get("org") == org],
                 "acquired": [a for a in data.get("acquired") or [] if a.get("by") == org],
                 "operates": sorted(s for s, v in (data.get("services") or {}).items()
-                                   if org in [re.sub(r" \(.*\)$", "", x) for x in v.get("operators") or []])[:12],
+                                   if org in [operator_org(x, all_orgs) for x in v.get("operators") or []])[:12],
                 "reached_here": bool(set(reachers((data.get("answers") or {}).get(org) or {})) & here)}
     s = services.get((name or "").strip().lower())
     org = org_named(data, name)
     if s and org and not (data["services"][s].get("operators") or []):
         return {**card(org), "also_a_service": f"{s} is also a service ({data['services'][s].get('kind')}) with no operator: run by whoever hosts it"}
     if s:
-        ops = [re.sub(r" \(.*\)$", "", x) for x in (data["services"][s].get("operators") or [])]
+        ops = [operator_org(x, all_orgs) or x for x in (data["services"][s].get("operators") or [])]
         return {"service": s, "kind": data["services"][s].get("kind"), "operators": [card(o) for o in ops if o]}
     if org:
         return card(org)
@@ -450,10 +458,11 @@ NUMBER = re.compile(r"(?<![\w-])\d+(?:[.,]\d+)?(?![\w-])")
 
 
 def checked_numbers(text: str, said: str) -> str:
-    """Only the numbers a tool returned (or the question or the scope said): a sentence with any other is dropped."""
+    """Only the numbers a tool returned (or the question or the scope said): a sentence with a number in digits that
+    none did is dropped."""
     known = set(NUMBER.findall(said))
     sentences = re.split(r"(?<=[.!?])\s+", text)
-    kept = [x for x in sentences if set(NUMBER.findall(x)) <= known]
+    kept = [x for x in sentences if set(NUMBER.findall(x)) <= known]  # digits only: a count in words is the model's own
     return " ".join(kept)
 
 
