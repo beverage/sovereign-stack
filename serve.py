@@ -681,6 +681,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
     # SITE_KEY: the whole site behind one shared key, for a hosted copy that is ours alone. The browser keeps a cookie
     # that proves the key was given, never the key itself.
     unlocked = hmac.new(site_key.encode("utf-8"), b"sovereign-stack site", hashlib.sha256).hexdigest() if site_key else None
+    guessing = threading.Lock()  # wrong keys wait their turn, one a second for the whole site: a short key holds too
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, status: int, kind: str, body: bytes, **headers: str) -> None:
@@ -731,7 +732,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             form = dict(parse_qsl(self.rfile.read(length).decode("utf-8", "replace")))
             if not hmac.compare_digest(form.get("key", "").strip().encode("utf-8"), site_key.encode("utf-8")):
-                time.sleep(1)  # a guess a second, at most, per connection
+                with guessing:
+                    time.sleep(1)
                 self.send(401, "text/html; charset=utf-8", key_page("That is not this site's key."))
                 return
             back = form.get("next", "/")
@@ -1309,8 +1311,6 @@ def main() -> None:
         public = args.host != "localhost"
     data = args.data.resolve() if args.data is not None else None
     site_key = (os.environ.get("SITE_KEY") or "").strip() or None
-    if site_key and len(site_key) < 12:
-        sys.exit("SITE_KEY must be at least 12 characters")
     try:
         sign_in = users.configure(os.environ, public, data, args.port, url=args.url, web=args.github, api=args.github_api,
                                   keyed=bool(site_key))

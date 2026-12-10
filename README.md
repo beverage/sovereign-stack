@@ -317,8 +317,8 @@ machine in Paris, behind Fly's TLS. [`hosted/start.sh`](hosted/start.sh) runs `r
 on the store loaded into memory, which makes it read-only, and `serve.py` for the pages, which also
 passes the Query API through so both share one address. The committed store is in the image, so an
 image built from a commit serves that commit's `stack.rl`; the workspaces are on a volume
-(`stack_data`, at `/data`), so they outlive a deploy. Its Fly secrets: `SITE_KEY` (the shared key, at
-least 12 characters) and `MISTRAL_API_KEY`.
+(`stack_data`, at `/data`), so they outlive a deploy. Its Fly secrets: `SITE_KEY` (the shared key; a
+wrong one is answered after a second, one at a time for the whole site) and `MISTRAL_API_KEY`.
 
 ## More
 
