@@ -149,6 +149,78 @@ class OverHTTP(unittest.TestCase):
     def test_another_workspace_is_not_exported(self) -> None:
         self.assertEqual(self.ask("GET", "/i/000000000000/export")[0], 404)
 
+    def test_a_workspace_serves_its_graph_and_says_when_it_has_not_changed(self) -> None:
+        page = self.ask("POST", "/i", "demo=praxanto")[1]["Location"]
+        self.assertEqual(self.ask("POST", page + "follow", "frontier=zone:praxanto.example")[0], 200)
+        status, _, body = self.ask("GET", page + "graph.json")
+        self.assertEqual(status, 200, body[:300])
+        r = json.loads(body)
+        g = r["data"]
+        self.assertGreater(len(g["nodes"]), 0)
+        self.assertEqual(len({n["id"] for n in g["nodes"]}), len(g["nodes"]))  # one id a node
+        self.assertTrue(all(0 <= e["s"] < len(g["nodes"]) and 0 <= e["t"] < len(g["nodes"]) for e in g["edges"]))
+        self.assertNotIn("Package", {n["label"] for n in g["nodes"]})  # the scope of graph.cypher
+        again = json.loads(self.ask("GET", page + "graph.json?have=" + r["version"])[2])
+        self.assertIsNone(again.get("data"))
+
+
+class MainStore(unittest.TestCase):
+    """The store the main page reads: its graph, and Export, with no workspace and no journal."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.store = self.tmp / "stack.rl"
+        conn = relate.connect(str(self.store))
+        conn.execute("CREATE (r:Repo {name: 'shop'})-[:HAS_FILE]->(:File {key: 'shop:a.py'})-[:USES]->(s:Service {name: 'Mail'}),"
+                     " (s)-[:OPERATED_BY]->(:Org {name: 'Postbox'}), (r)-[:IMPORTS]->(:Package {key: 'pypi:requests'})")
+        conn.commit()
+        conn.close()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        server = ThreadingHTTPServer(("127.0.0.1", self.port), serve.handler(self.store, self.port, data=self.tmp / "investigations"))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def get(self, path: str):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
+        conn.request("GET", path, headers={"Origin": f"http://127.0.0.1:{self.port}"})
+        res = conn.getresponse()
+        out = (res.status, dict(res.getheaders()), res.read())
+        conn.close()
+        return out
+
+    def test_the_main_page_links_to_export(self) -> None:
+        self.assertIn(b'href="/export"', self.get("/")[2])
+
+    def test_the_main_store_exports_without_a_journal(self) -> None:
+        status, headers, body = self.get("/export")
+        self.assertEqual(status, 200, body[:300])
+        self.assertIn('filename="sovereign-stack.zip"', headers["Content-Disposition"])
+        z = zipfile.ZipFile(io.BytesIO(body))
+        self.assertEqual(sorted(z.namelist()), ["sovereign-stack/README.txt", "sovereign-stack/graph.cypher", "sovereign-stack/sovereign-stack.rl"])
+        readme = z.read("sovereign-stack/README.txt").decode()
+        self.assertIn("The store holds 5 nodes. graph.cypher holds 4 of them", readme)
+        self.assertNotIn("journal.jsonl", readme)
+        copy = self.tmp / "copy.rl"
+        copy.write_bytes(z.read("sovereign-stack/sovereign-stack.rl"))
+        self.assertEqual(count(copy, "MATCH (n) RETURN count(n) AS n"), 5)
+
+    def test_the_graph_feed_names_each_node_and_its_relationships(self) -> None:
+        g = json.loads(self.get("/graph.json")[2])["data"]
+        self.assertEqual(sorted(n["id"] for n in g["nodes"]), ["File:shop:a.py", "Org:Postbox", "Repo:shop", "Service:Mail"])
+        self.assertEqual((g["repos"], g["total"]), (["shop"], 5))
+        name = {i: n["id"] for i, n in enumerate(g["nodes"])}
+        self.assertIn(("Service:Mail", "OPERATED_BY", "Org:Postbox"), {(name[e["s"]], e["type"], name[e["t"]]) for e in g["edges"]})
+
+    def test_a_node_keeps_its_id_when_the_store_is_written_again(self) -> None:
+        copy = self.tmp / "again.rl"
+        export.rebuild(self.store, copy)
+        self.assertEqual({n["id"] for n in export.graph(self.store)["nodes"]}, {n["id"] for n in export.graph(copy)["nodes"]})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,16 +33,18 @@ CALLS = 5            # model calls for one question: a few looks, a show, and th
 QUESTION = 500       # characters of a question
 HISTORY = 6          # earlier questions and answers sent with a new one
 SAID = 700           # characters of an answer
-VIEWS = {"breaks": "What breaks", "where": "Where it runs"}
+VIEWS = {"breaks": "What breaks", "where": "Where it runs", "graph": "The graph itself"}
 LENSES = {"runs": "Runs in", "signs": "Sign with", "controls": "Controlled by"}
 KEYS = ("view", "ws", "repo", "org", "lens", "show", "dep")
 
-SYSTEM = """You answer questions about a software stack's providers, on a page with two views of one graph:
+SYSTEM = """You answer questions about a software stack's providers, on a page with three views of one graph:
 
 - What breaks (view=breaks): for one organisation (org), the code that reaches it and the chain that explains why.
 - Where it runs (view=where): a map of where each dependency runs, who you sign with, and who controls it.
+- The graph itself (view=graph): every node and relationship, drawn as a network. With org set, the nodes that have \
+a path to that organisation are drawn bright. Show it only when the person is on it or asks for the graph or network.
 
-Both can be narrowed to a workspace (ws) and a project (repo), and coloured by where it runs (lens=runs), who you \
+The first two can be narrowed to a workspace (ws) and a project (repo), and coloured by where it runs (lens=runs), who you \
 sign with (signs) or who controls it (controls). The person reading sees one of them now; what is on screen is below.
 
 Your part is to look up the answer with the tools, choose what to show, and say one to three short sentences. Code \
@@ -51,6 +53,8 @@ draws the views, with the evidence for every step, so:
 - Call show(...) to put the answer on screen when a view can show it. Set only what must change; what you leave out \
 stays as it is. "What if X goes dark" for one organisation: show view=breaks with org. Where something runs: \
 view=where, lens=runs. Who controls or which country: view=where, lens=controls. One dependency: view=where with dep.
+- On the graph (view=graph on screen), stay on it unless another view is asked for. A question about one organisation \
+there: call show(org=<it>), and the graph draws bright every node with a path to it.
 - What breaks shows one organisation at a time. For several at once, a country's companies, or everything outside \
 the EU, use what_if() and answer in words; show view=where with lens=controls when it helps.
 - Stay in the scope on screen. Clear ws or repo only when the question asks for more than is on screen.
@@ -117,7 +121,7 @@ TOOLS = [
         "name": "show", "description": "Change what is on screen. Give only the keys that must change; an empty string "
                                        "clears a key. Every name is checked against the graph before the page sees it.",
         "parameters": {"type": "object", "properties": {
-            "view": {"type": "string", "enum": list(VIEWS), "description": "breaks (What breaks) or where (Where it runs)"},
+            "view": {"type": "string", "enum": list(VIEWS), "description": "breaks (What breaks), where (Where it runs), or graph (every node and relationship drawn as a network; with org set, the nodes with a path to it are drawn bright)"},
             "org": {"type": "string", "description": "What breaks: the organisation that goes dark"},
             "ws": {"type": "string", "description": "A workspace key, or empty for every workspace"},
             "repo": {"type": "string", "description": "A project, or empty for every project"},
@@ -237,7 +241,7 @@ class Scope:
     def words(self) -> str:
         """The block at the top of the prompt: what the person sees."""
         parts = [VIEWS[self.view]]
-        if self.view == "breaks" and self.org:
+        if self.view in ("breaks", "graph") and self.org:
             parts.append(f"organisation {self.org}")
         parts.append(f"workspace {ws_label(self.data, self.ws)} (ws={self.ws})" if self.ws else "every workspace (ws empty)")
         parts.append(f"project {self.repo}" if self.repo else "every project (repo empty)")
@@ -475,7 +479,7 @@ def check(scope: Scope, patch: dict) -> tuple[dict, list[str]]:
         if patch["view"] in VIEWS:
             ok["view"] = patch["view"]
         else:
-            refused.append(f"view {patch['view']!r}: it is breaks or where")
+            refused.append(f"view {patch['view']!r}: it is breaks, where or graph")
     if "lens" in patch:
         if patch["lens"] in LENSES:
             ok["lens"] = patch["lens"]
@@ -639,6 +643,10 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
             said += " " + json.dumps(result, ensure_ascii=False, default=str)
             messages.append({"role": "tool", "name": name or "unknown", "tool_call_id": call.get("id") or f"c{n}.{i}",
                              "content": json.dumps(result, ensure_ascii=False, default=str)})
+    if scope.view == "graph" and shown is None and asked_about:  # on the graph, the one organisation looked up is drawn
+        ok, refused = check(scope, {"org": asked_about})                # bright, whether or not the model asked for it
+        if ok and not refused and ok["org"] != scope.org:
+            shown = ok
     text = within(checked_numbers(re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", text or "")).strip(), said), SAID)
     if not text or re.search(r"\bsovereign", text, re.IGNORECASE):  # a product rule the model was told; code keeps it
         text = "The view shows the answer." if shown else "There is no answer to show for that here."

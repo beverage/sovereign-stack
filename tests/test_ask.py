@@ -82,7 +82,7 @@ class Facts(unittest.TestCase):
         self.assertEqual(ask.check(scope, {"org": "Microsoft", "ws": "", "repo": ""})[0], {"org": "Microsoft", "ws": "", "repo": ""})
         self.assertIn("not in the workspace clinic", ask.check(scope, {"repo": "game"})[1][0])
         self.assertIn("is not in the graph", ask.check(scope, {"org": "Oracle"})[1][0])
-        self.assertEqual(ask.check(scope, {"view": "sideways"})[1], ["view 'sideways': it is breaks or where"])
+        self.assertEqual(ask.check(scope, {"view": "sideways"})[1], ["view 'sideways': it is breaks, where or graph"])
         self.assertEqual(ask.check(scope, {"ws": "fun"})[0], {"ws": "fun", "repo": ""})  # the project on screen is not in it
 
     def test_nothing_widens_unless_the_reader_presses_it(self) -> None:
@@ -190,6 +190,13 @@ class Turn(unittest.TestCase):
         self.assertEqual(done["text"], "The view shows the answer.")
         done = ask.answer(Script(words("It means **who owns** the `company`.")), FACTS, "what is controlled by", HERE)
         self.assertEqual((done["text"], done["patch"]), ("It means who owns the company.", None))
+
+    def test_on_the_graph_the_organisation_looked_up_is_drawn_bright(self) -> None:
+        model = Script(call("reaches", {"organisation": "Amazon"}), words("booking reaches Amazon."))
+        done = ask.answer(model, FACTS, "what reaches amazon", {**HERE, "view": "graph"})
+        self.assertEqual(done["patch"], {"org": "Amazon"})
+        model = Script(call("reaches", {"organisation": "Amazon"}), words("booking reaches Amazon."))
+        self.assertIsNone(ask.answer(model, FACTS, "what reaches amazon", HERE)["patch"])  # elsewhere, only what show() asks
 
     def test_the_calls_are_capped(self) -> None:
         model = Script(*[call("organisations", {}, n) for n in range(1, 10)])

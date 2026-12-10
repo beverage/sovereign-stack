@@ -114,6 +114,10 @@ def read_map(store: Path) -> dict:
         conn.close()
 
 
+def read_graph(store: Path) -> dict:
+    return export.graph(store)
+
+
 def read_moves(store: Path) -> list[dict]:
     conn = relate.connect(str(store), read_only=True)
     try:
@@ -225,6 +229,11 @@ SHELL_STYLE = """<style>
 </head>"""
 
 
+# The main page's link to download its store: the store and graph.cypher, as Export gives a workspace.
+EXPORT_LINK = ('<a class="build" href="/export" download title="Download this graph: the Relate store, and graph.cypher '
+               'to load into Neo4j or Aura">Export</a>')
+
+
 def shell(crumb: str = "", right: str = "", title: str | None = None, head: str = "") -> bytes:
     """The page's template with the header additions for investigations. Everything passed in is already escaped."""
     page = (HERE / "index.template.html").read_text(encoding="utf-8")
@@ -256,7 +265,8 @@ class Room:
     store while it rebuilds it."""
 
     def __init__(self, iid: str) -> None:
-        self.feeds = {"/blast.json": Feed(f"{iid} what breaks", read_blast), "/map.json": Feed(f"{iid} the map", read_map)}
+        self.feeds = {"/blast.json": Feed(f"{iid} what breaks", read_blast), "/map.json": Feed(f"{iid} the map", read_map),
+                      "/graph.json": Feed(f"{iid} the graph", read_graph)}
         self.move = threading.Lock()  # held while a move is made
         self.read = threading.Lock()  # held while the frontier is read, and by a move
         self.frontier: tuple[str, str] | None = None  # (version, entries as JSON) of the last read
@@ -302,7 +312,7 @@ class Room:
         if not self.move.acquire(blocking=False):
             raise Busy("A move is already being made in this investigation. The list is read again when it is done.")
         try:
-            with self.read, self.feeds["/blast.json"].lock, self.feeds["/map.json"].lock:
+            with self.read, self.feeds["/blast.json"].lock, self.feeds["/map.json"].lock, self.feeds["/graph.json"].lock:
                 store, world = investigations.store_of(folder, meta), investigations.world(folder)
                 entry = next((e for e in lead.frontier(store, world=world) if e["id"] == frontier_id), None)
                 if entry is None:
@@ -731,8 +741,10 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             data: Path | None = None, agent_model=None, agent_off: str | None = "The agent is not set up on this server.",
             sign_in: users.SignIn | None = None, askers: dict | None = None,
             site_key: str | None = None, visitor_model=None) -> type[BaseHTTPRequestHandler]:
-    feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
+    feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map),
+             "/graph.json": Feed("the graph", read_graph)}
     rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
+    main_export = threading.Lock()  # one export of the main store at a time
     agent_name = agent_model().name if agent_model else None
     agent_runs: dict[tuple[str, str], int] = {}  # hosted: (who, day) -> runs of the agent started
     site_runs: dict[str, int] = {}               # hosted: day -> runs started on the whole site
@@ -1337,6 +1349,22 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             else:
                 self.send(404, "text/plain; charset=utf-8", b"not here\n")
 
+        def export_main(self) -> None:
+            """GET /export: the store the main page reads, as a zip: the store itself and graph.cypher. One at a
+            time: each copies the whole store."""
+            if not main_export.acquire(timeout=60):
+                self.send(409, "text/plain; charset=utf-8", b"another export is being made: try again in a minute\n")
+                return
+            try:
+                filename, body = export.bundle(None, {"title": store.stem if store.stem != "stack" else "sovereign-stack"}, store)
+            except (export.Failed, OSError, subprocess.SubprocessError) as why:
+                self.send(500, "text/plain; charset=utf-8", f"the export failed: {why}\n".encode("utf-8"))
+                return
+            finally:
+                main_export.release()
+            print(f"{datetime.datetime.now():%H:%M:%S}  {store.name}: exported, {len(body):,} bytes", flush=True)
+            self.send(200, "application/zip", body, **{"Content-Disposition": f'attachment; filename="{filename}"'})
+
         def export(self, folder: Path, meta: dict) -> None:
             """GET /i/<id>/export: the workspace as a zip (export.py). Made between moves, never during one."""
             room = room_of(meta["id"])
@@ -1370,7 +1398,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif upstream and (url.path.startswith("/db/") or (url.path == "/" and self.wants_discovery())):
                 self.forward()
             elif data is not None and url.path in ("/", "/index.html"):
-                self.send(200, "text/html; charset=utf-8", shell(right='<a class="build" href="/me">Build your own</a>', head=ask_meta))
+                self.send(200, "text/html; charset=utf-8", shell(right=EXPORT_LINK + '<a class="build" href="/me">Build your own</a>', head=ask_meta))
             elif ask_meta and url.path in ("/", "/index.html"):
                 page = (HERE / "index.template.html").read_text(encoding="utf-8")
                 self.send(200, "text/html; charset=utf-8", page.replace("</head>", ask_meta + "</head>", 1).encode("utf-8"))
@@ -1396,6 +1424,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif url.path in feeds:
                 have = parse_qs(url.query).get("have", [None])[0]
                 self.send(200, "application/json; charset=utf-8", feeds[url.path].answer(store, have).encode("utf-8"))
+            elif url.path == "/export":
+                self.export_main()
             elif url.path == "/favicon.ico":
                 self.send(204, "image/x-icon", b"")
             elif url.path == "/healthz":

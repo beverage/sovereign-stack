@@ -151,7 +151,7 @@ and the one key anything here asks for is a Mistral key, for the agent.
 
 | You bring | You can run |
 |---|---|
-| A clone and [`uv`](https://docs.astral.sh/uv/) | The page and its two views. A graph of your own, grown from the constructed example one click at a time, and exported. The recorded run, replayed. The questions in the terminal. No key, no network. |
+| A clone and [`uv`](https://docs.astral.sh/uv/) | The page and its three views. A graph of your own, grown from the constructed example one click at a time, and exported. The recorded run, replayed. The questions in the terminal. No key, no network. |
 | A Mistral key | The agent choosing the moves, on the page or in the terminal, and Ask, which answers questions about what is on screen. Only the calls to Mistral leave your machine. |
 | A network connection | A public GitHub owner or repository, or a domain of your own, as the lead. Repositories are downloaded from GitHub, and names are read from public DNS, as you follow them. No key. |
 | Your own accounts | New read-only reads of your Fly.io, Cloudflare and Vercel accounts, for the moves to follow |
@@ -178,8 +178,10 @@ agent and Ask.
 uv run python serve.py --store stack.rl --data
 ```
 
-`http://127.0.0.1:8765/` shows the committed store in two views, What breaks and Where it runs.
-(`index.html`, opened from disk, is the same page, baked from `stack.rl`.) **Build your own**, at the
+`http://127.0.0.1:8765/` shows the committed store in three views: What breaks, Where it runs, and
+Graph, every node and relationship drawn as a network (the same nodes as `graph.cypher`; click one for
+its properties). **Export**, at the top, downloads the store and `graph.cypher`. (`index.html`, opened
+from disk, is the same page, baked from `stack.rl`, without the Graph view.) **Build your own**, at the
 top right, leads to `http://127.0.0.1:8765/me`, where you grow a graph of your own. Each one is kept
 in a folder under `investigations/`, which git ignores.
 
@@ -211,7 +213,7 @@ changes only what the page shows.
 
 **Grow a graph, with no key.** On `/me`, choose **Start from praxanto.example**. Praxanto is a
 constructed example: a booking platform for clinics, with six repositories and accounts on Cloudflare,
-Vercel and Fly.io. No such company or account exists. The investigation opens on the two views, with
+Vercel and Fly.io. No such company or account exists. The investigation opens on the views, with
 a side panel:
 
 - **Next moves** lists what code can follow next, each with why and the evidence for it.
@@ -327,7 +329,7 @@ These reads are of real accounts, so they stay on your machine: do not commit th
 A copy of ours runs at **https://sovereign-stack.fly.dev**, behind one shared key: it is for us, not a
 public demo. To try it yourself, run it on your own machine ([Try it](#try-it)).
 
-- **The page,** with its two views and Ask, drawn from the committed `stack.rl`.
+- **The page,** with its three views and Ask, drawn from the committed `stack.rl`, and Export.
 - **Workspaces:** investigations, the simulated providers' among them (Praxanto's GitHub, Cloudflare and
   AWS: constructed, no such company exists). Everyone with the key shares them. They are kept on a volume.
 - **The graph itself, in Cypher,** over Neo4j's HTTP Query API at `/db/neo4j/query/v2`, from a browser

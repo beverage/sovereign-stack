@@ -34,7 +34,8 @@
   #top .grow { flex: 1; }
   #top .live { align-self: center; margin: 0; min-width: 0; color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #top .live b { color: var(--text); font-weight: 600; }
-  body[data-view="breaks"] #live-where, body[data-view="where"] #live-breaks { display: none; }
+  body[data-view="breaks"] #live-where, body[data-view="where"] #live-breaks,
+  body[data-view="graph"] #live-where, body[data-view="graph"] #live-breaks, body:not([data-view="graph"]) #live-graph { display: none; }
   #theme { align-self: center; flex: none; font: inherit; font-size: 12.5px; color: var(--text-2); background: transparent;
            border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
   #theme[aria-pressed="true"] { color: var(--text); }
@@ -53,7 +54,7 @@
   .seg button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
   /* what can be pressed answers the pointer */
   .seg button:not([aria-pressed="true"]):hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
-  #v-breaks select:hover, #v-breaks .ghost:hover, #v-where select:hover, #v-where .ghost:hover, #theme:hover { border-color: var(--text-2); color: var(--text); }
+  #v-breaks select:hover, #v-breaks .ghost:hover, #v-where select:hover, #v-where .ghost:hover, #v-graph .ghost:hover, #theme:hover { border-color: var(--text-2); color: var(--text); }
   .lens-note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 8px; }
   /* every lens's note in one place, only the chosen one seen: the note takes the longest one's height, and the key under it stays put */
   #b-lensnote, #w-note { display: grid; }
@@ -293,6 +294,43 @@
   /* ==== Where it runs */
   #v-where #w-map { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; width: 100%; height: calc(100% - var(--top) - var(--lede) - var(--key)); display: block; cursor: grab; touch-action: none; }
   #v-where #w-map.dragging { cursor: grabbing; }
+  /* The graph itself: a canvas beside the panel, and the panel's kinds of node, search and detail */
+  #v-graph #g-canvas { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; width: calc(100% - 330px); height: calc(100% - var(--top) - var(--lede));
+                       display: block; cursor: grab; touch-action: none; }
+  #v-graph #g-canvas.dragging { cursor: grabbing; }
+  #v-graph #g-canvas:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
+  body[data-show="table"] #g-canvas { visibility: hidden; }
+  #v-graph #g-panel { position: fixed; top: var(--top); right: 0; bottom: 0; width: 330px; padding: 20px 20px 14px; background: var(--panel);
+           border-left: 1px solid var(--line); overflow-y: auto; }
+  #v-graph .ghost { cursor: pointer; font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
+  #v-graph .row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  #v-graph #g-find { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; }
+  #v-graph #g-find:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  #v-graph .g-groups { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  #v-graph .g-groups button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 9px;
+           border: 1px solid var(--line); border-radius: 999px; color: var(--text); }
+  #v-graph .g-groups button .n { color: var(--text-2); font-variant-numeric: tabular-nums; }
+  #v-graph .g-groups button[aria-pressed="false"] { color: var(--text-2); border-style: dashed; }
+  #v-graph .g-groups button[aria-pressed="false"] .sw { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+  #v-graph .g-groups button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  #v-graph .g-reach { display: flex; gap: 8px; align-items: center; font-size: 12.5px; margin: 0 0 14px; cursor: pointer; }
+  #v-graph .g-reach[hidden] { display: none; }
+  #v-graph .g-reach input { accent-color: var(--text); margin: 0; }
+  #v-graph .g-name { font-size: 15px; margin: 0 0 2px; overflow-wrap: anywhere; }
+  #v-graph .g-props { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 10px 0 12px; font-size: 12px; }
+  #v-graph .g-props dt { color: var(--text-2); }
+  #v-graph .g-props dd { margin: 0; overflow-wrap: anywhere; }
+  #v-graph .g-h { font-size: 12.5px; margin: 12px 0 6px; } #v-graph .g-h .n { color: var(--text-2); font-weight: 400; }
+  #v-graph .g-rels { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  #v-graph .g-rels li { padding: 3px 0; border-top: 1px solid var(--line); }
+  #v-graph .g-rels .g-type { color: var(--text-2); font-size: 11px; letter-spacing: .02em; }
+  #v-graph .g-rels .hint { display: block; overflow-wrap: anywhere; }
+  #v-graph [data-node] { all: unset; cursor: pointer; color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px; overflow-wrap: anywhere; }
+  #v-graph [data-node]:hover { text-decoration-color: var(--text-2); }
+  #v-graph [data-node]:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
+  #g-tip { position: fixed; z-index: 8; pointer-events: none; max-width: 280px; padding: 6px 9px; border-radius: 7px; background: var(--panel); border: 1px solid var(--line);
+           font-size: 12px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+  #g-tip span { color: var(--text-2); } #g-tip[hidden] { display: none; }
   #v-where .land { fill: var(--land); stroke: var(--coast); stroke-width: .6; vector-effect: non-scaling-stroke; }
   #v-where .land.eu { fill: var(--land-eu); }
   #v-where .eu { --c: var(--eu); }
@@ -376,8 +414,10 @@
     #theme { min-height: 34px; }
     .view[inert] { display: none; }
     .view { display: flex; flex-direction: column; }
-    .view .lede, .view .sheet, #v-breaks #b-wrap, #v-where #w-map, .view .legend { position: static; }
-    #v-breaks #b-panel, #v-where #w-panel { display: contents; }
+    .view .lede, .view .sheet, #v-breaks #b-wrap, #v-where #w-map, #v-graph #g-canvas, .view .legend { position: static; }
+    #v-breaks #b-panel, #v-where #w-panel, #v-graph #g-panel { display: contents; }
+    #v-graph #g-canvas { order: 3; width: 100%; height: 62vh; min-height: 360px; touch-action: pan-y; }
+    body[data-show="table"] #v-graph #g-canvas { display: none; }
     /* the answer strip's parts take their own places: the answer first, then the choices, the picture and its key */
     .view .lede { display: contents; }
     .lede h1 { order: 1; padding: 16px 16px 0; }
@@ -431,7 +471,7 @@
   #ask[data-open="true"] { max-height: min(68vh, 600px); box-shadow: 0 -14px 28px -18px rgb(0 0 0 / .55); }
   :root[data-theme="light"] #ask[data-open="true"] { box-shadow: 0 -14px 28px -18px rgb(0 0 0 / .22); }
   #ask[data-open="false"] .ask-head, #ask[data-open="false"] .ask-log { display: none; }
-  body.asking #b-panel, body.asking #w-panel { padding-bottom: calc(var(--ask-h, 0px) + 16px); }
+  body.asking #b-panel, body.asking #w-panel, body.asking #g-panel { padding-bottom: calc(var(--ask-h, 0px) + 16px); }
   .ask-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px 20px; border-bottom: 1px solid var(--line); }
   .ask-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
   .ask-by { color: var(--text-2); font-size: 12px; }
@@ -538,7 +578,7 @@
     #ask { left: 0; width: auto; border-left: 0; box-shadow: 0 -8px 20px -14px rgb(0 0 0 / .5); }
     #ask[data-open="true"] { max-height: 82vh; border-radius: 14px 14px 0 0; }
     body.asking { padding-bottom: var(--ask-h, 0px); }
-    body.asking #b-panel, body.asking #w-panel { padding-bottom: 0; }
+    body.asking #b-panel, body.asking #w-panel, body.asking #g-panel { padding-bottom: 0; }
     .ask-head { padding: 14px 12px 10px 16px; position: relative; }
     .ask-head::before { content: ""; position: absolute; top: 5px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
     .ask-log { padding: 4px 16px 8px; }
@@ -556,10 +596,12 @@
   <nav aria-label="Views">
     <a data-view="where" href="#view=where">Where it runs</a>
     <a data-view="breaks" href="#view=breaks">What breaks</a>
+    <a data-view="graph" href="#view=graph">Graph</a>
   </nav>
   <span class="grow"></span>
   <p class="live" id="live-breaks" hidden></p>
   <p class="live" id="live-where" hidden></p>
+  <p class="live" id="live-graph" hidden></p>
   <button id="theme" aria-pressed="true">Dark theme</button>
   <p class="sr-only" id="said" aria-live="polite"></p>
 </header>
@@ -659,6 +701,39 @@
   </div>
 </aside>
 </section>
+<section class="view" id="v-graph" data-view="graph" aria-label="The graph itself">
+<header class="lede" id="g-lede">
+  <h1>The graph itself</h1>
+  <p class="answer" id="g-answer"></p>
+  <div class="stats"><div class="grp" id="g-stats"></div></div>
+</header>
+<canvas id="g-canvas" tabindex="0" role="img" aria-label="The graph: every node and relationship it draws. The same nodes are listed in the table." aria-describedby="g-howto"></canvas>
+<p class="sr-only" id="g-howto">Drag to move around; scroll, pinch, plus or minus to zoom; 0 fits it to the screen. Click a node to see its properties and relationships in the panel. Escape lets it go.</p>
+<div class="sheet" role="region" tabindex="0" id="g-table" aria-label="Every node drawn, as a table"></div>
+<aside id="g-panel" aria-label="Choices and detail">
+  <div class="choices">
+  <div class="row"><input id="g-find" type="search" placeholder="Find a node by name" aria-label="Find a node by name" list="g-names" autocomplete="off">
+    <button class="ghost" id="g-fit" title="Fit the graph to the screen" aria-label="Fit the graph to the screen">⤢</button></div>
+  <datalist id="g-names"></datalist>
+  <div class="g-groups" id="g-groups" role="group" aria-label="Kinds of node to draw"></div>
+  <label class="g-reach" id="g-reach" hidden><input type="checkbox" checked> <span></span></label>
+  <div class="seg two" role="group" aria-label="Show as" data-show-switch>
+    <button data-show="picture" aria-pressed="true">Graph</button>
+    <button data-show="table" aria-pressed="false">Table</button>
+  </div>
+  </div>
+  <div class="told">
+  <section class="next" id="g-next" aria-label="Grow this investigation" hidden></section>
+  <h2 class="sr-only">Detail</h2>
+  <div id="g-detail"></div>
+  <details class="about"><summary>About this view</summary><div class="fold">
+  <p class="foot">The same nodes as graph.cypher in Export, and as the copy to Aura: every node but packages, and a file only when it reaches a service or another repository. Where a node sits is worked out in your browser each time it is drawn, by a force layout: it says only which nodes are linked, not where anything is.</p>
+  <p class="foot">Colours name the kind of node only. Blue and orange are kept for inside and outside the EU, in the other two views.</p>
+  </div></details>
+  </div>
+</aside>
+<div id="g-tip" role="tooltip" hidden></div>
+</section>
 </main>
 <aside id="ask" aria-label="Ask" data-open="false" hidden>
   <div class="ask-sweep" aria-hidden="true"></div>
@@ -698,7 +773,7 @@ const VISITOR = {
 // chosen lives in one link (#view=…&ws=…&repo=…&org=…), so it survives a switch between the views and can be
 // passed on. Each view writes its own choices into the link through SHELL.link and reads the link back as before.
 const SHELL = (() => {
-  const VIEWS = { breaks: 'What breaks if it goes dark', where: 'Where it runs, who you sign with, who controls it' };
+  const VIEWS = { breaks: 'What breaks if it goes dark', where: 'Where it runs, who you sign with, who controls it', graph: 'The graph itself' };
   const named = document.querySelector('meta[name="investigation"]');  // an investigation's page: its title goes in the tab's
   const ORDER = ['view', 'ws', 'repo', 'org', 'lens', 'show'];
   const read = () => new URLSearchParams(location.hash.slice(1));
@@ -2608,7 +2683,8 @@ function detail() {
   box.innerHTML = h;
 }
 // With all workspaces read together, some dependencies are used only by repositories written for this project: said so.
-const made = total => { if (state.ws || state.repo) return '';
+// An investigation's page is one workspace, and its header already says when that is a constructed example.
+const made = total => { if (state.ws || state.repo || document.querySelector('meta[name="investigation"]')) return '';
   const madeUp = name => (WS.workspaces.find(w => w.key === wsOf(name)) || {}).constructed || FIXED.has(name);
   const madeZone = z => (WS.workspaces.find(w => w.key === (WS.of.Zone || {})[z.zone]) || {}).constructed || z.zone.endsWith('.example');
   const madeHeld = x => x.constructed || (WS.workspaces.find(w => w.key === (WS.of.Account || {})[x.account]) || {}).constructed;
@@ -2637,7 +2713,7 @@ function panel() {
   $('#w-more').hidden = !more.length; $('#w-more').innerHTML = more.map(x => `<p>${x}</p>`).join('');
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   // the answer: what the lens can say, split inside and outside the EU, and for how many it cannot say anything
-  const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : 'all workspaces');
+  const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : document.querySelector('meta[name="investigation"]') ? 'this workspace' : 'all workspaces');
   $('#w-sub').textContent = !total ? `No dependency has been read in ${scope}.`
     : L.known(known, total === 1 ? '1 dependency' : total + ' dependencies', scope) + (known ? `: ${count.eu} in the EU, ${count.out} outside it.` : '.') + (count.unk ? ' ' + L.rest(count.unk) : '') + made(total);
   // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
@@ -2855,6 +2931,356 @@ if (BAKED) SHELL.share('where', D);
 settle(); fromLink(); choices(); build(); chooseDep(); panel(); flyTo(LENS[state.lens].view, () => render(true));
 if (LIVE) { $('#live-where').hidden = false; $('#live-where').textContent = 'Asking the server for the store.'; SHELL.start('where', ask); }
 })();
+// ==== The graph itself
+// Every node and relationship the store holds, but packages and the files that reach nothing outside their
+// repository: the same nodes as graph.cypher in Export, and the copy to Aura. Served by serve.py only
+// (graph.json); a page opened from disk says so. Positions are worked out here, in the browser, by a force layout:
+// they mean only which nodes are linked. A node keeps its place when the store is read again, so a workspace
+// that grows adds its new nodes beside what they link to.
+(function () {
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const own = !!document.querySelector('meta[name="investigation"]');
+// The kinds of node, in a fixed order. Blue and orange mean inside and outside the EU everywhere else on this page,
+// so the six hues here are the palette's next six; files and moves are drawn in the text's own inks.
+const GROUPS = [
+  { key: 'repo', name: 'Repositories', labels: ['Repo'], slot: 0, r: 7, named: true },
+  { key: 'org', name: 'Organisations', labels: ['Org'], slot: 1, r: 6, named: true },
+  { key: 'memory', name: 'Questions and facts', labels: ['Question', 'Fact', 'Look'], slot: 2, r: 3.5 },
+  { key: 'place', name: 'Places and regions', labels: ['Place', 'Region'], slot: 3, r: 4 },
+  { key: 'service', name: 'Services', labels: ['Service'], slot: 4, r: 5 },
+  { key: 'account', name: 'Accounts, DNS and assets', labels: ['Account', 'Zone', 'Host', 'Resolution', 'Deployment', 'Connector', 'CalledApp', 'Workspace', 'Asset'], slot: 5, r: 4 },
+  { key: 'code', name: 'Files and features', labels: ['File', 'Feature'], ink: 'faint', r: 2.5 },
+  { key: 'move', name: 'Moves', labels: ['Move'], ink: 'text', r: 4.5, named: true },
+];
+const PALETTE = { light: ['#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+                  dark: ['#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'] };
+const groupOf = label => GROUPS.find(g => g.labels.includes(label)) || GROUPS[5];
+const canvas = $('#g-canvas'), ctx = canvas.getContext('2d'), tip = $('#g-tip');
+let nodes = [], edges = [], byId = new Map(), total = 0, have = null, heard = false, failed = false;
+let W = 0, H = 0, dpr = 1, view = { x: 0, y: 0, k: 1 }, fitted = false, moved_by_hand = false, alpha = 0, frame = 0;
+const hidden = new Set();
+const state = { pinned: null, hover: null, org: '' };
+
+// ---- the data: merged into what is drawn, so a node read again keeps its place and its speed
+function take(data) {
+  const old = byId; byId = new Map(); total = data.total || 0;
+  nodes = data.nodes.map(n => {
+    const was = old.get(n.id), g = groupOf(n.label);
+    const node = Object.assign(was || { x: NaN, y: NaN, vx: 0, vy: 0, born: old.size ? performance.now() : 0 }, n, { g, deg: 0, out: [], in: [] });
+    byId.set(n.id, node); return node;
+  });
+  edges = data.edges.map(e => ({ s: nodes[e.s], t: nodes[e.t], type: e.type, props: e.props || {} }));
+  for (const e of edges) { e.s.deg++; e.t.deg++; e.s.out.push(e); e.t.in.push(e); }
+  // a new node starts beside one it links to, if that one has a place; the first read starts on a circle
+  let placed = 0;
+  for (const n of nodes) if (Number.isNaN(n.x)) {
+    const near = [...n.out.map(e => e.t), ...n.in.map(e => e.s)].find(m => !Number.isNaN(m.x));
+    if (near) { n.x = near.x + (Math.random() - .5) * 30; n.y = near.y + (Math.random() - .5) * 30; }
+    else { const a = placed * 2.39996, rad = 14 * Math.sqrt(placed + 1); n.x = Math.cos(a) * rad; n.y = Math.sin(a) * rad; }
+    placed++;
+  }
+  if (state.pinned && !byId.has(state.pinned)) state.pinned = null;
+  if (state.hover && !byId.has(state.hover)) state.hover = null;
+  heat(placed ? (placed === nodes.length ? 1 : .5) : .05);
+}
+
+// ---- the layout: charge between every pair (Barnes-Hut, so a thousand nodes stay quick), a spring on each
+// relationship, and a pull to the middle. It runs a few steps a frame and stops when it has settled.
+function quad(list) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of list) { if (n.x < x0) x0 = n.x; if (n.y < y0) y0 = n.y; if (n.x > x1) x1 = n.x; if (n.y > y1) y1 = n.y; }
+  const size = Math.max(x1 - x0, y1 - y0, 1) + 1;
+  const root = { x: x0, y: y0, s: size, m: 0, cx: 0, cy: 0, kids: null, n: null };
+  const add = (q, n, depth) => {
+    q.cx = (q.cx * q.m + n.x) / (q.m + 1); q.cy = (q.cy * q.m + n.y) / (q.m + 1); q.m++;
+    if (!q.kids && !q.n) { q.n = n; return; }
+    if (depth > 40) return;  // two nodes on one spot: counted in the mass, not split further
+    if (!q.kids) { const h = q.s / 2; q.kids = [0, 1, 2, 3].map(i => ({ x: q.x + (i & 1) * h, y: q.y + (i >> 1) * h, s: h, m: 0, cx: 0, cy: 0, kids: null, n: null }));
+      const o = q.n; q.n = null; put(q, o, depth); }
+    put(q, n, depth);
+  };
+  const put = (q, n, depth) => { const h = q.s / 2, i = (n.x >= q.x + h ? 1 : 0) + (n.y >= q.y + h ? 2 : 0); add(q.kids[i], n, depth + 1); };
+  for (const n of list) add(root, n, 0);
+  return root;
+}
+function charge(q, n, a) {
+  if (!q.m || q.n === n) return;
+  let dx = q.cx - n.x, dy = q.cy - n.y, d2 = dx * dx + dy * dy;
+  if (q.kids && q.s * q.s / (d2 || 1) > .81) { for (const k of q.kids) charge(k, n, a); return; }
+  if (d2 < 1) { dx = Math.random() - .5; dy = Math.random() - .5; d2 = 1; }
+  const f = -60 * q.m * a / d2;
+  n.vx += dx * f; n.vy += dy * f;
+}
+function step() {
+  const a = alpha, tree = quad(nodes);
+  for (const n of nodes) charge(tree, n, a);
+  for (const e of edges) {
+    const s = e.s, t = e.t, dx = t.x + t.vx - s.x - s.vx, dy = t.y + t.vy - s.y - s.vy, d = Math.hypot(dx, dy) || 1;
+    const want = s.g.key === 'code' || t.g.key === 'code' ? 18 : 34, k = (d - want) / d * a / Math.min(s.deg, t.deg) * .5;
+    const bias = s.deg / (s.deg + t.deg);
+    t.vx -= dx * k * bias; t.vy -= dy * k * bias; s.vx += dx * k * (1 - bias); s.vy += dy * k * (1 - bias);
+  }
+  for (const n of nodes) { n.vx -= n.x * .004 * a; n.vy -= n.y * .004 * a; n.vx *= .6; n.vy *= .6; n.x += n.vx; n.y += n.vy; }
+  alpha *= .985;
+}
+function heat(a) { alpha = Math.max(alpha, a); if (!frame) frame = requestAnimationFrame(tick); }
+function tick() {
+  frame = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (alpha > .004) { for (let i = 0; i < (still ? 300 : 3) && alpha > .004; i++) step(); }
+  if (!moved_by_hand && nodes.length) { fit(); fitted = true; }  // the whole graph in view as it spreads, until it is moved by hand
+  draw();
+  const pulsing = nodes.some(n => n.born && performance.now() - n.born < 2400);
+  if (alpha > .004 || pulsing) frame = requestAnimationFrame(tick);
+}
+
+// ---- what is drawn bright: the node kept open and the ones it links to; or, with an organisation chosen in the
+// link (What breaks, or an answer from Ask), the organisation and every node with a path to it
+let reach = null;
+function reachOf() {
+  reach = null;
+  const org = nodes.find(n => n.label === 'Org' && n.name === state.org), box = $('#g-reach');
+  box.hidden = !org; if (org) box.querySelector('span').textContent = `Draw what reaches ${org.name} bright`;
+  if (!org || !box.querySelector('input').checked) return;
+  reach = new Set([org]); const todo = [org];
+  while (todo.length) { const n = todo.pop(); for (const e of n.in) if (!reach.has(e.s)) { reach.add(e.s); todo.push(e.s); } }
+}
+function bright() {
+  const key = state.pinned || state.hover, n = key && byId.get(key);
+  if (n) return new Set([n, ...n.out.map(e => e.t), ...n.in.map(e => e.s)]);
+  return reach;
+}
+const shown = n => !hidden.has(n.g.key);
+
+// ---- drawing
+function inks() {
+  const css = getComputedStyle(document.documentElement), get = v => css.getPropertyValue(v).trim();
+  const light = document.documentElement.dataset.theme === 'light';
+  return { light, surface: get('--surface'), text: get('--text'), faint: get('--text-2'), line: get('--line'), pal: PALETTE[light ? 'light' : 'dark'] };
+}
+const colour = (g, I) => g.ink ? I[g.ink] : I.pal[g.slot];
+const radius = n => n.g.r + Math.min(4, Math.sqrt(n.deg) / 2);
+// drawn no smaller on screen than at half size, however far out the picture is zoomed: in the graph's own units
+const rad = n => radius(n) * Math.max(view.k, .6) / view.k;
+function size() {
+  const top = SHELL.below('graph'); dpr = window.devicePixelRatio || 1;
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  return top;
+}
+function fit() {
+  const list = nodes.filter(shown); if (!list.length || !W) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of list) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+  const k = Math.min(2.5, Math.min((W - 60) / Math.max(x1 - x0, 1), (H - 60) / Math.max(y1 - y0, 1)));
+  view = { k, x: W / 2 - (x0 + x1) / 2 * k, y: H / 2 - (y0 + y1) / 2 * k };
+}
+function draw() {
+  if (!W || !H) return;
+  const I = inks(), lit = bright(), now = performance.now();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.x, dpr * view.y);
+  // relationships: thin, behind; the bright ones in the secondary text ink
+  ctx.lineWidth = 1 / view.k;
+  ctx.strokeStyle = I.line; ctx.globalAlpha = lit ? .3 : .75; ctx.beginPath();
+  for (const e of edges) if (shown(e.s) && shown(e.t) && !(lit && lit.has(e.s) && lit.has(e.t))) { ctx.moveTo(e.s.x, e.s.y); ctx.lineTo(e.t.x, e.t.y); }
+  ctx.stroke();
+  if (lit) { ctx.globalAlpha = lit.size > 60 ? .45 : 1; ctx.strokeStyle = I.faint; ctx.lineWidth = (lit.size > 60 ? 1 : 1.4) / view.k; ctx.beginPath();
+    for (const e of edges) if (shown(e.s) && shown(e.t) && lit.has(e.s) && lit.has(e.t)) { ctx.moveTo(e.s.x, e.s.y); ctx.lineTo(e.t.x, e.t.y); }
+    ctx.stroke(); }
+  // nodes, with a ring of the surface's colour where they overlap
+  for (const pass of [0, 1]) for (const n of nodes) {
+    if (!shown(n) || (pass === 1) !== !!(lit && lit.has(n))) continue;
+    const r = rad(n);
+    ctx.globalAlpha = lit && !lit.has(n) ? .22 : 1;
+    ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = colour(n.g, I); ctx.fill();
+    ctx.lineWidth = 1.5 / view.k; ctx.strokeStyle = I.surface; ctx.stroke();
+    if (n.born && now - n.born < 2400) {  // a node that has just arrived: a ring that widens and fades
+      const t = (now - n.born) / 2400; ctx.globalAlpha = 1 - t; ctx.lineWidth = 2 / view.k; ctx.strokeStyle = I.text;
+      ctx.beginPath(); ctx.arc(n.x, n.y, r + (3 + t * 14) / view.k, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  const keep = state.pinned && byId.get(state.pinned);
+  if (keep && shown(keep)) { ctx.lineWidth = 2 / view.k; ctx.strokeStyle = I.text; ctx.beginPath(); ctx.arc(keep.x, keep.y, rad(keep) + 3 / view.k, 0, Math.PI * 2); ctx.stroke(); }
+  // names: repositories, organisations and moves once there is room, and every bright node; in the text's ink,
+  // on a halo of the surface's colour, never in a node's colour
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = '11px system-ui, -apple-system, sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const taken = [];
+  const names = nodes.filter(n => shown(n) && (lit ? lit.has(n) && (lit.size < 60 || n.g.named) : n.g.named && view.k > .55))
+    .sort((a, b) => (b.g.named ? 1 : 0) - (a.g.named ? 1 : 0) || b.deg - a.deg);
+  for (const n of names) {
+    const x = n.x * view.k + view.x + rad(n) * view.k + 4, y = n.y * view.k + view.y;
+    if (x < -50 || x > W + 50 || y < 0 || y > H) continue;
+    const text = n.name.length > 34 ? n.name.slice(0, 33) + '…' : n.name, w = ctx.measureText(text).width;
+    if (taken.some(b => x < b[0] + b[2] && x + w > b[0] && Math.abs(y - b[1]) < 12)) continue;
+    taken.push([x, y, w]);
+    ctx.lineWidth = 3; ctx.strokeStyle = I.surface; ctx.strokeText(text, x, y);
+    ctx.fillStyle = lit && !lit.has(n) ? I.faint : I.text; ctx.fillText(text, x, y);
+  }
+}
+
+// ---- pointing, dragging, zooming
+const at = (px, py) => { let best = null, bd = Infinity;
+  for (const n of nodes) { if (!shown(n)) continue;
+    const x = n.x * view.k + view.x, y = n.y * view.k + view.y, d = Math.hypot(px - x, py - y), r = rad(n) * view.k + 5;
+    if (d < r && d < bd) { best = n; bd = d; } }
+  return best; };
+const pointers = new Map(); let drag = null, moved = false;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.offsetX, e.offsetY]); moved = false;
+  drag = { x: e.offsetX, y: e.offsetY, vx: view.x, vy: view.y, pinch: null };
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; drag.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: view.k, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+  if (drag && pointers.size) {
+    if (drag.pinch && pointers.size === 2) { const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      zoom(drag.pinch.k * d / drag.pinch.d / view.k, drag.pinch.mx, drag.pinch.my); moved = true; return; }
+    const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { moved = true; canvas.classList.add('dragging'); }
+    if (moved) { moved_by_hand = true; view.x = drag.vx + dx; view.y = drag.vy + dy; tip.hidden = true; draw(); }
+    return;
+  }
+  const n = at(e.offsetX, e.offsetY), key = n ? n.id : null;
+  canvas.style.cursor = n ? 'pointer' : '';
+  if (key !== state.hover) { state.hover = key; draw(); }
+  if (n) { tip.hidden = false; tip.innerHTML = `<b>${esc(n.name)}</b><span>${esc(n.labels.join(', '))} · ${n.deg} ${n.deg === 1 ? 'relationship' : 'relationships'}</span>`;
+    const r = canvas.getBoundingClientRect(); tip.style.left = Math.min(r.left + e.offsetX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = (r.top + e.offsetY + 14) + 'px'; }
+  else tip.hidden = true;
+});
+const up = e => {
+  pointers.delete(e.pointerId); canvas.classList.remove('dragging');
+  if (pointers.size) return;
+  if (drag && !moved && e.type === 'pointerup') { const n = at(e.offsetX, e.offsetY); pin(n ? n.id : null); }
+  drag = null;
+};
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+canvas.addEventListener('pointerleave', () => { if (state.hover) { state.hover = null; draw(); } tip.hidden = true; });
+function zoom(f, mx, my) { moved_by_hand = true; const k = Math.min(8, Math.max(.08, view.k * f)); f = k / view.k;
+  view.x = mx - (mx - view.x) * f; view.y = my - (my - view.y) * f; view.k = k; draw(); }
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.offsetX, e.offsetY); }, { passive: false });
+canvas.addEventListener('keydown', e => {
+  const k = { '+': () => zoom(1.25, W / 2, H / 2), '=': () => zoom(1.25, W / 2, H / 2), '-': () => zoom(.8, W / 2, H / 2), '0': () => { moved_by_hand = false; fit(); draw(); },
+    ArrowLeft: () => { view.x += 60; draw(); }, ArrowRight: () => { view.x -= 60; draw(); }, ArrowUp: () => { view.y += 60; draw(); }, ArrowDown: () => { view.y -= 60; draw(); },
+    Escape: () => pin(null) }[e.key];
+  if (k) { e.preventDefault(); k(); }
+});
+
+// ---- the panel: kinds of node to show, a search, and the node kept open
+function pin(key) {
+  state.pinned = key; detail(); draw();
+  const n = key && byId.get(key);
+  SHELL.pin('graph', n ? `the node ${n.name} (${n.labels.join(', ')})` : '');
+}
+function go(n) {  // bring a node into the middle of the picture, and keep it open
+  if (!n) return; if (hidden.has(n.g.key)) { hidden.delete(n.g.key); groups(); }
+  moved_by_hand = true; view.k = Math.max(view.k, 1.2); view.x = W / 2 - n.x * view.k; view.y = H / 2 - n.y * view.k; pin(n.id);
+}
+function groups() {
+  const count = g => nodes.filter(n => n.g === g).length, I = inks();
+  $('#g-groups').innerHTML = GROUPS.filter(count).map(g => `<button type="button" data-group="${g.key}" aria-pressed="${!hidden.has(g.key)}">` +
+    `<i class="sw" style="--c:${colour(g, I)}"></i>${esc(g.name)} <span class="n">${count(g)}</span></button>`).join('');
+}
+$('#g-groups').addEventListener('click', e => { const b = e.target.closest('[data-group]'); if (!b) return;
+  const k = b.dataset.group; if (hidden.has(k)) hidden.delete(k); else hidden.add(k); groups(); table(); draw(); });
+$('#g-find').addEventListener('change', e => { const v = e.target.value.trim().toLowerCase(); if (!v) return;
+  const n = nodes.find(x => x.name.toLowerCase() === v) || nodes.find(x => x.name.toLowerCase().includes(v));
+  if (n) { go(n); e.target.value = ''; } });
+$('#g-reach input').addEventListener('change', () => { reachOf(); lede(); draw(); });
+$('#g-fit').addEventListener('click', () => { moved_by_hand = false; fit(); draw(); });
+const value = v => Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
+function detail() {
+  const n = state.pinned && byId.get(state.pinned), box = $('#g-detail');
+  if (!n) { box.innerHTML = `<p class="hint">${SHELL.touch.matches ? 'Tap a node to see what it is and' : 'Point at a node to see what it is; click it to'} keep it open here, with its properties and its relationships.</p>`; return; }
+  const props = Object.entries(n.props).sort(([a], [b]) => a.localeCompare(b));
+  const rels = [...n.out.map(e => ({ e, other: e.t, dir: '→' })), ...n.in.map(e => ({ e, other: e.s, dir: '←' }))]
+    .sort((a, b) => a.e.type.localeCompare(b.e.type) || a.other.name.localeCompare(b.other.name));
+  const listed = rels.slice(0, 80), more = rels.length - listed.length;
+  const links = [];
+  if (n.label === 'Org') links.push(`<a href="${esc(SHELL.href({ view: 'breaks', org: n.name, repo: '' }))}">What breaks if ${esc(n.name)} goes dark</a>`);
+  if (n.label === 'Service') links.push(`<a href="${esc(SHELL.href({ view: 'where', dep: n.name }))}">Where ${esc(n.name)} runs</a>`);
+  box.innerHTML = `<h3 class="g-name">${esc(n.name)}</h3><p class="hint">${esc(n.labels.join(', '))}</p>` +
+    (links.length ? `<p class="go">${links.join(' · ')}</p>` : '') +
+    `<dl class="g-props">${props.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(value(v))}</dd>`).join('')}</dl>` +
+    `<h4 class="g-h">Relationships <span class="n">${rels.length}</span></h4>` +
+    `<ul class="g-rels">${listed.map(({ e, other, dir }) => `<li><span class="g-type">${dir} ${esc(e.type)}</span> <button type="button" data-node="${esc(other.id)}">${esc(other.name)}</button>` +
+      (e.props.evidence ? `<span class="hint">${esc(value(e.props.evidence))}</span>` : '') + '</li>').join('')}</ul>` +
+    (more ? `<p class="hint">and ${more} more</p>` : '');
+}
+$('#g-detail').addEventListener('click', e => { const b = e.target.closest('[data-node]'); if (b) go(byId.get(b.dataset.node)); });
+
+// ---- the answer above the picture, and the table
+function lede() {
+  const list = nodes.filter(shown), count = l => nodes.filter(n => n.label === l).length;
+  const where = own ? 'this workspace' : 'the store';
+  let text;
+  if (!heard) text = failed ? 'The graph is drawn when this page is served: uv run python serve.py --store stack.rl.' : 'Reading the store.';
+  else if (!nodes.length) text = 'Nothing has been read yet: the graph is empty.';
+  else {
+    text = `${nodes.length.toLocaleString()} nodes and ${edges.length.toLocaleString()} relationships, of the ${total.toLocaleString()} nodes in ${where}: ` +
+      'every node but packages, and a file only when it reaches a service or another repository.';
+    if (reach) text += ` ${(reach.size - 1).toLocaleString()} of them have a path to ${state.org}, drawn bright.`;
+    if (list.length < nodes.length) text += ` ${(nodes.length - list.length).toLocaleString()} are hidden by the choices beside.`;
+  }
+  $('#g-answer').textContent = text;
+  $('#g-stats').innerHTML = [['Repo', 'repositories'], ['Service', 'services'], ['Org', 'organisations']]
+    .map(([l, w]) => `<div class="stat"><b>${heard ? count(l) : '—'}</b><span>${w}</span></div>`).join('');
+  size();
+}
+function table() {
+  const list = nodes.filter(shown).sort((a, b) => GROUPS.indexOf(a.g) - GROUPS.indexOf(b.g) || a.name.localeCompare(b.name));
+  $('#g-table').innerHTML = !list.length ? '<p class="hint">No node is shown.</p>' :
+    `<table><thead><tr><th>Kind</th><th>Name</th><th>Labels</th><th>Relationships</th></tr></thead><tbody>` +
+    list.map(n => `<tr><td>${esc(n.g.name)}</td><td><button type="button" class="g-row" data-node="${esc(n.id)}">${esc(n.name)}</button></td>` +
+      `<td>${esc(n.labels.join(', '))}</td><td>${n.deg}</td></tr>`).join('') + '</tbody></table>';
+}
+$('#g-table').addEventListener('click', e => { const b = e.target.closest('[data-node]'); if (b) pin(b.dataset.node); });
+function names() { $('#g-names').innerHTML = [...new Set(nodes.filter(n => n.g.key !== 'code').map(n => n.name))].sort().map(x => `<option value="${esc(x)}">`).join(''); }
+function fromLink() { const h = new URLSearchParams(location.hash.slice(1)); state.org = h.get('org') || ''; reachOf(); }
+addEventListener('hashchange', () => { fromLink(); lede(); draw(); });
+addEventListener('resize', () => { if (!canvas.clientWidth) return; const first = !W; size(); if (first || !fitted) { fit(); } draw(); });
+new MutationObserver(() => { groups(); draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+// ---- served by serve.py, the view asks for its data, and asks again every few seconds: it redraws only when the
+// store has changed. The line in the header says when it last changed.
+const EVERY = 3000;
+const clock = s => { const d = new Date(s * 1000); return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' at ' + d.toLocaleTimeString([], { hour12: false }); };
+function say(r) {
+  const el = $('#live-graph'); el.hidden = false;
+  if (!r) { el.textContent = failed ? 'Not served: no graph to read.' : 'The server is not answering. ' + (have ? 'This is what it last read; asking again.' : 'Asking again.'); return; }
+  el.innerHTML = own ? (r.changed ? `Updated ${clock(r.changed)}.` : 'Its store is not there yet.')
+    : `Read from the store <b>${esc(r.store)}</b>` + (r.changed ? `, last changed on ${clock(r.changed)}.` : ', which is not there yet.');
+}
+let timer = 0, asking = false, again = false;
+addEventListener('shell:poke', () => ask());
+async function ask() {
+  clearTimeout(timer); if (asking) { again = true; return; } asking = true;
+  let r = null;
+  try { const res = await fetch('graph.json?have=' + (have || ''), { cache: 'no-store' });
+    if (res.status === 404) failed = true; else r = await res.json(); } catch (e) {}
+  try {
+    const was = heard; heard = heard || !!r;
+    if (r && r.data && r.version !== have) { have = r.version; take(r.data); fromLink(); groups(); names(); table(); detail(); lede(); }
+    else if (heard !== was || failed) lede();
+    say(r);
+  } catch (e) { console.error(e); $('#live-graph').hidden = false; $('#live-graph').textContent = 'This read could not be drawn (' + e.message + '). Asking again.'; }
+  asking = false;
+  if (failed) return;
+  if (again) { again = false; ask(); } else timer = setTimeout(ask, EVERY);
+}
+fromLink(); detail(); lede();
+if (location.protocol === 'file:') { failed = true; lede(); }
+else {  // the graph is a large read: asked for only once the view is first shown
+  let started = false;
+  const begin = () => { if (started || SHELL.view !== 'graph') return; started = true;
+    $('#live-graph').hidden = false; $('#live-graph').textContent = 'Asking the server for the store.'; ask(); };
+  addEventListener('hashchange', begin); begin();
+}
+})();
 </script>
 <script>
 // ==== Ask. One conversation for both views, on an investigation's page served with a model (serve.py writes a meta tag named ask).
@@ -2870,33 +3296,35 @@ const $ = s => dock.querySelector(s);
 const log = $('#ask-log'), form = $('.ask-form'), q = $('#ask-q'), send = $('.ask-send'), scopeEl = $('#ask-scope'),
       fold = $('.ask-fold'), openBtn = $('.ask-open'), clear = $('.ask-clear');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const VIEW = { breaks: 'What breaks', where: 'Where it runs' }, LENS = { runs: 'Runs in', signs: 'Sign with', controls: 'Controlled by' };
+const VIEW = { breaks: 'What breaks', where: 'Where it runs', graph: 'The graph itself' }, LENS = { runs: 'Runs in', signs: 'Sign with', controls: 'Controlled by' };
 const NAME = { mistral: 'Mistral', claude: 'Claude' }, first = meta ? meta.content.toLowerCase() : 'mistral';
 const read = (h = location.hash) => new URLSearchParams(String(h).replace(/^#/, ''));
 const same = (a, b) => { const x = read(a), y = read(b); x.delete('dep'); y.delete('dep'); x.sort(); y.sort(); return x.toString() === y.toString(); };
-const viewOf = h => h.get('view') === 'breaks' ? 'breaks' : 'where';
-const wsName = v => { if (!v) return 'every workspace';
+const viewOf = h => ['breaks', 'graph'].includes(h.get('view')) ? h.get('view') : 'where';
+// an investigation's page is one workspace: Ask says "this workspace" there, and "every workspace" on the page that reads them all
+const WHOLE = document.querySelector('meta[name="investigation"]') ? 'this workspace' : 'every workspace';
+const wsName = v => { if (!v) return WHOLE;
   const o = [...document.querySelectorAll('#b-ws option, #w-ws option')].find(o => o.value === v);
   return o ? o.textContent.replace(/ · .*$/, '').replace(/ \(constructed example\)/, '') : v; };
 const scopeParts = (h = read()) => { const v = viewOf(h), p = [VIEW[v]];
-  if (v === 'breaks' && h.get('org')) p.push(h.get('org'));
-  p.push(h.get('ws') ? wsName(h.get('ws')) : 'every workspace');
+  if ((v === 'breaks' || v === 'graph') && h.get('org')) p.push(h.get('org'));
+  p.push(h.get('ws') ? wsName(h.get('ws')) : WHOLE);
   if (h.get('repo')) p.push(h.get('repo'));
   return p; };
 const pinned = () => (SHELL.pinned && SHELL.pinned[viewOf(read())]) || '';
-const scopeLine = () => { const p = scopeParts(), lens = LENS[read().get('lens')] || LENS.controls, open = pinned();
-  scopeEl.innerHTML = 'Asks about ' + p.map(x => `<b>${esc(x)}</b>`).join(' · ') + ' · ' + esc(lens) + (open ? ' · open: <b>' + esc(open) + '</b>' : '');
+const scopeLine = () => { const p = scopeParts(), lens = viewOf(read()) === 'graph' ? '' : LENS[read().get('lens')] || LENS.controls, open = pinned();
+  scopeEl.innerHTML = 'Asks about ' + p.map(x => `<b>${esc(x)}</b>`).join(' · ') + (lens ? ' · ' + esc(lens) : '') + (open ? ' · open: <b>' + esc(open) + '</b>' : '');
   scopeEl.title = scopeEl.textContent; };
 // the link an answer set, as a path: what changed in the text colour, what was kept in the secondary one
 const path = (before, after) => { const b = read(before), a = read(after), v = viewOf(a), out = [];
   const part = (key, text) => out.push(b.get(key) !== a.get(key) || (key === 'view' && viewOf(b) !== v) ? `<b>${esc(text)}</b>` : `<span>${esc(text)}</span>`);
   part('view', VIEW[v]);
-  if (v === 'breaks' && a.get('org')) part('org', a.get('org'));
-  part('ws', a.get('ws') ? wsName(a.get('ws')) : 'every workspace');
+  if ((v === 'breaks' || v === 'graph') && a.get('org')) part('org', a.get('org'));
+  part('ws', a.get('ws') ? wsName(a.get('ws')) : WHOLE);
   if (a.get('repo')) part('repo', a.get('repo'));
   return out.join('<i>·</i>'); };
 // the view's own answer: its first sentence, without the line under it
-const viewSays = v => { const el = document.getElementById(v === 'breaks' ? 'b-answer' : 'w-sub'); if (!el) return '';
+const viewSays = v => { const el = document.getElementById({ breaks: 'b-answer', graph: 'g-answer' }[v] || 'w-sub'); if (!el) return '';
   const c = el.cloneNode(true); c.querySelectorAll('.also').forEach(x => x.remove()); return c.textContent.trim(); };
 const suggestions = () => { const h = read(), here = h.get('repo') || (h.get('ws') ? wsName(h.get('ws')) : 'these projects');
   return [...(GROW && GROW.moves().length ? ['run'] : []), 'What if Amazon goes dark?', 'What if every US company cut us off?', `Why does ${here} reach Google?`, "What don't we know yet?"]; };
