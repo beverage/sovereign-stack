@@ -44,7 +44,26 @@ ORDER BY service, code, repo, name
 # What a DNS zone's own records name (an account read): who receives its mail, who may send it, who may issue its
 # certificates. None of it is in the code; each such service is drawn as a dependency of the zone, with no region.
 ZONE_RELS = "RECEIVES_MAIL_AT|SENDS_MAIL_VIA|CERTIFICATES_FROM"
-ON_MAP = f"(EXISTS {{ (:Asset)-[:OF]->(s) }} OR EXISTS {{ (:Zone)-[:{ZONE_RELS}]->(s) }})"
+# What a connected account holds, in a region it names: a bucket, an inference profile, an app's machines or volumes.
+# Each is drawn where the account says, beside what the code says, and joined to a project only where the read joins it.
+HELD_AT = "(:Account)-[:RUNS]->(:Deployment)-[:RUNS_IN|STORES_IN]->(:Region)"
+ON_MAP = (f"(EXISTS {{ (:Asset)-[:OF]->(s) }} OR EXISTS {{ (:Zone)-[:{ZONE_RELS}]->(s) }}"
+          " OR EXISTS { (:Account)-[:RUNS]->(d:Deployment)-[:OF]->(s) WHERE EXISTS { (d)-[:RUNS_IN|STORES_IN]->(:Region) } }"
+          " OR EXISTS { (c:Account)-[:WITH]->(s) WHERE EXISTS { (c)-[:RUNS]->(d:Deployment) WHERE NOT EXISTS { (d)-[:OF]->(:Service) }"
+          " AND EXISTS { (d)-[:RUNS_IN|STORES_IN]->(:Region) } } })")
+HELD = """
+MATCH (c:Account)-[:RUNS]->(d:Deployment)-[i:RUNS_IN|STORES_IN]->(g:Region)
+OPTIONAL MATCH (d)-[:OF]->(of:Service)
+OPTIONAL MATCH (c)-[:WITH]->(w:Service)
+OPTIONAL MATCH (g)-[:AT]->(p:Place)
+OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(d)
+WITH c, d, i, g, p, coalesce(of.name, w.name) AS service, collect(DISTINCT a.repo) AS repos
+RETURN c.key AS account, c.service AS provider, c.org AS org, c.read AS read, c.constructed AS constructed,
+       d.kind AS kind, d.name AS name, d.model AS model, d.region AS asked_in, service, type(i) AS rel,
+       g.cloud AS cloud, g.code AS code, g.label AS label, g.source AS region_source, p.name AS place,
+       i.basis AS basis, i.evidence AS evidence, i.machines AS machines, i.volumes AS volumes, repos
+ORDER BY service, code, name
+"""
 ZONE_NAMED = f"""
 MATCH (z:Zone)-[r:{ZONE_RELS}]->(s:Service)
 RETURN z.name AS zone, type(r) AS rel, s.name AS service, r.names AS names, r.evidence AS evidence, r.read AS read
@@ -223,6 +242,7 @@ def collect(conn, outline: Path) -> dict:
         "region_set": {r["name"]: {"set": r["set"], "note": r["note"]} for r in rows(REGION_SET)},
         "dns": dns_reads(rows(DNS)),
         "zones": rows(ZONE_NAMED),
+        "held": [r for r in rows(HELD) if r["service"]],
         "names": by_service(rows(NAMES)),
         "documents": documents(rows(DOCUMENTS)),
         "world": world_outline(outline),

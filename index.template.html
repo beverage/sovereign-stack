@@ -308,6 +308,7 @@
   #v-where .pre .arc.loose { opacity: 0; }
   #v-where .pin circle.dot { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
   #v-where .pin.guess circle.dot { stroke-dasharray: 2.5 2; stroke: var(--text); stroke-width: 1.2; }
+  #v-where .pin.held circle.dot { stroke: var(--text); stroke-width: 1.6; }  /* placed by a connected account, not by the code */
   #v-where .pin.nowhere circle.dot { fill: var(--surface); stroke: var(--c); stroke-width: 2; }
   #v-where .pin circle.ring { fill: none; stroke: var(--c2); stroke-width: 2; }
   #v-where .pin circle.hit, #v-where .who rect.hit { fill: transparent; cursor: pointer; }
@@ -1471,7 +1472,8 @@ function render(animate) {
       h += `<g class="mark" data-node="${esc(n.id)}" data-mark="${esc(n.id)}" transform="translate(${n.x + BAR / 2 + i * 15},${n.y - 9})"><title>${esc(title)}</title><circle r="6.5"/><text y="3.5">${glyph}</text></g>`;
     });
   }
-  if (!m.nodes.length) h = `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2}" text-anchor="middle">Nothing in ${state.ws ? esc(wsLabel(state.ws)) : 'the scanned code'} reaches ${esc(state.org)}.</text>`;
+  if (!m.nodes.length) h = `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2}" text-anchor="middle">Nothing in ${state.ws ? esc(wsLabel(state.ws)) : 'the scanned code'} reaches ${esc(state.org)}.</text>` +
+    (heldOf(D.answers[state.org] || {}).length ? `<text class="label quiet" x="${m.W / 2}" y="${m.H / 2 + 20}" text-anchor="middle">What a connected account holds on it is above, and in the table.</text>` : '');
   svg.innerHTML = h; more();
   // on a phone the graph is wider than the screen: it opens at its right, on the organisation the page asks about
   const wrap = $('#b-wrap');
@@ -2131,6 +2133,17 @@ function nameTarget(org) {
            place: o.offices.head && o.offices.head.place, country: nameCountry(org), role: 'names' };
 }
 const zonesSaid = n => [...new Set(n.zones.map(z => z.zone))].join(', ');
+// What a connected account holds in a region it names (map.py, HELD): a bucket, an inference profile, an app's machines.
+// Drawn where the account says, beside what the code says; joined to a project only where the read joins it.
+const both = xs => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '';
+const readAny = () => D.repos.length || (D.held || []).length || (D.zones || []).length;  // anything read: code, or an account
+const accountsSaid = n => both([...new Set(n.held.map(h => `the ${h.provider} account ${h.org}`))]);
+const HELD_KIND = { bucket: 'an S3 bucket', 'inference profile': 'an Amazon Bedrock inference profile', app: 'an app', project: 'a project' };
+const heldHere = h => h.kind === 'inference profile' ? `asked for in ${h.asked_in}; a request to it may be served here`
+  : h.kind === 'bucket' ? 'stored here'
+  : h.rel === 'STORES_IN' ? (h.volumes ? `${h.volumes} ${h.volumes === 1 ? 'volume' : 'volumes'} here` : 'stores data here')
+  : h.machines ? `${h.machines} ${h.machines === 1 ? 'machine' : 'machines'} here` : 'runs here';
+const heldJoin = h => h.repos.length ? `The read joins it to ${both(h.repos)}.` : 'No file in the scanned code names it.';
 function build() {
   const by = new Map();
   for (const a of D.assets) {
@@ -2146,14 +2159,22 @@ function build() {
     if (!by.has(id)) by.set(id, { id, service: z.service, code: null, label: null, place: null, regionSource: null, assets: [], repos: [] });
     (by.get(id).zones ||= []).push(z);
   }
+  // what a connected account holds, where it says: an account belongs to a workspace; a project sees only what the read joins to it
+  for (const h of D.held || []) {
+    if ((state.ws && (WS.of.Account || {})[h.account] !== state.ws) || (state.repo && !h.repos.includes(state.repo))) continue;
+    const id = h.service + '|' + (h.code ? h.cloud + ':' + h.code : '');
+    if (!by.has(id)) by.set(id, { id, service: h.service, code: h.code, label: h.label, place: h.place, regionSource: h.region_source, assets: [], repos: [] });
+    (by.get(id).held ||= []).push(h);
+  }
   nodes = [...by.values()];
   nameEndings.clear();
   for (const n of nodes) for (const r of namesOf(n)) (nameEndings.get(r.org) || nameEndings.set(r.org, new Set()).get(r.org)).add('.' + r.ending);
   for (const n of nodes) {
-    n.zones ||= [];
+    n.zones ||= []; n.held ||= [];
     const chains = D.services[n.service] || [];
     n.located = !!(n.place && D.places[n.place]);
-    n.sure = n.assets.some(a => a.confidence === 'high');
+    n.sure = n.assets.some(a => a.confidence === 'high') || n.held.length > 0;  // an account read says where it is
+    n.onlyHeld = !n.assets.length && n.held.length > 0;
     n.direct = chains.find(c => c.hops === 0) || null;
     n.through = chains.filter(c => c.hops > 0);
   }
@@ -2161,7 +2182,8 @@ function build() {
 }
 // what a pin is called when it is reached by keyboard: the dependency, where the code says it runs, and for how many projects
 const said = n => `${n.service}, ${n.located ? 'runs in ' + n.code + (n.place ? ', ' + n.place : '') : 'no region in the code'}, ` +
-  [n.repos.length ? `${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}` : '', n.zones.length ? 'named in the zone ' + zonesSaid(n) : ''].filter(Boolean).join(', ');
+  [n.repos.length ? `${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}` : '', n.zones.length ? 'named in the zone ' + zonesSaid(n) : '',
+   n.held.length ? 'held in ' + accountsSaid(n) : ''].filter(Boolean).join(', ');
 function nodeClass(n, lens = state.lens) {
   if (lens === 'runs') return n.located ? cls(D.places[n.place].country) : 'unk';
   if (lens === 'names') { const cs = namesOf(n).map(r => cls(nameCountry(r.org))); return cs.includes('out') ? 'out' : cs.includes('eu') ? 'eu' : 'unk'; }
@@ -2246,7 +2268,8 @@ function undrawn() {
 function marks() {
   const G = SHELL.glyph, lens = state.lens, rs = nodes.flatMap(n => routes(n)), items = [];
   const pin = extra => `<circle cx="14" cy="7" r="5" fill="currentColor" stroke="var(--surface)" stroke-width="2" ${extra}/>`;
-  if (nodes.some(n => n.located && n.sure)) items.push([pin(''), 'a dependency, where its code puts it']);
+  if (nodes.some(n => n.located && n.sure && !n.onlyHeld)) items.push([pin(''), 'a dependency, where its code puts it']);
+  if (nodes.some(n => n.located && n.onlyHeld)) items.push([pin('style="stroke:var(--text);stroke-width:1.6"'), 'where a connected account puts it (not in the code)']);
   if (nodes.some(n => n.located && !n.sure)) items.push([pin('style="stroke:var(--text);stroke-width:1.2;stroke-dasharray:2.5 2"'), 'placed from a default, or the docs']);
   if (lens === 'controls' && nodes.some(n => n.through.some(t => cls(ctrlCountry(t.top)) !== nodeClass(n) && cls(ctrlCountry(t.top)) !== 'unk')))
     items.push([pin('') + '<circle cx="14" cy="7" r="8.5" fill="none" stroke="currentColor" stroke-width="2" opacity=".6"/>', 'ring: a hidden hop in the other colour']);
@@ -2377,7 +2400,8 @@ function render(animate) {
   $('#w-dock').innerHTML = dock;
 
   // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
-  const tail = n => ` · ${n.code} · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`,
+  const tail = n => ` · ${n.code}` + (n.repos.length || !n.held.length ? ` · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}` : '') +
+      (n.held.length ? ' · in an account' : '') + `${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`,
     taken = shelf.length ? [{ x0: -1e9, x1: 1e9, y0: shelfTop(), y1: 1e9 }] : [];
   const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
   if (close) for (const n of nodes.filter(n => n.located).sort((a, b) => a.y - b.y || a.x - b.x)) {
@@ -2391,7 +2415,7 @@ function render(animate) {
   for (const n of nodes) {
     const c = nodeClass(n), r = n.located ? radius(n) : radius(n) - 1.2;
     const hop = state.lens === 'controls' ? n.through.map(t => cls(ctrlCountry(t.top))).find(x => x !== c && x !== 'unk') : null;
-    pins += `<g class="pin ${c} ${n.located ? (n.sure ? '' : 'guess') : (state.lens === 'runs' ? 'nowhere' : '')}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}">` +
+    pins += `<g class="pin ${c} ${n.located ? (n.onlyHeld ? 'held' : n.sure ? '' : 'guess') : (state.lens === 'runs' ? 'nowhere' : '')}" data-node="${esc(n.id)}" data-rove role="button" aria-label="${esc(said(n))}">` +
       (hop ? `<circle class="ring" style="--c2:var(--${hop})" cx="${n.x}" cy="${n.y}" r="${r + 4}"/>` : '') +
       `<circle class="dot" cx="${n.x}" cy="${n.y}" r="${r}"/><circle class="hit" cx="${n.x}" cy="${n.y}" r="${r + 7}"/>`;
     if (n.located && close) {
@@ -2544,6 +2568,11 @@ function detail() {
       h += `<p class="hint">Behind ${esc(n.service)}, the region of ${esc(pinned.service)} is not written down. The ${esc(pinned.code)} on the map is for the route where the code calls ${esc(pinned.service)} directly.</p>`;
     if (n.zones.length) h += '<h3>Named in a zone</h3><ul>' + n.zones.map(z => `<li>The zone <b>${esc(z.zone)}</b> ${({ RECEIVES_MAIL_AT: 'receives its mail at', SENDS_MAIL_VIA: 'may send its mail through', CERTIFICATES_FROM: 'may have its certificates issued by' })[z.rel] || esc(z.rel)} ${esc((z.names || []).join(', '))}` +
       `<div class="ev">${esc(z.evidence || '')}</div></li>`).join('') + '</ul><p class="hint">Not in the code: the zone\'s own records, as an account read found them on that day.</p>';
+    if (n.held.length) h += '<h3>Held in a connected account</h3><ul>' + n.held.map(x => `<li><b>${esc(x.name)}</b>, ${esc(HELD_KIND[x.kind] || x.kind)}` +
+      `${x.model ? ' (' + esc(x.model) + ')' : ''} in the ${esc(x.provider)} account ${esc(x.org)}: ${esc(heldHere(x))}. ${esc(heldJoin(x))}` +
+      (x.basis ? `<div class="hint">${esc(x.basis)}</div>` : '') + `<div class="ev">${esc(x.evidence || '')}</div></li>`).join('') +
+      `</ul><p class="hint">Not in the code: what a connected account holds, read ${esc([...new Set(n.held.map(x => x.read))].sort().join(', '))}; it may have changed since.` +
+      (n.held.some(x => x.kind === 'bucket') ? ' What a bucket holds was not read.' : '') + '</p>';
     if (n.repos.length) h += '<h3>In these projects</h3><ul>';
     for (const repo of n.repos) {
       const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
@@ -2582,14 +2611,15 @@ function detail() {
 const made = total => { if (state.ws || state.repo) return '';
   const madeUp = name => (WS.workspaces.find(w => w.key === wsOf(name)) || {}).constructed || FIXED.has(name);
   const madeZone = z => (WS.workspaces.find(w => w.key === (WS.of.Zone || {})[z.zone]) || {}).constructed || z.zone.endsWith('.example');
-  const k = nodes.filter(n => (n.repos.length || n.zones.length) && n.repos.every(madeUp) && n.zones.every(madeZone)).length;
+  const madeHeld = x => x.constructed || (WS.workspaces.find(w => w.key === (WS.of.Account || {})[x.account]) || {}).constructed;
+  const k = nodes.filter(n => (n.repos.length || n.zones.length || n.held.length) && n.repos.every(madeUp) && n.zones.every(madeZone) && n.held.every(madeHeld)).length;
   return !k ? '' : ` ${k === total ? 'All of them are' : `${k} of the ${total} ${k === 1 ? 'is' : 'are'}`} used only by constructed examples.`; };
 function panel() {
   const L = LENS[state.lens], count = { eu: 0, out: 0, unk: 0 };
   for (const n of nodes) count[nodeClass(n)]++;
   $('#w-note').innerHTML = Object.entries(LENS).map(([k, x]) => `<span${k === state.lens ? ' class="is"' : ' aria-hidden="true"'}>${esc(x.note)}</span>`).join('');
   const sw = c => `<i class="sw ${c === 'unk' && state.lens === 'runs' ? 'hollow' : ''}"></i>`;
-  $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${D.repos.length ? count[c] : '—'}</b><span>${sw(c)}${L.counted ? L.counted[i](count[c]) : L.labels[i]}</span></div>`).join('');
+  $('#w-stats').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<div class="stat ${c}"><b>${readAny() ? count[c] : '—'}</b><span>${sw(c)}${L.counted ? L.counted[i](count[c]) : L.labels[i]}</span></div>`).join('');
   $('#w-key').innerHTML = ['eu', 'out', 'unk'].map((c, i) => `<span class="${c}">${sw(c)}${L.labels[i]}</span>`).join('');
   document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lens === state.lens));
   const more = [];
@@ -2611,7 +2641,8 @@ function panel() {
   $('#w-sub').textContent = !total ? `No dependency has been read in ${scope}.`
     : L.known(known, total === 1 ? '1 dependency' : total + ' dependencies', scope) + (known ? `: ${count.eu} in the EU, ${count.out} outside it.` : '.') + (count.unk ? ' ' + L.rest(count.unk) : '') + made(total);
   // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
-  if (!D.repos.length) $('#w-sub').textContent = LIVE && !heard ? 'Reading the store: the first read has not come back yet.'
+  if (!D.repos.length && total && readAny()) $('#w-sub').textContent += ' No code has been read yet: what is drawn comes from connected accounts.';
+  if (!readAny()) $('#w-sub').textContent = LIVE && !heard ? 'Reading the store: the first read has not come back yet.'
     : 'Nothing has been read yet. ' + (LIVE && !have ? 'The store could not be read: see the next line.'
     : Object.keys(D.orgs).length ? 'This store holds what is known about providers, and no repository: nobody has looked at any code yet.' : 'This store holds no provider knowledge and no repository.');
   marks();
@@ -2656,7 +2687,9 @@ function panel() {
     return lens === 'signs' ? `${esc(signTarget(n.direct.op).name)}, ${esc(country(signCountry(n.direct.op)))}` : `${esc(ctrlTarget(n.direct.top).name)}, ${esc(country(ctrlCountry(n.direct.top)))}`;
   };
   $('#w-table').innerHTML = '<table><tr><th>Dependency</th><th>Projects</th><th>Runs in</th><th>Sign with</th><th>Controlled by</th><th>Named under</th></tr>' +
-    nodes.map(n => `<tr><td>${esc(n.service)}</td><td>${n.repos.length}${n.zones.length ? (n.repos.length ? '; ' : '') + 'the zone ' + esc(zonesSaid(n)) : ''}</td><td>${cell(n, 'runs')}</td><td>${cell(n, 'signs')}</td><td>${cell(n, 'controls')}</td><td>${cell(n, 'names')}</td></tr>`).join('') + '</table>';
+    nodes.map(n => `<tr><td>${esc(n.service)}</td><td>${[n.repos.length || !(n.zones.length || n.held.length) ? String(n.repos.length) : 'none in the code',
+      n.zones.length ? 'the zone ' + esc(zonesSaid(n)) : '',
+      n.held.length ? 'held in ' + esc(accountsSaid(n)) + ': ' + esc(both([...new Set(n.held.map(h => h.name))])) : ''].filter(Boolean).join('; ')}</td><td>${cell(n, 'runs')}</td><td>${cell(n, 'signs')}</td><td>${cell(n, 'controls')}</td><td>${cell(n, 'names')}</td></tr>`).join('') + '</table>';
   detail();
 }
 function setLens(lens) {
@@ -2687,7 +2720,7 @@ function choices() {
   $('#w-repo').innerHTML = `<option value="">All projects${state.ws ? ' (' + repos.length + ')' : ''}</option>` + repos.map(r => `<option value="${esc(r.name)}"${r.name === state.repo ? ' selected' : ''}>${esc(r.name)}${!state.ws && ((WS.workspaces.find(w => w.key === wsOf(r.name)) || {}).constructed || FIXED.has(r.name)) ? ' · constructed example' : ''}</option>`).join('');
   $('#w-ws').value = state.ws;
   const link = new URLSearchParams({ ...(state.ws ? { ws: state.ws } : {}), ...(state.repo ? { repo: state.repo } : {}) }).toString();
-  if (D.repos.length) SHELL.link({ ws: state.ws, repo: state.repo, lens: state.lens });
+  if (readAny()) SHELL.link({ ws: state.ws, repo: state.repo, lens: state.lens });
 }
 // everything on the page that comes from the data and from no choice: done once for a baked page, and again for each read
 function settle() {
@@ -2791,7 +2824,7 @@ function chooseDep() {
   const dep = new URLSearchParams(location.hash.slice(1)).get('dep'); if (!dep) return;
   const n = nodes.find(x => x.service === dep);
   if (n) state.pinned = { node: n.id };
-  if (n || D.repos.length) SHELL.link({ dep: '' });
+  if (n || readAny()) SHELL.link({ dep: '' });
 }
 function redraw() {
   choose(); choices(); build(); chooseDep();
