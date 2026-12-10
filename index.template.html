@@ -2608,7 +2608,8 @@ function detail() {
   box.innerHTML = h;
 }
 // With all workspaces read together, some dependencies are used only by repositories written for this project: said so.
-const made = total => { if (state.ws || state.repo) return '';
+// An investigation's page is one workspace, and its header already says when that is a constructed example.
+const made = total => { if (state.ws || state.repo || document.querySelector('meta[name="investigation"]')) return '';
   const madeUp = name => (WS.workspaces.find(w => w.key === wsOf(name)) || {}).constructed || FIXED.has(name);
   const madeZone = z => (WS.workspaces.find(w => w.key === (WS.of.Zone || {})[z.zone]) || {}).constructed || z.zone.endsWith('.example');
   const madeHeld = x => x.constructed || (WS.workspaces.find(w => w.key === (WS.of.Account || {})[x.account]) || {}).constructed;
@@ -2637,7 +2638,7 @@ function panel() {
   $('#w-more').hidden = !more.length; $('#w-more').innerHTML = more.map(x => `<p>${x}</p>`).join('');
   const chosen = WS.workspaces.find(w => w.key === state.ws);
   // the answer: what the lens can say, split inside and outside the EU, and for how many it cannot say anything
-  const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : 'all workspaces');
+  const total = nodes.length, known = count.eu + count.out, scope = state.repo || (chosen ? chosen.label : document.querySelector('meta[name="investigation"]') ? 'this workspace' : 'all workspaces');
   $('#w-sub').textContent = !total ? `No dependency has been read in ${scope}.`
     : L.known(known, total === 1 ? '1 dependency' : total + ' dependencies', scope) + (known ? `: ${count.eu} in the EU, ${count.out} outside it.` : '.') + (count.unk ? ' ' + L.rest(count.unk) : '') + made(total);
   // an empty store, one with provider knowledge only, or one not read yet: said in words, and the map draws what there is
@@ -2875,12 +2876,14 @@ const NAME = { mistral: 'Mistral', claude: 'Claude' }, first = meta ? meta.conte
 const read = (h = location.hash) => new URLSearchParams(String(h).replace(/^#/, ''));
 const same = (a, b) => { const x = read(a), y = read(b); x.delete('dep'); y.delete('dep'); x.sort(); y.sort(); return x.toString() === y.toString(); };
 const viewOf = h => h.get('view') === 'breaks' ? 'breaks' : 'where';
-const wsName = v => { if (!v) return 'every workspace';
+// an investigation's page is one workspace: Ask says "this workspace" there, and "every workspace" on the page that reads them all
+const WHOLE = document.querySelector('meta[name="investigation"]') ? 'this workspace' : 'every workspace';
+const wsName = v => { if (!v) return WHOLE;
   const o = [...document.querySelectorAll('#b-ws option, #w-ws option')].find(o => o.value === v);
   return o ? o.textContent.replace(/ · .*$/, '').replace(/ \(constructed example\)/, '') : v; };
 const scopeParts = (h = read()) => { const v = viewOf(h), p = [VIEW[v]];
   if (v === 'breaks' && h.get('org')) p.push(h.get('org'));
-  p.push(h.get('ws') ? wsName(h.get('ws')) : 'every workspace');
+  p.push(h.get('ws') ? wsName(h.get('ws')) : WHOLE);
   if (h.get('repo')) p.push(h.get('repo'));
   return p; };
 const pinned = () => (SHELL.pinned && SHELL.pinned[viewOf(read())]) || '';
@@ -2892,7 +2895,7 @@ const path = (before, after) => { const b = read(before), a = read(after), v = v
   const part = (key, text) => out.push(b.get(key) !== a.get(key) || (key === 'view' && viewOf(b) !== v) ? `<b>${esc(text)}</b>` : `<span>${esc(text)}</span>`);
   part('view', VIEW[v]);
   if (v === 'breaks' && a.get('org')) part('org', a.get('org'));
-  part('ws', a.get('ws') ? wsName(a.get('ws')) : 'every workspace');
+  part('ws', a.get('ws') ? wsName(a.get('ws')) : WHOLE);
   if (a.get('repo')) part('repo', a.get('repo'));
   return out.join('<i>·</i>'); };
 // the view's own answer: its first sentence, without the line under it
