@@ -127,7 +127,13 @@ constructed label. No real logos are used.
   names: "In an account" in the answer, the numbers, the panel, the table and `queries.py --only what-if`.
   For Amazon, the bucket (no file names it) and the profile (six regions where the code names one); for
   Anthropic, the profile, through Claude models. What no file names belongs to the account, so it is left
-  out when one project is chosen. The map does not draw account reads yet.
+  out when one project is chosen.
+- Where it runs draws what any connected account holds in a region it names (`map.py`, `HELD`): the bucket in
+  us-east-1, the profile in its six regions, and the Fly.io and Vercel reads' machines and projects. Each joins the
+  pin of its service and region, beside what the code says, with a "Held in a connected account" section; a pin
+  only an account places has a solid outline and its own line in the key. A project sees only what the read joins
+  to it. With an account read and no code yet, the headline counts it and says no code has been read. On the main
+  store this adds two pins from the real reads: Fly.io in Amsterdam and Vercel in Northern Virginia.
 - `connectors.toml` keeps AWS `declined`, with the owner's words. A comment above the state says a reader
   exists and has read only the simulated AWS.
 

@@ -22,6 +22,7 @@ import blast  # noqa: E402
 import github  # noqa: E402
 import investigations as inv  # noqa: E402
 import lead  # noqa: E402
+import map as map_page  # noqa: E402
 import queries  # noqa: E402
 import relate  # noqa: E402
 import sim  # noqa: E402
@@ -226,6 +227,42 @@ class Workspace(unittest.TestCase):
             self.assertEqual(queries.held(conn, "Amazon", "2026-12-10", repo="praxanto-booking"), [])
         finally:
             conn.close()
+
+    def test_where_it_runs_draws_what_the_account_holds(self) -> None:
+        conn = relate.connect(str(self.store), read_only=True)
+        try:
+            held = [dict(r) for r in conn.execute(map_page.HELD)]
+            chains = {dict(r)["service"] for r in conn.execute(map_page.CHAINS)}
+        finally:
+            conn.close()
+        aws_held = [h for h in held if h["provider"] == "AWS"]
+        self.assertEqual(sorted({(h["name"], h["rel"], h["service"]) for h in aws_held}),
+                         [("praxanto-assistant", "RUNS_IN", "Amazon Bedrock"), ("praxanto-exports", "STORES_IN", "AWS")])
+        bucket = next(h for h in aws_held if h["name"] == "praxanto-exports")
+        self.assertEqual((bucket["code"], bucket["place"], bucket["repos"]), ("us-east-1", "Northern Virginia", []))
+        profile = sorted((h["code"], h["repos"]) for h in aws_held if h["name"] == "praxanto-assistant")
+        self.assertEqual([c for c, _ in profile], ["eu-central-1", "eu-north-1", "eu-south-1", "eu-south-2", "eu-west-1", "eu-west-3"])
+        self.assertTrue(all(r == ["praxanto-assistant"] for _, r in profile), "joined to the code by name, in every region")
+        self.assertTrue(any(h["provider"] == "Fly.io" for h in held), "the saved Fly.io read's machines are drawn too")
+        self.assertLessEqual({"AWS", "Amazon Bedrock"}, chains)
+
+    def test_an_account_read_alone_is_drawn_before_any_code(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        meta = inv.start_sim(tmp, "judge", "praxanto")
+        inv.attach(tmp, "judge", meta["id"], "aws")
+        inv.follow(tmp, "judge", meta["id"], "account:aws:444455556666")
+        conn = relate.connect(str(inv.store_of(tmp / meta["id"], meta)), read_only=True)
+        try:
+            held = [dict(r) for r in conn.execute(map_page.HELD)]
+            chains = {dict(r)["service"] for r in conn.execute(map_page.CHAINS)}
+            repos = [dict(r) for r in conn.execute(map_page.REPOS)]
+        finally:
+            conn.close()
+        self.assertEqual(repos, [])
+        self.assertEqual(len(held), 7)  # the bucket, and the profile in six regions
+        self.assertTrue(all(h["repos"] == [] and h["constructed"] for h in held))
+        self.assertLessEqual({"AWS", "Amazon Bedrock"}, chains, "so the pins have a company behind them")
 
     def test_a_replay_gives_the_same_store_with_no_fake(self) -> None:
         out, was = Path(self.tmp) / "replay.live", list(sim._at)
