@@ -62,7 +62,12 @@ class Facts(unittest.TestCase):
     def test_reaches_is_narrowed_to_the_scope(self) -> None:
         scope = ask.Scope(FACTS, HERE)
         amazon = ask.reaches(scope, "aws")  # a service's name means its operator
-        self.assertEqual((amazon["organisation"], amazon["reached_here"], amazon["through"]), ("Amazon", True, ["Supabase"]))
+        self.assertEqual((amazon["organisation"], amazon["reached_here"], amazon["through"]), ("Amazon", True, {"booking": ["Supabase"]}))
+        billing = ask.Scope(FACTS, {**HERE, "repo": "billing"})
+        self.assertEqual(ask.reaches(billing, "Mystery")["through"], {"billing": ["Mystery API (candidate only)"]})
+        listed = {o["organisation"]: o for o in ask.organisations(ask.Scope(FACTS, {**HERE, "repo": ""}))["organisations"]}
+        self.assertEqual((listed["Amazon"]["incorporated_in"], listed["Amazon"]["in_the_eu"]), ("US", False))
+        self.assertEqual((listed["Mystery"]["incorporated_in"], listed["Mystery"]["only_through_candidates"]), ("not known yet", True))
         microsoft = ask.reaches(scope, "Microsoft")
         self.assertEqual((microsoft["reached_here"], microsoft["other_workspaces_that_reach_it"]), (False, ["Fun"]))
         self.assertIn("Amazon", ask.reaches(scope, "Amazn")["closest"])
@@ -144,6 +149,10 @@ class Questions(unittest.TestCase):
         moves = ask.next_moves(ask.Scope(FACTS, HERE, frontier=[{"move": "follow", "kind": "repo", "why": "listed"}]))
         self.assertEqual(moves["next"][0]["move"], "follow")
 
+    def test_a_long_answer_is_cut_after_a_whole_sentence(self) -> None:
+        self.assertEqual(ask.within("One. Two two. Three three three.", 18), "One. Two two.")
+        self.assertEqual(ask.within("short", 18), "short")
+
     def test_a_sentence_with_a_number_no_tool_returned_is_dropped(self) -> None:
         self.assertEqual(ask.checked_numbers("Two projects reach it. In fact 7 do. eu-west-3 is one.", "eu-west-3 and 2"),
                          "Two projects reach it. eu-west-3 is one.")
@@ -159,6 +168,8 @@ class Turn(unittest.TestCase):
         self.assertEqual((done["text"], done["patch"], done["offer"]), ("This is what reaches Amazon.", {"org": "Amazon"}, None))
         told = json.loads(model.seen[1][-1]["content"])
         self.assertIn("Amazon", told["refused"][0])
+        shown = json.loads(model.seen[2][-1]["content"])  # what show() puts on screen comes back with its facts
+        self.assertEqual(shown["what_it_shows"]["reaches"]["through"], {"booking": ["Supabase"]})
         first = model.seen[0]
         self.assertIn("On screen now: What breaks · organisation Supabase, Inc.", first[0]["content"])
         self.assertEqual([m["role"] for m in first[1:]], ["user", "assistant", "user"])

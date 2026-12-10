@@ -109,7 +109,10 @@ class Mistral:
         except (urllib.error.URLError, TimeoutError) as error:
             raise Refused(f"Mistral did not answer: {error}") from None
         choice = (answer.get("choices") or [{}])[0]
-        return {"message": choice.get("message") or {}, "finish": choice.get("finish_reason"), "usage": answer.get("usage") or {}}
+        message = dict(choice.get("message") or {})
+        if isinstance(message.get("content"), list):  # some models answer in parts (thinking, then text): the text is kept
+            message["content"] = "".join(c.get("text") or "" for c in message["content"] if isinstance(c, dict) and c.get("type") == "text")
+        return {"message": message, "finish": choice.get("finish_reason"), "usage": answer.get("usage") or {}}
 
 
 class Claude:

@@ -58,6 +58,10 @@ the EU, use what_if() and answer in words; show view=where with lens=controls wh
 known, runs_in() for places, who_controls() for ownership and country, next_moves() for what to look at next.
 - Reaching an organisation means some code depends on it, through the chain shown; never say a project would stop \
 entirely, or that it is safe.
+- Answer from a tool's whole result. Never conclude about organisations, projects or places you did not look up: \
+organisations() gives every organisation reached in scope with its country, in one call.
+- Say when a link is only a candidate (marked "candidate only"): the documents name it and the code does not confirm it.
+- At most three sentences, however much the tools return: the view and the evidence carry the detail.
 - State a number only as a tool returned it. Never call anything "sovereign". Where nothing was found, say that \
 nothing scanned so far reaches it, never that nothing does. A candidate is a provider the documents name and the \
 code does not confirm: say so.
@@ -157,6 +161,26 @@ def reachers(answer: dict) -> dict[str, set[str]]:
     return found
 
 
+def candidate_only(answer: dict) -> dict[str, set[str]]:
+    """For each project, the services through which it reaches an organisation only by a candidate: a provider the
+    documents name and nothing in the code confirms."""
+    confirmed: dict[tuple[str, str], bool] = {}
+    for kind in ("rows", "deploys", "fronts", "regions"):
+        for r in answer.get(kind) or []:
+            if r.get("repo"):
+                key = (r["repo"], (r.get("chain") or [None])[0] or r.get("service"))
+                confirmed[key] = confirmed.get(key, False) or not r.get("candidate")
+    out: dict[str, set[str]] = {}
+    for (repo, via), ok in confirmed.items():
+        if not ok:
+            out.setdefault(repo, set()).add(via)
+    return out
+
+
+def marked(via, candidates: set) -> list[str]:
+    return sorted(f"{v} (candidate only)" if v in candidates else v for v in via if v)
+
+
 def closest(name: str, names) -> list[str]:
     names = list(names)
     lower = {n.lower(): n for n in names}
@@ -227,11 +251,17 @@ class Scope:
 def organisations(scope: Scope) -> dict:
     here = in_scope(scope.data, scope.ws, scope.repo)
     out = []
+    eu = set(scope.data.get("eu") or [])
     for org, answer in sorted((scope.data.get("answers") or {}).items()):
         projects = sorted(set(reachers(answer)) & here)
         if projects:
-            out.append({"organisation": org, "projects": projects[:12], "more_projects": max(0, len(projects) - 12)})
-    return {"scope": scope.words(), "organisations": out}
+            code = incorporated(scope.data, org)
+            cands = candidate_only(answer)
+            out.append({"organisation": org, "incorporated_in": code or "not known yet", "in_the_eu": (code in eu) if code else None,
+                        "projects": projects[:12], "more_projects": max(0, len(projects) - 12),
+                        "only_through_candidates": all(set(reachers(answer)[p]) <= cands.get(p, set()) for p in projects)})
+    return {"scope": scope.words(), "organisations": out,
+            "note": "Every organisation code in scope reaches, with its country of incorporation: answer from the whole list."}
 
 
 def reaches(scope: Scope, name: str) -> dict:
@@ -251,8 +281,9 @@ def reaches(scope: Scope, name: str) -> dict:
         if w["key"] != scope.ws and set(by) & set(w["repos"]):
             elsewhere.append(w["label"])
     in_ws = sorted(set(by) & in_scope(data, scope.ws, "")) if scope.repo else here
+    cands = candidate_only(answer)
     return {"organisation": org, "reached_here": bool(here), "projects_here": here[:12],
-            "through": sorted({s for p in here for s in by[p]})[:8],
+            "through": {p: marked(by[p], cands.get(p, set())) for p in here[:12]},
             "reached_in_this_workspace_by_other_projects": [p for p in in_ws if p not in here][:8] if scope.repo else [],
             "other_workspaces_that_reach_it": elsewhere}
 
@@ -297,9 +328,11 @@ def what_if(scope: Scope, organisations=None, country: str = "", outside_eu: boo
     here = in_scope(data, scope.ws, scope.repo)
     hit: dict[str, dict[str, list[str]]] = {}
     for o in dark:
-        for project, via in reachers((data.get("answers") or {}).get(o) or {}).items():
+        answer = (data.get("answers") or {}).get(o) or {}
+        cands = candidate_only(answer)
+        for project, via in reachers(answer).items():
             if project in here:
-                hit.setdefault(project, {})[o] = sorted(via)
+                hit.setdefault(project, {})[o] = marked(via, cands.get(project, set()))
     unknown_here = sorted(o for o in unknown if set(reachers((data.get("answers") or {}).get(o) or {})) & here)
     return {"asked": asked, "dark": dark[:30], "not_in_graph": not_in_graph,
             "projects_in_scope": len(here), "projects_reached": len(hit),
@@ -404,6 +437,15 @@ def next_moves(scope: Scope) -> dict:
                                                    for e in scope.frontier[:8]]}
 
 
+def within(text: str, limit: int) -> str:
+    """At most `limit` characters, cut after a whole sentence."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:end + 1] if end > 0 else cut.rsplit(" ", 1)[0] + "…"
+
+
 NUMBER = re.compile(r"(?<![\w-])\d+(?:[.,]\d+)?(?![\w-])")
 
 
@@ -478,6 +520,18 @@ def check(scope: Scope, patch: dict) -> tuple[dict, list[str]]:
     return ok, refused
 
 
+def shows(scope: Scope, ok: dict) -> dict:
+    """The facts behind what a show() puts on screen, in the scope it leaves: so the sentence about it needs no look
+    the model skipped. An organisation: what reaches it; a dependency: who runs it."""
+    after = Scope(scope.data, {**scope.link(), **ok}, "", scope.where, scope.frontier)
+    out = {"scope": after.words().split(" Workspaces:")[0]}
+    if after.view == "breaks" and after.org:
+        out["reaches"] = reaches(after, after.org)
+    if ok.get("dep"):
+        out["dependency"] = who_controls(after, ok["dep"])
+    return out
+
+
 def offer(scope: Scope, org: str, shown: dict | None) -> dict | None:
     """When code in scope does not reach an organisation that code elsewhere does: a way to show it more widely,
     which the reader chooses. Nothing widens unless it is pressed."""
@@ -547,6 +601,8 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
                 asked_about = result.get("organisation") or asked_about
             elif name == "what_if":
                 result = what_if(scope, args.get("organisations"), str(args.get("country") or ""), bool(args.get("outside_eu")))
+                if len(result.get("dark") or []) == 1 and args.get("organisations"):
+                    asked_about = result["dark"][0]
             elif name == "runs_in":
                 result = runs_in(scope, str(args.get("place") or ""))
             elif name == "who_controls":
@@ -563,7 +619,8 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
                 if ok and not refused:
                     shown = {**(shown or {}), **ok}
                     asked_about = ok.get("org") or asked_about
-                    result = {"shown": ok, "note": "The page draws this when you answer. Say what it shows, in a sentence or two."}
+                    result = {"shown": ok, "what_it_shows": shows(scope, ok),
+                              "note": "The page draws this when you answer. Say what it shows, from what_it_shows only."}
                 else:
                     result = {"refused": refused or ["nothing to change"], "would_have_shown": ok}
                     if "org" in args and args.get("org"):
@@ -573,7 +630,7 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
             said += " " + json.dumps(result, ensure_ascii=False, default=str)
             messages.append({"role": "tool", "name": name or "unknown", "tool_call_id": call.get("id") or f"c{n}.{i}",
                              "content": json.dumps(result, ensure_ascii=False, default=str)})
-    text = checked_numbers(re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", text or "")).strip(), said)[:SAID]
+    text = within(checked_numbers(re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", text or "")).strip(), said), SAID)
     if not text or re.search(r"\bsovereign", text, re.IGNORECASE):  # a product rule the model was told; code keeps it
         text = "The view shows the answer." if shown else "There is no answer to show for that here."
     return {"text": text, "patch": shown, "offer": offer(scope, asked_about, shown) if asked_about else None,
