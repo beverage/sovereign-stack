@@ -1,0 +1,2 @@
+# Written by the resolver (resolve/__init__.py): saved public DNS reads, not code. The scan does not read them.
+resolve/reads/*.json linguist-generated

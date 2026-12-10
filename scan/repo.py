@@ -8,6 +8,7 @@ region code given to a region setting (AWS_REGION=eu-west-3), kept only when it 
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -34,7 +35,9 @@ FLY_APP = re.compile(r"""^\s*app\s*=\s*["']([\w-]+)["']""", re.MULTILINE)
 # product the way tests are. Recognised by path only, like tests; the links stay in the graph.
 PROBE_PATH = re.compile(r"(^|/)(bench|benchmarks?|spikes?|probes?|[^/]+[-_]spike)/"
                         r"|(^|/)(probe|spike|bench)[-_.][^/]+$|[-_](probe|spike|bench)\.[a-z]+$")
-TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|e2e)/|\.(test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.py$")
+# Fixtures and test data are part of the tests: a fixture can be a whole example project, and its providers are not
+# the repository's own.
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|e2e|fixtures?|__fixtures__|testdata)/|\.(test|spec)\.[a-z]+$|(^|/)test_[^/]+\.py$|_test\.py$")
 
 ASSIGN = re.compile(r"^\s*(#\s*)?(?:export\s+)?([A-Z][A-Z0-9_]{2,})=(.*)$")
 VALUE_HOST = re.compile(r"://(?:[^@/\s]*@)?\[?([A-Za-z0-9.:-]+?)\]?(?::\d+)?(?:[/?#\s]|$)")
@@ -141,6 +144,31 @@ def walk(root: Path):
             if path.is_symlink() or is_real_env_file(name):
                 continue
             yield path
+
+
+def marked_not_its_own(root: Path) -> list[str]:
+    """The patterns the repository's own .gitattributes marks linguist-generated or linguist-vendored, as GitHub's
+    language statistics read them: output a tool wrote, or a copy of someone else's code. They are not read, as
+    vendor/ and dist/ are not."""
+    patterns = []
+    for line in (_read(root / ".gitattributes") or "").splitlines():
+        parts = line.split()
+        if parts and not parts[0].startswith("#") and any(
+                a in ("linguist-generated", "linguist-vendored", "linguist-generated=true", "linguist-vendored=true") for a in parts[1:]):
+            patterns.append(parts[0])
+    return patterns
+
+
+def is_marked(rel: str, patterns: list[str]) -> bool:
+    """Whether a path matches one of those patterns: one with a slash from the root, one without by its name."""
+    for pattern in patterns:
+        if "/" in pattern.rstrip("/"):
+            pattern = pattern.lstrip("/")
+            if fnmatch.fnmatchcase(rel, pattern) or (pattern.endswith("/**") and rel.startswith(pattern[:-2])):
+                return True
+        elif fnmatch.fnmatchcase(rel.rsplit("/", 1)[-1], pattern):
+            return True
+    return False
 
 
 def _read(path: Path, limit: int = MAX_SOURCE_BYTES) -> str | None:
@@ -336,7 +364,8 @@ def scan_repo(root: Path, seed: Seed) -> RepoFacts:
     facts = RepoFacts(name=root.name)
     facts.commit, facts.url = _git_identity(root)
 
-    paths = [(p, p.relative_to(root).as_posix()) for p in walk(root)]
+    not_its_own = marked_not_its_own(root)
+    paths = [(p, rel) for p in walk(root) if not is_marked(rel := p.relative_to(root).as_posix(), not_its_own)]
     manifest_dirs = {
         str(Path(rel).parent) for p, rel in paths
         if p.name in MANIFESTS or reader_for(p.name) is not None
