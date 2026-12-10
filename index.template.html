@@ -479,6 +479,22 @@
   .ask-act:hover:not(:disabled) { background: color-mix(in srgb, var(--eu) 16%, transparent); }
   .ask-act:disabled { opacity: .55; cursor: default; }
   .ask-fail { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--out); border-radius: 8px; }
+  /* a move, made by code, as a card: chosen by the agent ("run") or named in the chat ("follow X") */
+  .ask-cards { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .ask-card { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; line-height: 1.45; }
+  .ask-card .mv { display: flex; gap: 8px; align-items: baseline; }
+  .ask-card .id { flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--text-2); }
+  .ask-card .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ask-card .grew { flex: none; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ask-card :is(.found, .why) { margin: 3px 0 0; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+  .ask-card.refused { border-color: var(--out); }
+  .ask-card.new { animation: ask-card-in .28s ease-out; }
+  @keyframes ask-card-in { from { opacity: 0; transform: translateY(4px); } }
+  @media (prefers-reduced-motion: reduce) { .ask-card.new { animation: none; } }
+  .ask-ended { margin: 8px 0 0; font-size: 12.5px; color: var(--text-2); }
+  .ask-choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+  .ask-choices button { font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 16px; padding: 3px 10px; cursor: pointer; text-align: left; }
+  .ask-choices button:hover { border-color: var(--text-2); }
   .ask-fail p { margin: 0; }
   .ask-fail .ask-act { margin-top: 8px; }
   .ask-start { padding: 12px 0 6px; }
@@ -860,6 +876,7 @@ let entries = null, version = '', busy = false, following = '', said = null, tro
 let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
 let bring = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), and whether its field is open
 let shelf = null, connecting = '';  // a simulated workspace's connectors, and the one being connected
+let told = false;  // whether the chat has heard of the agent's run here yet
 const open = { moves: true, questions: false, agent: true, connectors: true };  // which folds are open, kept across each drawing
 const target = e => e.id.slice(e.id.indexOf(':') + 1);
 const evidence = list => { list = list || [];
@@ -954,10 +971,12 @@ async function load() {
     if (r.entries) { const moved = !!version; entries = r.entries; version = r.version; draw(false); if (moved) dispatchEvent(new Event('shell:poke')); }
     else if (busy !== was || changed || plugged || (trouble && entries === null)) draw(false);
     if (changed && run && !run.running && run.ended) SHELL.say(SHELL.view, `The agent stopped: ${run.ended}.`);
+    if (changed || !told) { told = true; dispatchEvent(new CustomEvent('grow:run', { detail: run })); }
   } else if (entries === null) draw(false);
 }
 async function follow(id) {
-  const e = (entries || []).find(x => x.id === id); if (!e || following) return;
+  const e = (entries || []).find(x => x.id === id); if (!e) return { refused: 'That move is not on the frontier now.' };
+  if (following) return { refused: `A move is being made: ${following}. Wait for it.` };
   following = id; said = { text: `Making the move: ${(e.github ? 'Download and scan' : DO[e.move] || e.move).toLowerCase()} ${target(e)}.` +
     (e.github ? ' A download can take up to a minute.' : '') }; draw(false);
   SHELL.say(SHELL.view, said.text);
@@ -980,6 +999,7 @@ async function follow(id) {
   SHELL.say(SHELL.view, said.text);
   version = ''; await load(); draw(true);
   dispatchEvent(new Event('shell:poke'));  // both views read the store again now
+  return r;
 }
 async function connect(provider) {
   const c = (shelf || []).find(x => x.provider === provider); if (!c || connecting) return;
@@ -1002,7 +1022,16 @@ async function agent(what) {
   else if (what === 'start') { said = null; open.agent = true; SHELL.say(SHELL.view, `The agent, ${r.model}, is choosing the moves${r.yours ? ', on your key' : ''}.`); }
   else SHELL.say(SHELL.view, 'The agent stops before its next choice.');
   await load(); draw(false);
+  return r;
 }
+// What the chat may ask of this panel (the Ask script): the moves on the frontier, one move, and the agent.
+// The chat makes no move of its own: "run" and "follow X" are these same buttons.
+window.GROW = {
+  moves: () => (entries || []).filter(e => e.follow && !e.searched).map(e => ({ id: e.id, target: target(e), move: e.move, github: !!e.github,
+    words: `${e.github ? 'Download and scan' : DO[e.move] || e.move} ${target(e)}` })),
+  run: () => run, budget: () => budget, follow, agent,
+  did: (move, github) => github ? 'downloaded and scanned the repository' : DID[move] || move,
+};
 boxes.forEach(box => {
   box.addEventListener('click', ev => { const b = ev.target.closest('button[data-id]'); if (b && !b.disabled) follow(b.dataset.id);
     const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent);
@@ -2837,7 +2866,24 @@ const path = (before, after) => { const b = read(before), a = read(after), v = v
 const viewSays = v => { const el = document.getElementById(v === 'breaks' ? 'b-answer' : 'w-sub'); if (!el) return '';
   const c = el.cloneNode(true); c.querySelectorAll('.also').forEach(x => x.remove()); return c.textContent.trim(); };
 const suggestions = () => { const h = read(), here = h.get('repo') || (h.get('ws') ? wsName(h.get('ws')) : 'these projects');
-  return ['What if Amazon goes dark?', 'What if every US company cut us off?', `Why does ${here} reach Google?`, "What don't we know yet?"]; };
+  return [...(GROW && GROW.moves().length ? ['run'] : []), 'What if Amazon goes dark?', 'What if every US company cut us off?', `Why does ${here} reach Google?`, "What don't we know yet?"]; };
+
+// "run", "keep going", "stop" and "follow X" are orders, not questions: in a workspace they go to the panel's own
+// buttons (window.GROW), and code makes every move. Anything else is a question for Ask, which makes none.
+const GROW = window.GROW || null;
+const order = text => { const s = text.trim().replace(/[.!]+$/, ''), l = s.toLowerCase().replace(/\s+/g, ' ');
+  if (/^(run|go|start|let the agent choose|keep going|go on|continue)$/.test(l)) return { kind: 'run' };
+  if (/^stop( the agent)?$/.test(l)) return { kind: 'stop' };
+  const f = s.match(/^follow\s+(.+)$/i); return f ? { kind: 'follow', what: f[1].trim() } : null; };
+const cap = w => w ? w[0].toUpperCase() + w.slice(1) : w;
+// what a move found, less the repository it was made on: "Scanned praxanto/praxanto-web" needs no "found praxanto-web"
+const foundOn = (found, target) => (found || []).filter(f => !String(target || '').endsWith('/' + f) && f !== target);
+// a card: from one of the agent's turns, or from a move made by "follow X"
+const fromTurn = x => x.move ? { id: x.move, what: cap(GROW.did(x.kind)) + ' ' + (x.target || x.entry || ''), nodes: x.nodes,
+    found: x.nothing ? 'found nothing' : foundOn(x.found, x.target).length ? 'found ' + foundOn(x.found, x.target).join(', ') : '', why: x.reason }
+  : { refused: true, what: `Asked for ${x.entry || 'nothing'}`, found: 'refused: ' + x.refused };
+const fromMove = r => ({ id: r.id, what: cap(GROW.did(r.move, r.github)) + ' ' + r.target, nodes: [r.before.nodes, r.after.nodes],
+  found: r.nothing ? 'found nothing' + (r.note ? ': ' + r.note : '') : foundOn(r.found, r.target).length ? 'found ' + foundOn(r.found, r.target).join(', ') : '' });
 
 const KEY = 'ask:' + location.pathname;
 let turns = [];
@@ -2850,12 +2896,23 @@ const draw = () => {
   clear.hidden = !turns.length;
   openBtn.hidden = !turns.length || dock.dataset.open === 'true';
   openBtn.textContent = turns.length === 1 ? '1 answer' : turns.length + ' answers';
-  if (!turns.length) { log.innerHTML = `<div class="ask-start"><p>Ask about what is on screen: what breaks, where it runs, who controls it, why, and what is not known yet. The answer can change the view.</p><ul>${
+  if (!turns.length) { log.innerHTML = `<div class="ask-start">${GROW ? '<p>Type <b>run</b> to let the agent grow the graph, or <b>follow</b> and a name to make one move.</p>' : ''}<p>Ask about what is on screen: what breaks, where it runs, who controls it, why, and what is not known yet. The answer can change the view.</p><ul>${
     suggestions().map(s => `<li><button type="button" data-ask="${esc(s)}">${esc(s)}</button></li>`).join('')}</ul>` +
     `<p class="ask-note">Your question and what is on screen are sent to ${esc(NAME[first] === 'Claude' ? 'Anthropic' : 'Mistral AI')} to answer. Nothing is kept on this server.</p></div>`; return; }
   log.innerHTML = turns.map((t, i) => {
     let body = '';
+    const choices = t.choices && t.choices.length ? `<div class="ask-choices">${t.choices.map(c => `<button type="button" data-ask="follow ${esc(c)}">follow ${esc(c)}</button>`).join('')}</div>` : '';
+    const card = (c, j) => `<li class="ask-card${c.refused ? ' refused' : ''}${t.newFrom >= 0 && j >= t.newFrom ? ' new' : ''}"><div class="mv">${c.id ? `<span class="id">${esc(c.id)}</span>` : ''}` +
+      `<span class="what">${esc(c.what)}</span>${c.nodes ? `<span class="grew">${c.nodes[0]} → ${c.nodes[1]} nodes</span>` : ''}</div>` +
+      (c.found ? `<p class="found">${esc(c.found)}</p>` : '') + (c.why ? `<p class="why">“${esc(c.why)}”</p>` : '') + '</li>';
     if (t.state === 'wait') body = `<p class="ask-wait">${esc(t.step)}</p>`;
+    else if (t.kind === 'order' && t.state === 'failed') body = `<div class="ask-fail"><p>${esc(t.failed)}</p></div>${choices}`;
+    else if (t.kind === 'order') {
+      body = `<p class="ask-a">${esc(t.text)}</p>` + (t.cards && t.cards.length ? `<ol class="ask-cards">${t.cards.map(card).join('')}</ol>` : '') +
+        (t.live ? '<p class="ask-wait">Choosing the next move…</p>' : '') +
+        (t.ended ? `<p class="ask-ended">Stopped: ${esc(t.ended)}. ${t.made} ${t.made === 1 ? 'move' : 'moves'}${t.tokens ? `, ${Number(t.tokens).toLocaleString()} tokens` : ''}.</p>` : '') +
+        `<p class="ask-by-line">${esc(t.by)}</p>`;
+    }
     else if (t.state === 'failed') body = `<div class="ask-fail"><p>${esc(t.failed)} Nothing on screen changed.</p>` +
       (t.retry ? `<button type="button" class="ask-act" data-retry="${i}"${busy ? ' disabled' : ''}>Ask ${esc(NAME[t.retry])} instead</button>` : '') + '</div>';
     else {
@@ -2868,9 +2925,9 @@ const draw = () => {
       if (t.offer && !t.acted) body += `<button type="button" class="ask-act" data-act="${i}">${esc(t.offer.label)}</button>`;
       body += `<p class="ask-by-line">${esc(t.by)}</p>`;
     }
-    return `<article class="ask-turn"><p class="ask-q">${esc(t.q)}</p><p class="ask-asked">asked on ${esc(t.asked)}</p>${body}</article>`;
+    return `<article class="ask-turn"><p class="ask-q">${esc(t.q)}</p><p class="ask-asked">${t.kind === 'order' ? 'said' : 'asked'} on ${esc(t.asked)}</p>${body}</article>`;
   }).join('');
-  fresh = -1;
+  fresh = -1; turns.forEach(t => { delete t.newFrom; });
 };
 const bottom = () => requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
 const measure = () => requestAnimationFrame(() => {
@@ -2894,7 +2951,7 @@ const apply = (t, patch) => {
 const run = async (t, model) => {
   busy = true; dock.classList.add('busy'); t.state = 'wait'; t.step = 'Reading what is on screen…'; draw(); bottom();
   const step = setTimeout(() => { if (t.state === 'wait') { t.step = NAME[model] + ' is answering…'; draw(); } }, 600);
-  const history = turns.filter(x => x !== t && x.state === 'done').slice(-6).map(x => ({ q: x.q, a: x.text }));
+  const history = turns.filter(x => x !== t && x.state === 'done' && x.kind !== 'order').slice(-6).map(x => ({ q: x.q, a: x.text }));
   let r = null, status = 0;
   try {
     const res = await fetch('ask', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(model === 'mistral' ? VISITOR.headers() : {}) },
@@ -2912,10 +2969,69 @@ const run = async (t, model) => {
   keep(); draw(); bottom();
 };
 
+const settle = (t, failed, text) => { busy = false; dock.classList.remove('busy');
+  if (failed) Object.assign(t, { state: 'failed', failed }); else Object.assign(t, { state: 'done', text });
+  keep(); draw(); bottom(); };
+const carry = async (t, o) => {
+  t.kind = 'order'; t.by = 'Each move made and checked by code';
+  busy = true; dock.classList.add('busy'); t.state = 'wait'; draw(); bottom();
+  const now = GROW.run(), moves = GROW.moves();
+  if (o.kind === 'stop') {
+    if (!now || !now.running) return settle(t, 'The agent is not choosing moves now.');
+    t.step = 'Stopping the agent…'; draw();
+    const r = await GROW.agent('stop');
+    return settle(t, r.refused, 'The agent stops before its next choice. Its moves so far stay in the graph.');
+  }
+  if (now && now.running) {
+    if (o.kind === 'follow') return settle(t, 'The agent is choosing moves now. Say stop first, or wait for it to finish.');
+    Object.assign(t, { live: true, started: now.started, by: `Chosen by ${now.model} · each move made and checked by code` });
+    return settle(t, null, `The agent is already choosing: ${now.moves} of ${now.budget} moves made. Its moves follow here.`);
+  }
+  if (!moves.length) return settle(t, 'Nothing on the frontier to follow yet. Connect a provider in the panel: each one adds a place to start.');
+  if (o.kind === 'run') {
+    t.step = 'Starting the agent…'; draw();
+    const r = await GROW.agent('start');
+    if (r.refused) return settle(t, r.refused);
+    Object.assign(t, { live: true, cards: [], by: `Chosen by ${r.model}${r.yours ? ', on your key' : ''} · each move made and checked by code` });
+    return settle(t, null, `${r.model} chooses up to ${GROW.budget()} moves, one at a time. Code makes each one and checks it; the views grow as it goes.`);
+  }
+  // follow X: the one move on the frontier that X names
+  const w = o.what.toLowerCase().replace(/^the\s+/, '');
+  let hit = moves.filter(m => m.target.toLowerCase() === w || m.id.toLowerCase() === w);
+  if (!hit.length) hit = moves.filter(m => m.target.toLowerCase().includes(w) || m.words.toLowerCase().includes(w));
+  if (hit.length !== 1) { t.choices = (hit.length ? hit : moves).slice(0, 6).map(m => m.target);
+    return settle(t, hit.length ? `“${o.what}” names ${hit.length} moves on the frontier. Say which:`
+                                : `Nothing on the frontier matches “${o.what}”. The moves to follow now:`); }
+  t.step = `Making the move: ${hit[0].words.toLowerCase()}…` + (hit[0].github ? ' A download can take up to a minute.' : ''); draw();
+  const r = await GROW.follow(hit[0].id);
+  if (r.refused) return settle(t, r.refused);
+  t.cards = [fromMove(r)]; t.newFrom = 0;
+  const opened = (r.new || []).filter(id => !id.startsWith('question:')).length;
+  settle(t, null, `Done. The graph went from ${r.before.nodes} to ${r.after.nodes} nodes` + (opened ? `, and ${opened} new ${opened === 1 ? 'move' : 'moves'} can be followed.` : '.'));
+};
+// the agent's run, as the panel hears it: its moves become the cards of the turn that started it
+addEventListener('grow:run', e => {
+  const r = e.detail, t = [...turns].reverse().find(x => x.live); if (!t) return;
+  if (r && !t.started && r.running) t.started = r.started;
+  if (!r || (t.started && r.started !== t.started)) { t.live = false; t.ended = t.ended || 'the run is no longer known on this page'; t.made = t.made || 0; }
+  else {
+    const before = (t.cards || []).length;
+    t.cards = r.turns.filter(x => x.tool === 'follow').map(fromTurn);
+    if (t.cards.length > before) t.newFrom = before;  // the cards just in are drawn arriving
+    t.made = r.moves; t.tokens = r.tokens;
+    if (!r.running) { t.live = false; t.ended = r.ended; }
+  }
+  keep(); draw(); if (dock.dataset.open === 'true') bottom();
+});
+
 const ask = text => {
   text = text.trim(); if (!text || busy) return;
-  const t = { q: text, asked: scopeParts().join(' · '), at: location.hash, pinned: pinned() };
-  turns.push(t); q.value = ''; grow(); setOpen(true); run(t, first);
+  const t = { q: text, asked: scopeParts().join(' · '), at: location.hash, pinned: pinned() }, o = order(text);
+  turns.push(t); q.value = ''; grow(); setOpen(true);
+  if (o && GROW) return carry(t, o);
+  if (o) { Object.assign(t, { kind: 'order', state: 'failed', failed: 'Moves are made in a workspace of your own. This page shows a graph already built: ask about it instead.' });
+    keep(); draw(); bottom(); return; }
+  run(t, first);
 };
 
 const grow = () => { q.style.height = ''; if (q.value && q.scrollHeight) q.style.height = q.scrollHeight + 'px'; send.disabled = !q.value.trim(); measure(); };
@@ -2952,6 +3068,7 @@ const show = () => {
   if (on === !dock.hidden) return;
   dock.hidden = !on; document.body.classList.toggle('asking', on);
   if (on) { scopeLine(); setOpen(false); measure(); }
+  if (GROW) { q.placeholder = 'Ask about what is on screen, or type run'; q.setAttribute('aria-label', 'Ask about what is on screen, or type run'); }
 };
 show();
 addEventListener('key:changed', show);

@@ -359,7 +359,8 @@ def run(store: Path, model, world, budget: int = BUDGET, follow: Callable | None
                     else:
                         moves += 1
                         m = done["move"]
-                        turn.update(move=m["id"], found=m.get("found", []), nothing=bool(m.get("nothing")))
+                        turn.update(move=m["id"], kind=m["move"], target=m["target"], found=m.get("found", []), nothing=bool(m.get("nothing")),
+                                    nodes=[done["before"]["nodes"], done["after"]["nodes"]])  # for the move's card in the chat
                         result = {"made": m["id"], "move": m["move"], "target": m["target"], "found": m.get("found", []),
                                   "found_nothing": _short(m.get("note"), 300) if m.get("nothing") else None,
                                   "nodes_before": done["before"]["nodes"], "nodes_after": done["after"]["nodes"],

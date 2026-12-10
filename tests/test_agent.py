@@ -250,6 +250,10 @@ class OverHTTP(unittest.TestCase):
         run = self.until_stopped(page)
         self.assertEqual((run["moves"], run["ended"]), (11, "nothing is left on the frontier to follow"))
         self.assertEqual([t["move"] for t in run["turns"] if t.get("move")], [f"m{i}" for i in range(1, 12)])
+        # each move carries what the chat's card says: which move, on what, and how the graph grew
+        made = [t for t in run["turns"] if t.get("move")]
+        self.assertTrue(all(t["kind"] and t["target"] and len(t["nodes"]) == 2 for t in made), made[0])
+        self.assertTrue(all(a["nodes"][1] == b["nodes"][0] for a, b in zip(made, made[1:])))
 
     def test_stop(self) -> None:
         self.serve(lambda: Slow(RECORDED))

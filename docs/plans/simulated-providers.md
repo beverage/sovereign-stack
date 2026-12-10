@@ -2,7 +2,7 @@
 
 Status: planned on 10 December 2026. Built so far: the domain endings, the zone findings, the GitHub,
 Cloudflare and AWS fakes, the AWS reader, the live account reads and connectors as starting points
-(section 3, "As built"), and the setup screen with the judge's own Mistral key (section 3, "The setup screen").
+(section 3, "As built"), the setup screen with the judge's own Mistral key (section 3, "The setup screen"), and the chat's orders (section 5).
 Features freeze on Friday 11 December, morning, Paris time.
 The Devpost deadline is Friday 11 December, 18:00 PST.
 
@@ -169,8 +169,17 @@ constructed label. No real logos are used.
 
 ## 5. The chat
 
-See open decision 4. The chat session's code and this one meet only in the chat box. That session needs
-to know the box will host a second kind of turn: a run, whose moves arrive as cards.
+See open decision 4. Built on 10 December as recommended there: the chat makes no move of its own.
+
+- **Orders.** In a workspace, "run" (or "go", "start", "keep going", "continue") starts the agent, "stop"
+  stops it, and "follow X" makes the one move on the frontier whose target is X or contains it. They press
+  the panel's own buttons, through a small interface the panel offers the chat (`window.GROW`). Anything
+  else is a question for Ask. On a page with no workspace, an order is answered that moves are made in one.
+- **Cards.** Each move arrives in the chat as a card: its id, what was done and to what, the node count
+  before and after, what it found, and the agent's reason in its own words. The panel tells the chat of
+  each change to the run (`grow:run`); each agent turn carries the move's kind, target and node counts for it.
+- **When an order cannot be carried out,** code says why. A "follow X" that names no move, or several,
+  lists the moves as buttons to choose from.
 
 ## 6. Export
 

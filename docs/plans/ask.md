@@ -93,3 +93,10 @@ either view's code.
 - `ASK=off` turns the chat off.
 - A question sent with the visitor's own Mistral key (`X-Mistral-Key`, from the setup screen: see
   `simulated-providers.md`) runs on that key and is not counted against these limits.
+
+## Orders in a workspace
+
+In a workspace the same box also takes orders: "run", "keep going", "stop" and "follow X". They are not
+questions and go nowhere near a model of Ask's: they press the workspace panel's own buttons, and each move
+the agent or the order makes arrives in the conversation as a card. Ask itself still makes no move.
+(`docs/plans/simulated-providers.md`, section 5.)
