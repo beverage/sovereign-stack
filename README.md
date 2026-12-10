@@ -67,8 +67,9 @@ model, so every recorded run in [`runs/`](runs/) can be checked.
 
 **Honest about its limits.** In the recorded runs the agent closed no open question: it searched each
 repository, found nothing that states the answer, and recorded the search so it is never repeated. The
-agent reads only what is on disk and the account reads saved today. It makes no new account read,
-clones nothing, and reads no web page yet.
+agent reads what is on disk and the saved reads. Started from a lead of your own, it can also download
+a public GitHub repository and make a public DNS read, each saved in the run's folder. Nothing it
+downloads is run. It makes no new account read, and reads no web page yet.
 
 ## One stack, three lenses
 
@@ -335,7 +336,8 @@ same container runs locally:
 docker build -t sovereign-stack . && docker run --rm -p 8080:8080 sovereign-stack
 ```
 
-Agent runs in the browser, on the visitor's own key, are designed, not built: [`docs/LIVE-RUNS.md`](docs/LIVE-RUNS.md).
+The hosted version serves the committed store only. Growing a graph of your own, by Follow or with the
+agent, runs on your machine: see [Try it](#try-it).
 
 ## More
 
@@ -343,15 +345,16 @@ Agent runs in the browser, on the visitor's own key, are designed, not built: [`
 |---|---|
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | The command line: every query, the graph's schema, the memory commands, how to rebuild the store |
 | [`lead/README.md`](lead/README.md) | Leads, the frontier and the moves |
-| [`agent/stack-scout/SKILL.md`](agent/stack-scout/SKILL.md) | The agent's instructions |
-| [`runs/`](runs/) | Two recorded runs: journal, log and write-up for each |
+| [`lead/agent.py`](lead/agent.py) | The Mistral agent: its loop, its four tools and its budget |
+| [`agent/stack-scout/SKILL.md`](agent/stack-scout/SKILL.md) | The instructions Claude Code followed in the recorded runs |
+| [`runs/`](runs/) | Three recorded runs: journal, log and write-up for each |
 | [`DEMO.md`](DEMO.md) | The three-minute run-through |
 | [`fixtures/`](fixtures/) | The two constructed examples, Praxanto and Flanova, and how they were written |
 
 ## Limits
 
-- The agent's reach is what is on disk and what was read today. Fetching and checking a web page is
-  the next piece.
+- The agent's reach is what is on disk and the saved reads, plus, from a lead of your own, public
+  GitHub repositories and public DNS. Fetching and checking a web page is the next piece.
 - Three account connectors are built (Fly.io, Cloudflare DNS, Vercel). GitHub, Supabase, Grafana Cloud
   and Aiven are planned; the coverage view lists them as "not read".
 - A region is recorded only when the code or its config writes one down.
