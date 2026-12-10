@@ -1,0 +1,71 @@
+{
+ "about": "A constructed scenario, written by hand on 10 December 2026 for the Praxanto example (fixtures/reference-stack/SPEC.md). No such company, account, zone or repository exists, and nothing here was read from a provider. The simulated GitHub and Cloudflare (sim/) answer from this file at their providers' real endpoints, so that the readers can read them over HTTP the way they read the real ones.",
+ "label": "constructed for the Praxanto example; no such company, account, zone or repository exists",
+ "title": "Praxanto",
+ "github": {
+  "login": "praxanto",
+  "name": "Praxanto (simulated)",
+  "token": "simulated-praxanto-github-token",
+  "repositories": "fixtures/reference-stack",
+  "repos": {
+   "praxanto-web": {"pushed": "2026-12-07T16:12:40Z", "description": "Booking site and clinic dashboard (Next.js). Simulated: no such repository exists."},
+   "praxanto-booking": {"pushed": "2026-12-06T10:03:11Z", "description": "Booking API (Python). Simulated: no such repository exists."},
+   "praxanto-gateway": {"pushed": "2026-12-05T14:47:02Z", "description": "The API gateway behind api.praxanto.example. Simulated: no such repository exists."},
+   "praxanto-assistant": {"pushed": "2026-12-04T09:21:55Z", "description": "The booking assistant. Simulated: no such repository exists."},
+   "praxanto-billing": {"pushed": "2026-11-28T17:30:18Z", "description": "Invoices and payments. Simulated: no such repository exists."},
+   "praxanto-reminders": {"pushed": "2026-10-15T08:05:44Z", "description": "Sends appointment reminders. Simulated: no such repository exists."}
+  }
+ },
+ "cloudflare": {
+  "token": "simulated-praxanto-cloudflare-token",
+  "account": "Praxanto (simulated)",
+  "zones": [
+   {
+    "name": "praxanto.example",
+    "status": "active",
+    "plan": "Pro Website",
+    "records": [
+     {"type": "TXT", "name": "_dmarc.praxanto.example", "content": "\"v=DMARC1; p=quarantine; rua=mailto:dmarc@praxanto.example\""},
+     {"type": "CNAME", "name": "api.praxanto.example", "content": "praxanto-gateway.fly.dev", "proxied": true},
+     {"type": "CAA", "name": "praxanto.example", "content": "0 issue \"globalsign.com\"", "data": {"flags": 0, "tag": "issue", "value": "globalsign.com"}},
+     {"type": "CAA", "name": "praxanto.example", "content": "0 issue \"letsencrypt.org\"", "data": {"flags": 0, "tag": "issue", "value": "letsencrypt.org"}},
+     {"type": "CNAME", "name": "praxanto.example", "content": "cname.vercel-dns.com"},
+     {"type": "MX", "name": "praxanto.example", "content": "mail.protonmail.ch", "priority": 10},
+     {"type": "MX", "name": "praxanto.example", "content": "mailsec.protonmail.ch", "priority": 20},
+     {"type": "TXT", "name": "praxanto.example", "content": "\"v=spf1 include:_spf.protonmail.ch include:spf.mailjet.com ~all\""},
+     {"type": "CNAME", "name": "pro.praxanto.example", "content": "cname.vercel-dns.com"},
+     {"type": "TXT", "name": "resend._domainkey.praxanto.example", "content": "\"p=CONSTRUCTED-EXAMPLE-KEY-NOT-A-REAL-ONE\""},
+     {"type": "MX", "name": "send.praxanto.example", "content": "feedback-smtp.eu-west-1.amazonses.com", "priority": 10},
+     {"type": "TXT", "name": "send.praxanto.example", "content": "\"v=spf1 include:amazonses.com ~all\""},
+     {"type": "CNAME", "name": "www.praxanto.example", "content": "cname.vercel-dns.com"}
+    ]
+   }
+  ],
+  "pages": []
+ },
+ "aws": {
+  "account": "444455556666",
+  "key_id": "SIMULATEDPRAXANTORO1",
+  "secret": "simulated-praxanto-aws-secret-it-opens-nothing-anywhere-else",
+  "identity": "arn:aws:sts::444455556666:assumed-role/praxanto-readonly/sovereign-stack",
+  "explorer": "eu-west-3",
+  "resources": [
+   {"arn": "arn:aws:s3:::praxanto-exports", "type": "s3:bucket", "service": "s3", "region": "us-east-1", "reported": "2026-12-09T07:12:41Z"},
+   {"arn": "arn:aws:iam::444455556666:role/praxanto-readonly", "type": "iam:role", "service": "iam", "region": "global", "reported": "2026-12-09T07:12:41Z"}
+  ],
+  "profiles": [
+   {"region": "eu-west-3", "type": "APPLICATION", "name": "praxanto-assistant", "id": "p7x2k9m4q1aa",
+    "description": "The assistant's calls to Claude, kept apart for cost tracking. Copied from eu.anthropic.claude-sonnet-5-5.",
+    "model": "anthropic.claude-sonnet-5-5", "destinations": ["eu-central-1", "eu-north-1", "eu-south-1", "eu-south-2", "eu-west-1", "eu-west-3"]},
+   {"region": "eu-west-3", "type": "SYSTEM_DEFINED", "name": "EU Anthropic Claude Sonnet 5.5", "id": "eu.anthropic.claude-sonnet-5-5",
+    "description": "Routes requests for Anthropic Claude Sonnet 5.5 to Regions in the EU.",
+    "model": "anthropic.claude-sonnet-5-5", "destinations": ["eu-central-1", "eu-north-1", "eu-south-1", "eu-south-2", "eu-west-1", "eu-west-3"]}
+  ],
+  "source": "The destinations are those AWS's model card for Claude Sonnet 5.5 lists for the EU profile from eu-west-3, read on 10 December 2026: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html"
+ },
+ "dns": ["bedrock-runtime.eu-west-3.amazonaws.com.json", "cloud.langfuse.com.json"],
+ "saved": {
+  "fly": {"title": "Fly.io", "read": "fixtures/accounts/fly-praxanto.json"},
+  "vercel": {"title": "Vercel", "read": "fixtures/accounts/vercel-praxanto.json"}
+ }
+}

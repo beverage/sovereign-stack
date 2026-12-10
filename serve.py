@@ -67,6 +67,7 @@ import lead
 from lead import agent
 from lead.agent import BUDGET
 import map as map_page  # the data of Where it runs, not the built-in
+import sim
 import users
 
 HERE = Path(__file__).resolve().parent
@@ -271,7 +272,8 @@ class Room:
         else:
             with self.read:
                 store = investigations.store_of(folder, meta)
-                version = hashlib.sha1(repr(fingerprint(store)).encode("utf-8")).hexdigest()[:12]
+                attached = (folder / "connectors.json").read_text(encoding="utf-8") if meta.get("sim") and (folder / "connectors.json").is_file() else ""
+                version = hashlib.sha1((repr(fingerprint(store)) + attached).encode("utf-8")).hexdigest()[:12]
                 if self.frontier is None or self.frontier[0] != version:
                     try:
                         entries = lead.frontier(store, world=investigations.world(folder))
@@ -281,8 +283,9 @@ class Room:
                                                          ensure_ascii=False, separators=(",", ":")))
                 body = self.frontier[1]
         agent = dict(self.agent, turns=self.agent["turns"][-60:]) if self.agent else None
+        shelf = investigations.connectors(folder.parent, meta["owner"], meta["id"]) if meta.get("sim") else None
         head = json.dumps({"version": version, "busy": busy or self.agent_running(), "trouble": None, "agent": agent,
-                           "agent_off": agent_off, "agent_name": agent_name, "budget": BUDGET}, ensure_ascii=False)[:-1]
+                           "agent_off": agent_off, "agent_name": agent_name, "budget": BUDGET, "connectors": shelf}, ensure_ascii=False)[:-1]
         return head + ',"entries":' + (body if have != version else "null") + "}"
 
     def make_move(self, folder: Path, meta: dict, frontier_id: str, token: str | None, chosen_by: dict) -> dict:
@@ -367,6 +370,8 @@ class Room:
 
 
 def lead_words(meta: dict) -> str:
+    if meta["kind"] == "workspace":
+        return "simulated connectors"
     if meta["kind"] == "github":
         return f"the GitHub {'repository' if '/' in meta['value'] else 'owner'} {meta['value']}"
     return f"{'the domain' if meta['kind'] == 'host' else 'the repository'} {meta['value']}"
@@ -445,7 +450,13 @@ built or run. A domain's public DNS is read when you follow one of its names. {l
         f'<span class="tag">A constructed example: no such company or account exists.</span>'
         f'<form method="post" action="/i"><input type="hidden" name="demo" value="{e(key)}">'
         f'<button class="primary" type="submit">Start from {e(d["value"])}</button></form></div>'
-        for key, d in investigations.DEMOS.items())
+        for key, d in investigations.DEMOS.items()) + "".join(
+        f'<div class="demo"><h3>{e(sim.scenario(key)["title"])}, from its connectors</h3><p>A workspace with simulated GitHub and '
+        f'Cloudflare accounts, and saved Fly.io and Vercel reads. Connect them, then follow where they lead, or let the agent choose.</p>'
+        f'<span class="tag">Simulated: {e(sim.scenario(key)["label"])}.</span>'
+        f'<form method="post" action="/i"><input type="hidden" name="sim" value="{e(key)}">'
+        f'<button class="primary" type="submit">Start a workspace</button></form></div>'
+        for key in sim.names())
     if rows:
         body = "".join(
             f'<tr><td><a href="/i/{e(m["id"])}/">{e(m["title"])}</a></td><td>{e(lead_words(m))}</td>'
@@ -709,6 +720,16 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             if upstream and self.path.startswith("/db/"):
                 self.forward()
+            elif self.path.startswith(sim.PREFIX + "/"):  # the simulated AWS: its STS and Resource Explorer are asked with POST
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = -1
+                if not 0 <= length <= sim.BODY:
+                    self.send(413, "application/json", b'{"message": "a request of up to 64 KiB, with a Content-Length"}')
+                    return
+                status, kind, body, headers = sim.answer(self.path, dict(self.headers), "POST", self.rfile.read(length) if length else b"")
+                self.send(status, kind, body, **headers)
             elif sign_in is not None and data is not None and self.path == "/auth/signout":
                 self.sign_out()
             elif sign_in is not None and data is not None and self.path == "/me/delete":
@@ -919,6 +940,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 try:
                     if "demo" in fields:
                         meta = investigations.start_demo(data, self.owner(), fields["demo"], limit=limit)
+                    elif "sim" in fields:
+                        meta = investigations.start_sim(data, self.owner(), fields["sim"], limit=limit)
                     else:
                         meta = investigations.start_lead(data, self.owner(), fields.get("kind", ""), fields.get("value", "")[:200],
                                                          token=self.token(), limit=limit)
@@ -937,6 +960,9 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             parts = self.path.split("/")  # ['', 'i', '<id>', 'follow', 'agent' or 'delete'], or ['', 'i', '<id>', 'agent', 'stop']
             if parts[3:4] == ["agent"] and len(parts) in (4, 5):
                 self.agent(parts)
+                return
+            if len(parts) == 4 and parts[3] == "connect":
+                self.connect(parts[2], fields.get("provider", ""))
                 return
             if len(parts) == 4 and parts[3] == "follow":
                 found = investigations.get(data, self.owner(), parts[2])
@@ -958,6 +984,29 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.see_other("/me")
             else:
                 self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
+
+        def connect(self, iid: str, provider: str) -> None:
+            """POST /i/<id>/connect: attach one connector to a simulated workspace. It asks the simulated provider who
+            its token is, over HTTP, as a real connector would. Not while a move is being made."""
+            def answer(status: int, body: dict) -> None:
+                self.send(status, "application/json; charset=utf-8", json.dumps(body, ensure_ascii=False).encode("utf-8"))
+            found = investigations.get(data, self.owner(), iid)
+            if found is None:
+                answer(404, {"refused": "no such investigation here"})
+                return
+            room = room_of(iid)
+            if not room.move.acquire(blocking=False):
+                answer(409, {"refused": "A move is being made in this workspace. Connect when it is done."})
+                return
+            try:
+                record = investigations.attach(data, self.owner(), iid, provider)
+            except investigations.Refused as why:
+                answer(409, {"refused": str(why)})
+                return
+            finally:
+                room.move.release()
+            print(f"{datetime.datetime.now():%H:%M:%S}  {iid}: attached {provider}", flush=True)
+            answer(200, {"connector": record, "connectors": investigations.connectors(data, self.owner(), iid)})
 
         def question(self) -> None:
             """POST /i/<id>/ask: one question about what is on screen, as JSON {question, link, pinned, history, model}.
@@ -1072,8 +1121,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(301, "text/plain; charset=utf-8", b"", Location=f"/i/{meta['id']}/")
             elif rest in ("", "index.html"):
                 e = html.escape
-                said = '<span class="aside"> · constructed example</span>' if meta.get("demo") else ""
-                whole = f'{meta["title"]}, started from {lead_words(meta)}' + (" (a constructed example)" if meta.get("demo") else "")
+                said = '<span class="aside"> · constructed example</span>' if meta.get("demo") or meta.get("sim") else ""
+                whole = f'{meta["title"]}, started from {lead_words(meta)}' + (" (a constructed example)" if meta.get("demo") or meta.get("sim") else "")
                 self.send(200, "text/html; charset=utf-8", shell(
                     crumb=f'<span class="crumb" title="{e(whole)}">· <b>{e(meta["title"])}</b>{said}</span>',
                     right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
@@ -1128,6 +1177,9 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "application/json; charset=utf-8", feeds[url.path].answer(store, have).encode("utf-8"))
             elif url.path == "/favicon.ico":
                 self.send(204, "image/x-icon", b"")
+            elif url.path.startswith(sim.PREFIX + "/"):  # the simulated providers, read by the readers as the real ones are
+                status, kind, body, headers = sim.answer(self.path, dict(self.headers))
+                self.send(status, kind, body, **headers)
             else:
                 self.send(404, "text/plain; charset=utf-8", b"not here\n")
 
@@ -1179,6 +1231,7 @@ def main() -> None:
         sys.exit("--agent-stand-in is for this machine only")
     model, off = agent_setup(public, args.agent_stand_in.resolve() if args.agent_stand_in else None, args.agent_model)
     askers = ask_setup(public, args.agent_model)
+    sim.serve_at(f"http://127.0.0.1:{args.port}{sim.PREFIX}")  # the readers reach the simulated providers here, from this machine
     server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data,
                                                                   agent_model=model, agent_off=off, sign_in=sign_in, askers=askers))
     shown = "127.0.0.1" if not public else args.host

@@ -13,12 +13,14 @@ Its World (lead.run_world) is that folder and fixtures/, the constructed example
 reaches account/snapshots/, which holds the owner's real account reads, or demo-repos/, which holds cloned
 private repositories, so a graph grown here holds only what this investigation found.
 
-An investigation starts from a demo (start_demo: saved reads only, as recorded) or from a lead (start_lead: a
-public GitHub owner or repository, or a hostname). One started from a lead downloads a repository when an entry is
+An investigation starts from a demo (start_demo: saved reads only, as recorded), from a lead (start_lead: a
+public GitHub owner or repository, or a hostname), or as a simulated workspace (start_sim: a constructed scenario
+whose GitHub and Cloudflare answer at the wire, sim/). A workspace grows from the connectors attached to it
+(attach), recorded in its connectors.json. One started from a lead downloads a repository when an entry is
 followed, and makes a public DNS read of a hostname when one is followed and none is held, saving each in its
 folder. A GitHub token, when one is given, is used for those requests and never written anywhere.
 
-Uses the standard library, lead and github only. Nothing a lead names is run.
+Uses the standard library, lead, github, sim and the account readers only. Nothing a lead names is run.
 """
 from __future__ import annotations
 
@@ -32,6 +34,8 @@ from pathlib import Path
 import github
 import lead
 import resolve
+import sim
+from account import aws, cloudflare, provenance
 
 ROOT = Path(__file__).resolve().parent
 ID = re.compile(r"^[0-9a-f]{12}$")
@@ -70,7 +74,8 @@ def world(folder: Path) -> lead.World:
 
     One started from a lead also reads public DNS live (meta.json says "live"); a demo reads only what it was given.
     """
-    return lead.run_world(folder, live=bool((_meta(Path(folder)) or {}).get("live")))
+    meta = _meta(Path(folder)) or {}
+    return lead.run_world(folder, live=bool(meta.get("live")), sim_name=meta.get("sim"))
 
 
 def store_of(folder: Path, meta: dict) -> Path:
@@ -200,3 +205,112 @@ def remove(data: Path, owner: str, iid: str) -> bool:
         return False
     shutil.rmtree(found[0])
     return True
+
+
+# ---- simulated workspaces and their connectors
+
+def start_sim(data: Path, owner: str, name: str, limit: int | None = None) -> dict:
+    """Start a simulated workspace (sim/): no connector attached yet, so nothing to follow until one is. Returns its record."""
+    if name not in sim.names():
+        raise Refused(f"no simulated scenario named {name!r}")
+    if limit is not None and len(listing(data, owner)) >= limit:
+        raise Refused(f"you have {limit} investigations, the most one person may keep here; delete one to start another")
+    s = sim.scenario(name)
+    iid = secrets.token_hex(6)
+    folder = Path(data) / iid
+    meta = {"id": iid, "owner": owner, "title": f"{s['title']}, simulated", "sim": name, "kind": "workspace", "value": name,
+            "constructed": True, "started": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    try:
+        for sub in ("repos", "reads/accounts", "reads/dns"):
+            (folder / sub).mkdir(parents=True)
+        for dns in s.get("dns", []):
+            shutil.copyfile(resolve.READS / dns, folder / "reads" / "dns" / dns)
+        (folder / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
+        (folder / "connectors.json").write_text("[]\n", encoding="utf-8")
+        lead.start("workspace", name, store_of(folder, meta), folder / "journal.jsonl", world=world(folder))
+    except lead.Refused as why:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise Refused(str(why)) from None
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return meta
+
+
+def connectors(data: Path, owner: str, iid: str) -> list[dict]:
+    """The connectors a simulated workspace offers, each with whether it is attached and, if so, what it said when it was."""
+    folder, meta = _workspace(data, owner, iid)
+    s = sim.scenario(meta["sim"])
+    attached = {c["provider"]: c for c in lead.connectors_of(world(folder))}
+    offered = [("github", "GitHub", "simulated"), ("cloudflare", "Cloudflare", "simulated")] + \
+              ([("aws", "AWS", "simulated")] if "aws" in s else []) + \
+              [(k, v["title"], "saved") for k, v in s.get("saved", {}).items()]
+    return [{"provider": k, "title": title, "how": how, "label": s["label"], "attached": k in attached, **attached.get(k, {})}
+            for k, title, how in offered]
+
+
+def attach(data: Path, owner: str, iid: str, provider: str) -> dict:
+    """Attach one connector to a simulated workspace: ask the provider who the token is, as a real connector would, and record it.
+
+    A simulated connector makes that call at its fake, over HTTP. A saved one copies its constructed read into the
+    workspace's reads/accounts/. Either way the frontier gains a starting point for it. Returns the connector's record.
+    """
+    folder, meta = _workspace(data, owner, iid)
+    s, name = sim.scenario(meta["sim"]), meta["sim"]
+    current = lead.connectors_of(world(folder))
+    if any(c["provider"] == provider for c in current):
+        raise Refused(f"the {provider} connector is attached already")
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    if provider == "github":
+        api, token = sim.github(name)
+        try:
+            who = github.who(token, api)
+        except github.Refused as why:
+            raise Refused(f"the simulated GitHub did not answer: {why}") from None
+        record = {"provider": "github", "title": "GitHub", "how": "simulated", "who": who["login"],
+                  "said": f"connected as {who['login']}, read-only ({', '.join(who['scopes'])})",
+                  "evidence": f"GET /user at the simulated GitHub: {who['login']} ({s['label']})"}
+    elif provider == "cloudflare":
+        api, token = sim.cloudflare(name)
+        try:
+            got = cloudflare.verify(token, api)
+            orgs = sorted({(z.get("account") or {}).get("id", "")[:8] for z in cloudflare.get("/zones", token, api=api)} - {""})
+        except SystemExit as why:
+            raise Refused(f"the simulated Cloudflare did not answer: {why}") from None
+        if len(orgs) != 1:
+            raise Refused(f"the token sees {len(orgs)} Cloudflare accounts; a connector here reads one")
+        record = {"provider": "cloudflare", "title": "Cloudflare", "how": "simulated", "org": orgs[0], "who": f"account {orgs[0]}",
+                  "said": f"the token is {got['status']} and read-only, and sees {len(got['zones'])} zone{'s' if len(got['zones']) != 1 else ''} "
+                          f"({', '.join(got['zones'])}) in the account {orgs[0]}",
+                  "evidence": f"GET /user/tokens/verify and /zones at the simulated Cloudflare ({s['label']})"}
+    elif provider == "aws" and "aws" in s:
+        api, creds = sim.aws(name)
+        try:
+            me = aws.who(creds, api)
+        except aws.Refused as why:
+            raise Refused(f"the simulated AWS did not answer: {why}") from None
+        record = {"provider": "aws", "title": "AWS", "how": "simulated", "org": me["account"], "who": f"account {me['account']}",
+                  "said": f"signed in to the account {me['account']} as the {me['kind'].replace('-', ' ')} {me['name']}, read-only",
+                  "evidence": f"STS GetCallerIdentity at the simulated AWS, signed with Signature Version 4 ({s['label']})"}
+    elif provider in s.get("saved", {}):
+        source = lead.ROOT / s["saved"][provider]["read"]
+        read = json.loads(source.read_text(encoding="utf-8"))
+        shutil.copyfile(source, folder / "reads" / "accounts" / source.name)
+        record = {"provider": provider, "title": s["saved"][provider]["title"], "how": "saved", "cloud": read["cloud"], "org": read["org"],
+                  "file": source.name, "who": f"{read['service']} {read['org']}",
+                  "said": f"a saved read of the {lead.ACCOUNT_WORDS.get(read['cloud'], read['service'] + ' account')} {read['org']} "
+                          f"({provenance(read)}); no provider is asked", "evidence": lead.shown(source)}
+    else:
+        raise Refused(f"no connector named {provider!r} here")
+    record["attached"] = now
+    (folder / "connectors.json").write_text(json.dumps(current + [record], indent=1) + "\n", encoding="utf-8")
+    return record
+
+
+def _workspace(data: Path, owner: str, iid: str) -> tuple[Path, dict]:
+    found = get(data, owner, iid)
+    if found is None:
+        raise Refused(f"no investigation {iid!r} of yours")
+    if not found[1].get("sim"):
+        raise Refused("connectors are attached to a simulated workspace only")
+    return found

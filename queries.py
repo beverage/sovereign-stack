@@ -379,12 +379,13 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
     runs = ask(conn, WHAT_IF_RUNS, p, ws)
     # a zone belongs to a workspace, not to a repository: shown for a workspace, and left out for one repository
     zones = [] if repo else [z for z in conn.execute(WHAT_IF_ZONES, {"org": org, "as_of": as_of}) if ws is None or z["zone"] in ws["zones"]]
+    holds = held(conn, org, as_of, ws, repo)
     # In a workspace a call can reach the organisation through another workspace's code, with no file of its own that does.
     across = ask(conn, ACROSS, p, ws) if rows or ws else []
     if not rows and ws:
-        print("  no file in this workspace calls it directly" if deploys or fronts or runs or across or zones else "  nothing in this workspace reaches it")
+        print("  no file in this workspace calls it directly" if deploys or fronts or runs or across or zones or holds else "  nothing in this workspace reaches it")
     elif not rows:
-        print("  no file in the scanned code calls it" if deploys or fronts or runs or zones else "  nothing in the scanned code reaches it")
+        print("  no file in the scanned code calls it" if deploys or fronts or runs or zones or holds else "  nothing in the scanned code reaches it")
     else:
         once = ", ".join(f"{r['repo']} {r['files']}" + (f" ({r['files'] - r['confirmed']} only through a candidate)" if r["confirmed"] < r["files"] else "")
                          for r in ask(conn, WHAT_IF_FILES, p, ws))
@@ -438,6 +439,10 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
             seen_z.add((z["zone"], z["rel"], z["service"]))
             names = f" ({', '.join(z['names'])})" if z["names"] else ""
             print(f"      {z['zone']} {says.get(z['rel'], z['rel'])} {z['service']}{names}: {' -> '.join(z['chain'])}; evidence {z['evidence']}")
+    if holds:
+        print("\n  In an account (not in the code: what a connected account holds on it; what a bucket holds was not read):")
+        for h in holds:
+            print(f"      {held_line(h)}: {' -> '.join(h['chain'])}; evidence {h['evidence']}")
     if runs:
         print("\n  Running on it, by a connected account or on the owner's word (not from the code; each line says whether")
         print("  a file in the code declares it too):")
@@ -635,6 +640,51 @@ RETURN z.name AS zone, type(zn) AS rel, s.name AS service, zn.names AS names, zn
 ORDER BY zone, rel, service, size(chain)
 """
 
+# What a connected account holds on a service the organisation operates (an AWS read: a bucket, an inference profile),
+# one row per thing held and chain. None of it is in the code. A thing held that the read joins to a repository's use
+# carries that repository and the regions its code names; one no file names carries none. Where it is: each region
+# it is stored in (STORES_IN) or may run in (RUNS_IN), with the region's place.
+WHAT_IF_HELD = f"""
+MATCH (c:Account)-[:RUNS]->(d:Deployment)-[:OF]->(s:Service)
+MATCH p = (s)-{HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(o:Org)
+WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
+OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(d) OPTIONAL MATCH (a)-[:IN]->(ag:Region)
+WITH c, d, s, p, b, collect(DISTINCT a.repo) AS repos, collect(DISTINCT ag.code) AS asked
+OPTIONAL MATCH (d)-[i:RUNS_IN|STORES_IN]->(g:Region) OPTIONAL MATCH (g)-[:AT]->(pl:Place)
+WITH c, d, s, p, b, repos, asked, collect(DISTINCT [g.code, pl.name, type(i)]) AS regions
+RETURN c.key AS account, c.service AS provider, c.org AS org, c.read AS read, c.constructed AS constructed,
+       d.name AS name, d.kind AS kind, d.model AS model, d.region AS region, d.evidence AS evidence, s.name AS service,
+       repos, asked, [r IN regions WHERE r[0] IS NOT NULL] AS regions,
+       [n IN nodes(p) | n.name] AS chain, [r IN relationships(p) | type(r)] AS rels,
+       [r IN relationships(p) | r.source] AS sources, [r IN relationships(p) | r.as_of] AS dates, [r IN relationships(p) | r.note] AS notes, b.role AS role
+ORDER BY account, kind, name, size(chain)
+"""
+
+
+def held(conn, org: str, as_of: str, ws: dict | None = None, repo: str | None = None) -> list[dict]:
+    """What a connected account holds on a service `org` operates, once per thing held, by its shortest chain.
+    For a workspace, only its own accounts; for one repository, only what the read joins to that repository."""
+    keys = {a["key"] for a in ws["accounts"]} if ws else None
+    out, seen = [], set()
+    for h in conn.execute(WHAT_IF_HELD, {"org": org, "as_of": as_of}):
+        h = dict(h)
+        if (keys is not None and h["account"] not in keys) or (repo and repo not in h["repos"]) or (h["account"], h["name"], h["kind"]) in seen:
+            continue
+        seen.add((h["account"], h["name"], h["kind"]))
+        out.append({**h, "regions": sorted(h["regions"], key=lambda r: r[0])})
+    return out
+
+
+def held_line(h: dict) -> str:
+    """One line for a thing an account holds: what it is, where, and what the code says of it."""
+    where = ", ".join(f"{code} ({place})" if place else code for code, place, _ in h["regions"]) or "no region listed"
+    what, said = {"bucket": ("an S3 bucket", "stored in " + where),
+                  "inference profile": (f"an Amazon Bedrock inference profile ({h['model'] or 'model not listed'})",
+                                        "a request to it may be served in " + where)}.get(h["kind"], (f"a {h['kind'] or 'resource'}", "in " + where))
+    code = f"the code of {', '.join(h['repos'])} names {', '.join(h['asked']) or 'no region'}" if h["repos"] else "no file in the scanned code names it"
+    return f"{h['name']}, {what} in the {h['provider']} account {h['org']}: {said}; {code}"
+
+
 # Not from the code: an account shows a project built from the repository, or the owner says its domain is that repository.
 WHAT_IF_RUNS = f"""
 MATCH (repo:Repo)-[x:RUNS_ON]->(s:Service)
@@ -651,8 +701,8 @@ OPTIONAL MATCH (d)-[i:RUNS_IN]->(g:Region)
 WITH c, d, collect(g.code) AS codes, collect(i.machines) AS counts, collect(i.started) AS up
 OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(d) OPTIONAL MATCH (a)-[:IN]->(dg:Region)
 WITH c, d, codes, counts, up, collect(DISTINCT a.repo) AS repos, collect(DISTINCT dg.code) AS declared
-OPTIONAL MATCH (d)-[:BUILT_FROM]->(r:Repo)
-RETURN c.org AS org, d.name AS app, d.status AS status, d.machines AS machines, d.started AS started, codes, counts, up,
+OPTIONAL MATCH (d)-[:BUILT_FROM]->(r:Repo) OPTIONAL MATCH (d)-[:STORES_IN]->(sg:Region) OPTIONAL MATCH (sg)-[:AT]->(sp:Place)
+RETURN c.org AS org, d.name AS app, sg.code AS stored, sp.name AS stored_at, d.region AS asked, d.model AS model, d.status AS status, d.machines AS machines, d.started AS started, codes, counts, up,
        repos, declared, d.built_from AS built_from, d.commit AS commit, r.commit AS scanned, d.last_release AS released,
        d.read AS read, size(d.secret_names) AS secrets, d.kind AS kind, c.service AS service, r.name AS built_repo,
        d.default_region AS default_region, d.source AS source, d.dirty AS dirty
@@ -669,7 +719,7 @@ ORDER BY repo, app
 """
 # Settings the code reads on its way to a provider, against the names the running apps have set.
 SETTINGS = """
-MATCH (a:Asset)-[:OBSERVED_AS]->(d:Deployment)
+MATCH (a:Asset)-[:OBSERVED_AS]->(d:Deployment) WHERE NOT coalesce(d.kind, '') IN ['inference profile', 'bucket']
 WITH a.repo AS repo, collect(DISTINCT d) AS apps
 MATCH (:Repo {name: repo})-[:HAS]->(:Feature)<-[:PART_OF]-(f:File)-[u:USES]->(s:Service)
 WHERE u.via STARTS WITH 'env ' AND NOT f.test AND NOT f.probe
@@ -777,6 +827,11 @@ def observed(d) -> str:
     """One line for what an account showed of an app."""
     if d["kind"] == "pages":
         return f"a Pages project, {d['status']}"
+    if d["kind"] == "inference profile":
+        return (f"an Amazon Bedrock inference profile ({d['model'] or 'model not listed'}), {d['status']}; asked in {d['asked']}, "
+                f"it may serve a request in {', '.join(sorted(d['codes'])) or 'no region listed'}")
+    if d["kind"] == "bucket":
+        return f"an S3 bucket, stored in {d['stored']}" + (f" ({d['stored_at']})" if d["stored_at"] else "")
     if d["kind"] == "project":
         where = f", in {', '.join(sorted(d['codes']))}" if d["codes"] else ""
         return f"a {d['service']} project, {d['status']}; latest production deployment {d['released'] or 'not on record'}{where}"
@@ -804,14 +859,20 @@ def account(conn, ws: dict | None = None) -> None:
     for c in accounts:
         holds = f"{c['zones']} zones, {c['hosts']} hostnames" + (f", {c['apps']} Pages projects" if c["apps"] else "") if c["zones"] else f"{c['apps']} {'projects' if c['service'] == 'Vercel' else 'apps'}"
         part = "" if c["whole"] else "; of this account, only the zones this workspace holds"
-        print(f"    {c['service']} {'account' if c['zones'] else 'team' if c['service'] == 'Vercel' else 'organisation'} {c['org']}: {holds}, {c['by']}, {'written' if c['constructed'] else 'read'} {c['read']}{part}")
+        if c["service"] == "AWS":
+            holds = f"{c['apps']} {'resource' if c['apps'] == 1 else 'resources'} kept (buckets and inference profiles)"
+        kind = "account" if c["zones"] or c["service"] == "AWS" else "team" if c["service"] == "Vercel" else "organisation"
+        print(f"    {c['service']} {kind} {c['org']}: {holds}, {c['by']}, {'written' if c['constructed'] else 'read'} {c['read']}{part}")
     rows = ask(conn, OBSERVED, None, ws)
     print("\n  Running, and declared by a scanned repository:")
     for d in (d for d in rows if d["repos"]):
         print(f"      {d['app']} ({', '.join(tagged(ws, r) for r in d['repos'])}): {observed(d)}")
         project = d["kind"] == "project"
         built = "its latest production deployment was built" if project else "the running image was built"
-        if d["codes"] and sorted(d["codes"]) != sorted(d["declared"]):
+        if d["kind"] == "inference profile" and sorted(d["codes"]) != sorted(d["declared"]):
+            print(f"          differs: the code calls Bedrock in {', '.join(d['declared']) or 'no region'}; through the profile a request "
+                  f"may be served in {', '.join(sorted(d['codes']))}")
+        elif d["codes"] and sorted(d["codes"]) != sorted(d["declared"]):
             runs_in = "its latest production deployment ran in" if project else "machines run in"
             print(f"          differs: the deploy config names {', '.join(d['declared']) or 'no region'}; {runs_in} {', '.join(sorted(d['codes']))}")
         if project and d["default_region"] and d["codes"] and d["default_region"] not in d["codes"]:
@@ -834,7 +895,12 @@ def account(conn, ws: dict | None = None) -> None:
                 print(f"          differs: it was built from commit {d['commit']} of {d['built_from']}; the scan read {d['scanned']}")
             elif d["commit"] and d["scanned"]:
                 print(f"          built from the commit the scan read ({d['commit']})")
-    undeclared = [d for d in rows if not d["repos"] and not d["built_repo"]]
+    held = [d for d in rows if not d["repos"] and not d["built_repo"] and d["kind"] in ("bucket", "inference profile")]
+    if held:
+        print("\n  Held in an account, and named by no file in the scanned code (what it holds was not read):")
+        for d in held:
+            print(f"      {d['app']} ({d['service']} {d['org']}): {observed(d)}")
+    undeclared = [d for d in rows if not d["repos"] and not d["built_repo"] and d not in held]
     if undeclared:
         print("\n  Running, and declared by no scanned repository (so nothing in the graph says what it reaches):")
         for d in undeclared:

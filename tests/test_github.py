@@ -201,7 +201,7 @@ class FakeGitHub:
         self.closed = False
         self.limited = False
 
-    def opener(self, token):
+    def opener(self, token, api=github.API):
         fake = self
 
         class Opener:

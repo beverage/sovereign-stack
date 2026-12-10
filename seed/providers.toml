@@ -876,6 +876,30 @@ as_of = "2026-12-08"
 
 [[region]]
 cloud = "aws"
+code = "eu-north-1"
+label = "Europe (Stockholm)"
+place = "Stockholm"
+source = "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "aws"
+code = "eu-south-1"
+label = "Europe (Milan)"
+place = "Milan"
+source = "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "aws"
+code = "eu-south-2"
+label = "Europe (Spain)"
+place = "Spain"
+source = "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "aws"
 code = "us-east-1"
 label = "US East (N. Virginia)"
 place = "Northern Virginia"
@@ -1706,6 +1730,19 @@ name = "Stockholm"
 country = "SE"
 lat = 59.33
 lon = 18.07
+
+[[place]]
+name = "Milan"
+country = "IT"
+lat = 45.46
+lon = 9.19
+
+[[place]]
+name = "Spain"
+country = "ES"
+lat = 40.42
+lon = -3.70
+precision = "country: the provider names Spain, not a city"
 
 [[place]]
 name = "Geneva"

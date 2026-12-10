@@ -37,8 +37,11 @@ CONSTRAINTS = {"Account": "key", "Deployment": "key", "Zone": "name", "Host": "n
 
 
 def provenance(snap: dict) -> str:
-    """Who made a read and when, as evidence says it. A constructed read (an example's, never a real account's) says so."""
-    return f"{snap['by']}, written {snap['read']}" if snap.get("constructed") else f"{snap['by']}, read {snap['read']}"
+    """Who made a read and when, as evidence says it. A constructed read (an example's, never a real account's) says so.
+
+    A read of a simulated account (sim/) was made through the reader, so it was read; its `by` names the simulation.
+    """
+    return f"{snap['by']}, written {snap['read']}" if snap.get("constructed") and not snap.get("simulated") else f"{snap['by']}, read {snap['read']}"
 
 
 def snapshots(folder: Path = SNAPSHOTS) -> list[dict]:
@@ -68,6 +71,8 @@ def sync(conn, seed=None, folder: Path = SNAPSHOTS, stated: Path = STATED) -> di
         elif snap["cloud"] == "vercel":
             done["apps"] += _apps(conn, snap, account, _projects(snap))
             _vercel(conn, snap, account)
+        elif snap["cloud"] == "aws":
+            done["apps"] += _aws(conn, snap, account)
         else:
             done["apps"] += _apps(conn, snap, account, snap["apps"])
     conn.execute("MATCH (a:Asset) WHERE a.stated IS NOT NULL REMOVE a.stated, a.stated_text, a.stated_by, a.stated_on")
@@ -251,6 +256,47 @@ def _apps(conn, snap: dict, account: str, listed: list[dict]) -> int:
                  "MERGE (d)-[b:BUILT_FROM]->(r) SET b.commit = d.commit, b.evidence = 'built from ' + d.built_from + ', per the account'",
                  {"key": account})
     return len(apps)
+
+
+def _aws(conn, snap: dict, account: str) -> int:
+    """What an AWS read adds (account/aws.py): each bucket, stored in its region, and each of the account's own Bedrock
+    inference profiles, which may serve a request in any of its destination regions. Each is a Deployment of the account,
+    OF the service it belongs to. A profile named after a repository, in the region where that repository's code calls
+    Bedrock, is joined to that use; a bucket no file names stays unjoined, and the queries say so."""
+    how = provenance(snap)
+    rows, stores, places = [], [], []
+    for r in snap.get("resources", []):
+        if r["type"] != "s3:bucket":
+            continue
+        key = f"{account}:s3:{r['name']}"
+        rows.append({"key": key, "name": r["name"], "account": account, "kind": "bucket", "status": "listed", "read": snap["read"],
+                     "service": "AWS", "arn": r["arn"], "region": r["region"], "machines": 0, "started": 0, "env_names": [], "secret_names": [],
+                     "hostnames": [], "evidence": f"Resource Explorer, searched in {snap['asked']['explorer']}: {how}"})
+        stores.append({"key": key, "cloud": "aws", "code": r["region"], "read": snap["read"],
+                       "evidence": f"Resource Explorer lists the bucket {r['name']} in {r['region']}: {how}"})
+    for p in snap.get("profiles", []):
+        key = f"{account}:bedrock:{p['region']}:{p['name']}"
+        rows.append({"key": key, "name": p["name"], "account": account, "kind": "inference profile", "status": (p.get("status") or "").lower(),
+                     "read": snap["read"], "service": "Amazon Bedrock", "region": p["region"], "model": ", ".join(p.get("model") or []),
+                     "description": p.get("description"), "destinations": p["destinations"], "machines": 0, "started": 0,
+                     "env_names": [], "secret_names": [], "hostnames": [],
+                     "evidence": f"Bedrock ListInferenceProfiles in {p['region']}: {how}"})
+        places += [{"key": key, "cloud": "aws", "code": code, "read": snap["read"],
+                    "basis": "a destination region of the inference profile: Bedrock may serve a request to it there",
+                    "evidence": f"the profile {p['name']} lists {p.get('model') and p['model'][0] or 'its model'} in {code} "
+                                f"(Bedrock ListInferenceProfiles in {p['region']}): {how}"} for code in p["destinations"]]
+    _rows(conn, "UNWIND $rows AS r MATCH (c:Account {key: r.account}), (s:Service {name: r.service}) "
+                "MERGE (d:Deployment {key: r.key}) SET d += r MERGE (c)-[:RUNS]->(d) MERGE (d)-[:OF]->(s)", rows)
+    region = "MERGE (g:Region {key: r.cloud + ':' + r.code}) ON CREATE SET g.cloud = r.cloud, g.code = r.code "
+    _rows(conn, "UNWIND $rows AS r MATCH (d:Deployment {key: r.key}) " + region +
+          "MERGE (d)-[i:STORES_IN]->(g) SET i.read = r.read, i.evidence = r.evidence", stores)
+    _rows(conn, "UNWIND $rows AS r MATCH (d:Deployment {key: r.key}) " + region +
+          "MERGE (d)-[i:RUNS_IN]->(g) SET i.read = r.read, i.basis = r.basis, i.evidence = r.evidence", places)
+    conn.execute("MATCH (:Account {key: $key})-[:RUNS]->(d:Deployment {kind: 'inference profile'})-[:OF]->(s:Service) "
+                 "MATCH (a:Asset)-[:OF]->(s), (a)-[:IN]->(g:Region) WHERE a.repo = d.name AND g.key = 'aws:' + d.region "
+                 "MERGE (a)-[o:OBSERVED_AS]->(d) SET o.read = d.read, o.basis = $basis",
+                 {"key": account, "basis": "by name: the account's inference profile is named after the repository, in the region its code calls"})
+    return len(rows)
 
 
 # What a zone's own records name, by the relationship each kind is written as: who receives its mail (MX), who may

@@ -1,6 +1,9 @@
 # Simulated providers: an online run, from connectors to an exported graph
 
-Status: planned on 10 December 2026, not built. Features freeze on Friday 11 December, morning, Paris time.
+Status: planned on 10 December 2026. Built so far: the domain endings, the zone findings, the GitHub,
+Cloudflare and AWS fakes, the AWS reader, the live account reads and connectors as starting points
+(section 3, "As built").
+Features freeze on Friday 11 December, morning, Paris time.
 The Devpost deadline is Friday 11 December, 18:00 PST.
 
 The deliverable is online, at the hosted site. A judge brings one key, makes a workspace, connects
@@ -49,6 +52,7 @@ Open, each with a recommendation:
 2. **What the simulated AWS account shows.** Proposed: the code names Bedrock in `eu-west-3`, but the account
    calls Claude through an EU cross-region inference profile, so requests may be served in other EU regions.
    It also holds an S3 bucket in `us-east-1` that no file names. Both change Praxanto's spec.
+   **Decided on 10 December: yes, as proposed.** Built; see "As built" in section 3.
 3. **Who may make a workspace.** Anonymous (recommended): the unguessable `/i/<id>/` link is the key, with
    a cap per visitor address and deletion after a few days. A real "Sign in with GitHub" next to a
    simulated GitHub connector would confuse people.
@@ -77,6 +81,56 @@ constructed label. No real logos are used.
 | Cloudflare | `/user/tokens/verify`, `/zones`, `/zones/{id}/dns_records`, `/accounts/{id}/pages/projects` | `account/cloudflare.py`, with its base address made switchable and CAA records kept (section 8) | `api.praxanto.example` passes through Cloudflare, though no file names it (in the spec already), and the three findings of section 8 |
 | AWS | STS `GetCallerIdentity`, Resource Explorer `Search`, Bedrock `ListInferenceProfiles` | **New.** Requests signed with the standard library (about 40 lines), no boto3 | Open decision 2 |
 
+### As built (10 December)
+
+- The fakes answer under `/sim/<scenario>/github/…` and `/sim/<scenario>/cloudflare/client/v4/…`, so a
+  second scenario needs no code. `fixtures/sim/praxanto/scenario.json` holds the GitHub owner and its six
+  repositories (served from `fixtures/reference-stack/`), and the Cloudflare zone in the API's own record
+  shapes. Every answer carries an `X-Simulated` header with the scenario's label.
+- The tokens are written in the scenario and open nothing anywhere else. A token the page passes in, such
+  as a signed-in judge's real GitHub token, is never sent to a fake: the lead uses the scenario's own.
+- `serve.py` mounts the fakes and tells `sim/` its own address. Anything else (tests, the command line)
+  gets a server of its own on 127.0.0.1, started on first use.
+- Read through `account/cloudflare.py`, the fake gives exactly the zones of
+  `fixtures/accounts/cloudflare-praxanto.json`; a test holds that. A tarball unpacks to the fixture's files.
+- A workspace is an investigation with `"sim"` in its meta and a `workspace` lead as m0. Its World reads
+  only its own folder: no `fixtures/` on its disk, no live DNS (it is given the two saved DNS reads the
+  domain demo has). Attaching a connector writes `connectors.json` and adds a starting point:
+  `owner:praxanto` (move `list-repos`), `account:cloudflare:<id>` (`read-account`, live), and
+  `account:fly:praxanto` and `account:vercel:praxanto` (`read-account`, the saved reads).
+- Followed in rank order, a workspace with all four connectors takes 12 moves and ends with nothing left to
+  follow: 291 nodes and 461 relationships, the spec's 290 and 460 plus the listing move. A replay with no
+  fake answering gives the same store. (Each is 5 nodes and 3 relationships more since the AWS regions
+  below were added to the seed.)
+- **AWS.** `account/aws.py` reads an account with three signed calls, all reads: STS `GetCallerIdentity`,
+  Resource Explorer `Search` (in the region of the account's index), and Bedrock `ListInferenceProfiles`
+  for the account's own profiles, in that region and in each region where the code calls Bedrock. The
+  signing is Signature Version 4 in the standard library, about 25 lines, and a test holds it to three of
+  AWS's published examples. The secret only signs: it is never sent or kept.
+- The fake answers under `/sim/<scenario>/aws/<the endpoint's host>/…`, takes POST as well as GET (serve.py
+  passes POSTs under `/sim/` to it), and checks each signature the way AWS does: the key, the scope, a date
+  within 15 minutes, and the signature itself. STS answers in XML, the others in JSON, errors included.
+- What the read keeps: each regional resource's type, name and region (global ones are counted), and each
+  profile's name, model, description and destination regions, which come from the region in each model
+  ARN it lists. In the store, a bucket is a Deployment of the account that `STORES_IN` its region, and a
+  profile is a Deployment `OF` Amazon Bedrock that `RUNS_IN` each destination. A profile named after a
+  repository, in the region where that repository's code calls Bedrock, is joined to that use
+  (`OBSERVED_AS`, basis "by name").
+- The seed gained `eu-north-1` (Stockholm), `eu-south-1` (Milan) and `eu-south-2` (Spain; AWS names no city, so it is drawn at the capital, as Ireland is),
+  with places for Milan and Spain. Every store built from the seed has 5 more nodes and 3 more
+  relationships, so the spec's counts moved, and `stack.rl` will move when it is next rebuilt.
+- With all five connectors (AWS added), a workspace takes 13 moves and ends at 300 nodes and 479
+  relationships; the replay matches. `queries.py --only account` says the profile "may serve a request in"
+  six EU regions where the code names `eu-west-3`, and lists the bucket under "Held in an account, and
+  named by no file in the scanned code".
+- What breaks shows what an account holds on a service the organisation operates, as it shows what a zone
+  names: "In an account" in the answer, the numbers, the panel, the table and `queries.py --only what-if`.
+  For Amazon, the bucket (no file names it) and the profile (six regions where the code names one); for
+  Anthropic, the profile, through Claude models. What no file names belongs to the account, so it is left
+  out when one project is chosen. The map does not draw account reads yet.
+- `connectors.toml` keeps AWS `declined`, with the owner's words. A comment above the state says a reader
+  exists and has read only the simulated AWS.
+
 ## 4. Changes to the engine
 
 - **A move that reads an account live.** Today `read-account` only folds in a saved read. The new move calls
@@ -87,8 +141,8 @@ constructed label. No real logos are used.
   frontier gains an `account:` entry for it. A workspace can then start from its connectors instead of
   from one lead.
 - **`connectors.toml`.** AWS is marked `declined` there, with the owner's words "Nothing uses AWS directly".
-  That was about the owner's real stack. A simulated AWS reader needs its own entry, or that line needs a
-  note.
+  That was about the owner's real stack. Done: the entry keeps the decision, with a comment that the
+  reader has read only the simulated AWS.
 - **The word "workspace".** In the views, `ws` already means a group of repositories (`workspaces.toml`).
   Use "workspace" on screen only, and keep "investigation" underneath.
 
@@ -189,7 +243,8 @@ What has to change:
   the table and `queries.py --only what-if`. On the map, each service a zone names is a dependency of the
   zone, on the shelf (no region), so its company gets an arc under every lens: Stockholm, Geneva, Tokyo.
 - **The spec.** `fixtures/reference-stack/SPEC.md` lists the new records and the new counts: still 11 moves;
-  289 nodes and 459 relationships with both accounts read first, 290 and 460 in the agent's order.
+  289 nodes and 459 relationships with both accounts read first, 290 and 460 in the agent's order (294
+  and 462, 295 and 463, since the AWS regions joined the seed).
 
 ## 9. Order of work
 
@@ -223,6 +278,15 @@ Read on 10 December 2026.
 - Mailjet and Sinch: <https://sinch.com/news/sinch-acquires-mailgun-and-mailjet/>
 - Proton: <https://heise.de/-10538664>
 - GlobalSign and GMO: <https://www.gmogshd.com/english/aboutus/history/>, <https://gmo.jp/en/news/article/435>
+
+AWS, for the simulated account and its reader:
+
+- Claude Sonnet 5.5 on Bedrock, its inference profiles and the regions each routes to from each source
+  region: <https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html>
+- `ListInferenceProfiles`: <https://docs.aws.amazon.com/bedrock/latest/APIReference/API_ListInferenceProfiles.html>
+- Resource Explorer `Search`: <https://docs.aws.amazon.com/resource-explorer/latest/apireference/API_Search.html>
+- STS `GetCallerIdentity`: <https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html>
+- The region names: <https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html>
 
 Checked too, for the fixtures not agreed yet:
 

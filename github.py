@@ -19,6 +19,9 @@ Nothing in a downloaded repository is installed, built or run: the scanner reads
 A token, when one is given, is sent to api.github.com only, in a header that is not passed on through a redirect.
 It is never written to a file, the journal, the store or a log, and it is never put in a message.
 
+Every function takes `api`, the API's address. It is https://api.github.com unless a simulated GitHub (sim/) is
+read instead: then that fake is asked, with the scenario's own token, and it may not redirect at all.
+
 Standard library only.
 """
 from __future__ import annotations
@@ -79,14 +82,19 @@ def url(full: str) -> str:
 # ---- asking GitHub
 
 class _OnlyGitHub(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to api.github.com or codeload.github.com, over HTTPS. The token goes to api.github.com only."""
+    """Follows a redirect only to api.github.com or codeload.github.com, over HTTPS. The token goes to api.github.com only.
 
-    def __init__(self, token: str | None):
+    A simulated GitHub is never followed through a redirect: it has no reason to send one.
+    """
+
+    def __init__(self, token: str | None, api: str = API):
         super().__init__()
-        self._token = token
+        self._token, self._api = token, api
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parts = urllib.parse.urlsplit(newurl)
+        if self._api != API:
+            raise Refused(f"the simulated GitHub redirected to {parts.scheme}://{parts.hostname}; nothing was fetched from it")
         if parts.scheme != "https" or parts.hostname not in HOSTS:
             raise Refused(f"GitHub redirected to {parts.scheme}://{parts.hostname}, which is not github.com; nothing was fetched from it")
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -95,8 +103,8 @@ class _OnlyGitHub(urllib.request.HTTPRedirectHandler):
         return new
 
 
-def _opener(token: str | None):
-    return urllib.request.build_opener(_OnlyGitHub(token))
+def _opener(token: str | None, api: str = API):
+    return urllib.request.build_opener(_OnlyGitHub(token, api))
 
 
 def _left(deadline: float) -> float:
@@ -106,14 +114,14 @@ def _left(deadline: float) -> float:
     return left
 
 
-def _open(path: str, token: str | None, deadline: float, what: str):
-    """A response from api.github.com, following redirects within github.com only. `what` names the request in a refusal."""
-    req = urllib.request.Request(f"{API}{path}", headers={"User-Agent": AGENT, "Accept": "application/vnd.github+json",
+def _open(path: str, token: str | None, deadline: float, what: str, api: str = API):
+    """A response from api.github.com (or `api`), following redirects within github.com only. `what` names the request in a refusal."""
+    req = urllib.request.Request(f"{api}{path}", headers={"User-Agent": AGENT, "Accept": "application/vnd.github+json",
                                                           "X-GitHub-Api-Version": "2022-11-28"})
     if token:
         req.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
-        return _opener(token).open(req, timeout=min(_left(deadline), 30))
+        return _opener(token, api).open(req, timeout=min(_left(deadline), 30))
     except urllib.error.HTTPError as err:
         raise _refusal(err, what, token) from None
     except (urllib.error.URLError, TimeoutError, OSError) as err:
@@ -134,17 +142,24 @@ def _refusal(err: urllib.error.HTTPError, what: str, token: str | None) -> Refus
     return Refused(f"GitHub answered {err.code} for {what}")
 
 
-def _json(path: str, token: str | None, deadline: float, what: str):
-    with _open(path, token, deadline, what) as resp:
+def _json(path: str, token: str | None, deadline: float, what: str, api: str = API):
+    with _open(path, token, deadline, what, api) as resp:
         return json.loads(resp.read(4 * 1024 * 1024))
 
 
-def repository(full: str, token: str | None = None, deadline: float | None = None) -> dict:
+def who(token: str, api: str = API) -> dict:
+    """Who a token belongs to (GET /user): the login and what the token may read, as a connector shows it."""
+    with _open("/user", token, time.monotonic() + SECONDS, "user for this token", api) as resp:
+        got, scopes = json.loads(resp.read(1024 * 1024)), resp.headers.get("X-OAuth-Scopes")
+    return {"login": got.get("login"), "name": got.get("name"), "scopes": [s.strip() for s in (scopes or "").split(",") if s.strip()]}
+
+
+def repository(full: str, token: str | None = None, deadline: float | None = None, api: str = API) -> dict:
     """What the API says of one repository: its own name, whether it is public, its size. Refuses one that is not public or is too large."""
     owner, repo = parse(full)
     if repo is None:
         raise Refused(f"{full!r} names an owner, not a repository")
-    got = _json(f"/repos/{owner}/{repo}", token, deadline or time.monotonic() + SECONDS, f"repository at github.com/{owner}/{repo}")
+    got = _json(f"/repos/{owner}/{repo}", token, deadline or time.monotonic() + SECONDS, f"repository at github.com/{owner}/{repo}", api)
     name = got.get("full_name") or f"{owner}/{repo}"
     if got.get("private") or got.get("visibility", "public") != "public":
         raise Refused(f"github.com/{name} is not public; only public repositories are read")
@@ -155,13 +170,13 @@ def repository(full: str, token: str | None = None, deadline: float | None = Non
             "fork": bool(got.get("fork")), "archived": bool(got.get("archived"))}
 
 
-def listing(owner: str, token: str | None = None) -> dict:
+def listing(owner: str, token: str | None = None, api: str = API) -> dict:
     """An owner's public repositories, not forks or archived ones, the most recently pushed first, at most LISTED of them."""
     owner, repo = parse(owner)
     if repo is not None:
         raise Refused(f"{owner}/{repo} names a repository, not an owner")
     got = _json(f"/users/{owner}/repos?type=owner&sort=pushed&direction=desc&per_page=100", token, time.monotonic() + SECONDS,
-                f"owner at github.com/{owner}")
+                f"owner at github.com/{owner}", api)
     if not isinstance(got, list):
         raise Refused(f"GitHub did not list the repositories of {owner}")
     public = [r for r in got if not r.get("private") and r.get("visibility", "public") == "public"]
@@ -270,14 +285,14 @@ def _unpack(stream, into: Path, deadline: float) -> dict:
     return {"files": files, "bytes": size, "left_out": dict(sorted(left_out.items())), "stopped": stopped, "commit": commit}
 
 
-def download(full: str, dest: Path, token: str | None = None) -> dict:
+def download(full: str, dest: Path, token: str | None = None, api: str = API) -> dict:
     """Download a public repository's default branch into `dest` and unpack it within the limits. Nothing in it is run.
 
     Returns what the journal records: the repository, the commit, when, and what was unpacked and left out.
     """
     deadline = time.monotonic() + SECONDS
-    info = repository(full, token, deadline)
-    with _open(f"/repos/{info['repo']}/tarball", token, deadline, f"tarball of github.com/{info['repo']}") as resp:
+    info = repository(full, token, deadline, api)
+    with _open(f"/repos/{info['repo']}/tarball", token, deadline, f"tarball of github.com/{info['repo']}", api) as resp:
         got = unpack(resp, Path(dest), deadline)
     return {"repo": info["repo"], "commit": got.pop("commit"), "size_kb": info["size_kb"], "branch": info["branch"],
             "downloaded": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), **got}
