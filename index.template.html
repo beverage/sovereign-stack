@@ -73,6 +73,9 @@
   .key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); margin: 0 0 14px; }
   .key span { display: inline-flex; gap: 6px; align-items: baseline; }
   .seg.two { grid-template-columns: 1fr 1fr; margin: 0 0 14px; }
+  /* four lenses: each as wide as its name, a little smaller, so all four fit the panel */
+  .seg:has(> :nth-child(4)) { grid-template-columns: repeat(4, auto); }
+  .seg:has(> :nth-child(4)) button { font-size: 11.5px; padding-left: 1px; padding-right: 1px; }
   /* The table is a peer of the picture: it takes the picture's place, the panel stays */
   .view .sheet { position: fixed; top: calc(var(--top) + var(--lede)); left: 0; right: 330px; bottom: 0; overflow: auto; padding: 14px 28px 28px;
                  background: var(--surface); font-size: 12.5px; }
@@ -614,6 +617,7 @@
     <button data-lens="runs" aria-pressed="false">Runs in</button>
     <button data-lens="signs" aria-pressed="false">Sign with</button>
     <button data-lens="controls" aria-pressed="true">Controlled by</button>
+    <button data-lens="names" aria-pressed="false">Named under</button>
   </div>
   <p class="lens-note" id="w-note"></p>
   <div class="key" id="w-key"></div>
@@ -1439,9 +1443,21 @@ function frontList(fs, limit = 8) {
     `<div class="ev">${esc(f.evidence)}${f.basis ? '<br>leads to the app because ' + esc(f.basis) : ''}</div></li>`).join('')}</ul>` +
     (fs.length > limit ? `<p class="hint">and ${fs.length - limit} more; the table lists every one.</p>` : '');
 }
+// What a DNS zone names, one line per zone, kind and service: none of it is in the code, and a zone belongs to a
+// workspace, not to a project, so it is shown for a workspace and left out when one project is chosen.
+const ZONE_SAYS = { RECEIVES_MAIL_AT: 'receives its mail at', SENDS_MAIL_VIA: 'may send its mail through', CERTIFICATES_FROM: 'may have its certificates issued by', NAMED_UNDER: 'is a name under' };
+const ZONE_FOR = { RECEIVES_MAIL_AT: 'incoming mail', SENDS_MAIL_VIA: 'outgoing mail', CERTIFICATES_FROM: 'certificates', NAMED_UNDER: 'own name' };
+const andList = xs => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '';
+const zoneVias = zs => [...new Set(zs.map(z => z.service))];
+const zonesOf = a => { const seen = new Set();
+  return (a.zones || []).filter(z => !state.repo && (!state.ws || (WS.of.Zone || {})[z.zone] === state.ws) && !seen.has(z.zone + '|' + z.rel + '|' + z.service) && seen.add(z.zone + '|' + z.rel + '|' + z.service)); };
+const zoneList = zs => `<ul>${zs.map(z => `<li><b>${esc(z.zone)}</b> ${ZONE_SAYS[z.rel] || esc(z.rel)} ${esc(z.service)}${z.names && z.names.length ? ' (' + esc(z.names.join(', ')) + ')' : ''}` +
+  (z.chain.length > 2 ? `<div>${esc(z.chain.join(' → '))}</div>` : '') + `<div class="ev">${esc(z.evidence || '')}</div></li>`).join('')}</ul>`;
+const zoneNote = zs => `<p class="hint">Not in the code: the zone's own records, from ${zs.some(z => z.read) ? 'an account read of ' + esc([...new Set(zs.filter(z => z.read).map(z => z.read))].sort().join(', ')) + '; it may have changed since' : 'its ending'}. A name under an ending resolves only while that ending's registry runs.</p>`;
 const frontNote = fs => `<p class="hint">Not in the code: a hostname in a connected account leads to an app the repository deploys. Account read ${esc([...new Set(fs.map(f => f.read))].sort().join(', '))}; it may have changed since.</p>`;
 const hopText = (l, x) => {
-  const verb = { ROUTES_TO: 'routes to', SERVES: 'serves', HOSTED_ON: 'is hosted on', OPERATED_BY: x.role && x.role !== 'operator' ? `is made by (${x.role})` : 'is operated by', ACQUIRED_BY: 'was acquired by' }[x.rel] || x.rel;
+  const verb = { ROUTES_TO: 'routes to', SERVES: 'serves', HOSTED_ON: 'is hosted on', NAMED_UNDER: 'answers at names under', ACQUIRED_BY: 'was acquired by',
+    OPERATED_BY: x.role === 'registry manager' ? 'is managed by' : x.role && x.role !== 'operator' ? `is made by (${x.role})` : 'is operated by' }[x.rel] || x.rel;
   const src = x.rel === 'OPERATED_BY' ? 'from the seed table; see the organisation for its source' : x.source ? `${x.source}, ${x.rel === 'ACQUIRED_BY' ? 'on' : 'read'} ${x.date || 'an unrecorded date'}` : 'no source on record for this hop';
   return `<p>${esc(l.a.label)} <b>${verb}</b> ${esc(l.b.label)}.</p>${x.note ? `<p class="hint">${esc(x.note)}</p>` : ''}<p class="ev">${esc(src)}</p>`;
 };
@@ -1512,16 +1528,19 @@ function lede() {
   const m = M, A = m.A, repos = m.nodes.filter(n => n.kind === 'repo'), files = m.byId.get('O:' + state.org);
   const n = files ? files.files.size : 0, unsure = files ? [...files.files].filter(f => !m.links.some(l => l.sure.has(f))).length : 0, behind = repos.reduce((s, r) => s + r.dots.reduce((t, d) => t + d.n, 0), 0), questions = new Set(m.nodes.flatMap(x => x.q).map(q => q.id));
   const fronts = frontsOf(A), pass = fronts.filter(through).length, fronted = new Set(fronts.map(f => f.repo)).size, projects = reachers(A);
+  const zs = zonesOf(A), zoneNames = [...new Set(zs.map(z => z.zone))];
   $('#b-h1').textContent = `What breaks if ${state.org} goes dark`;
   const stat = ([v, label]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`;
   const none = !m.nodes.length;  // nothing reaches it: no path, so nothing on one to count
   // two layers, kept apart: what the code declares, then what an account read observed. Hostnames are never counted as files.
-  $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length ? '<p class="cap">In the code</p>' : '') +
+  $('#b-stats').innerHTML = '<div class="grp">' + (fronts.length || zs.length ? '<p class="cap">In the code</p>' : '') +
     [state.repo ? null : [none ? '—' : projects.length, projects.length === 1 ? 'project reaches it' : 'projects reach it'], [n, n === 1 ? 'file reaches it' : 'files reach it'],
      state.repo ? [none ? '—' : behind, behind === 1 ? 'more file imports its way to them' : 'more files import their way to them'] : null,
      [none ? '—' : questions.size, questions.size === 1 ? 'open question on the path' : 'open questions on the path']].filter(Boolean).map(stat).join('') + '</div>' +
     (fronts.length ? `<div class="grp"><p class="cap">In front of it · account read ${esc([...new Set(fronts.map(f => f.read))].sort().join(', '))}</p>` +
-      [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') + '</div>' : '');
+      [[fronted, fronted === 1 ? 'repository behind it' : 'repositories behind it'], [fronts.length, fronts.length === 1 ? 'hostname leads to its app' : 'hostnames lead to their apps'], [pass, pass === 1 ? 'passes requests through it' : 'pass requests through it']].map(stat).join('') + '</div>' : '') +
+    (zs.length ? `<div class="grp"><p class="cap">In a zone · ${esc(zoneNames.join(', '))}</p>` +
+      [[zoneNames.length, zoneNames.length === 1 ? 'zone names it' : 'zones name it'], [zs.length, zs.length === 1 ? 'record or ending leads to it' : 'records and endings lead to it']].map(stat).join('') + '</div>' : '');
   // the sentence: how many files, in what, and the first company on their way to it, most files first
   const fetchOnly = files && [...files.files].every(f => !m.links.some(l => l.calls.has(f)));
   const scope = state.repo ? `<b>${esc(state.repo)}</b>` : state.ws ? `the workspace <b>${esc(wsLabel(state.ws))}</b>` : 'the scanned code';
@@ -1535,7 +1554,9 @@ function lede() {
       ? `Code in ${elsewhere.map(w => `<a href="${SHELL.href({ view: 'breaks', ws: w.key, repo: '' })}">${esc(w.label)}</a>`).join(' and ')} does.`
       : 'No code in any workspace does: the store knows it as a provider only.')
     : !n
-    ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '')
+    ? `No file in ${state.ws ? 'this workspace' : 'the scanned code'} calls it${state.ws && m.links.some(l => l.kind === 'calls') ? ' directly' : ''}.` + (m.links.some(l => l.kind === 'deploy') ? ' A repository is deployed on it (dashed line).' : '') + ((state.ws ? A.regions.some(g => inWs(g.repo)) : A.regions.length) ? ' A repository places a dependency in one of its regions (dotted band).' : '') + (fronts.length ? ' An account read shows it in front of a repository (double line).' : '') +
+      (zs.length ? ` ${zoneNames.length === 1 ? 'The zone' : 'The zones'} ${esc(zoneNames.join(' and '))} ${zoneNames.length === 1 ? 'leads' : 'lead'} to it for ${zoneNames.length === 1 ? 'its' : 'their'} ` +
+        andList([...new Set(zs.map(z => ZONE_FOR[z.rel]))]) + `, through ${esc(andList(zoneVias(zs)))} (not in the code).` : '')
     : (state.repo ? `${plural(n, 'file', 'files')} in ${scope} ${n === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`
       : `<b>${plural(projects.length, 'project', 'projects')}</b> in ${scope} ${projects.length === 1 ? 'reaches' : 'reach'} ${esc(state.org)}${list === 'directly' ? ' directly' : ', through ' + list}.`) +
       `<span class="also">${state.repo ? '' : `${plural(n, 'file', 'files')} reach it${behind ? `, and ${behind} more import their way to them` : ''}.`}` + made(files, n) +
@@ -1558,6 +1579,8 @@ function overview() {
   if (regions.length) h += fold('regions', 'Regions the repositories name', regions.length, regions.map(g => `<p>${esc(g.repo)} places ${esc(g.service)} in ${esc(g.code)}${g.place ? ' (' + esc(g.place) + ')' : ''}, ` +
     `a region of ${esc(state.org)}'s: ${plural(g.files, 'more file', 'more files')}, on the dotted band, not counted above.</p>`).join(''));
   if (fronts.length) h += fold('fronts', 'In front of it', fronts.length, frontNote(fronts) + frontList(fronts));
+  const zs = zonesOf(A);
+  if (zs.length) h += fold('zones', 'Named in a zone', zs.length, zoneNote(zs) + zoneList(zs));
   if (questions.size) h += fold('questions', 'Not evidenced, on this path', questions.size, questionList([...questions.values()]));
   // one workspace: the calls that leave it and the calls that come in, each named after the other workspace
   if (state.ws) {
@@ -1617,6 +1640,10 @@ function table() {
   if (fronts.length) $('#b-table').innerHTML += '<p class="hint" style="margin:14px 0 0">In front of it (not in the code: a hostname in a connected account leads to an app the repository deploys).</p>' +
     '<table><tr><th>Repository</th><th>Hostname</th><th>Leads to the app</th><th>Chain</th><th>How</th><th>Evidence</th></tr>' +
     fronts.map(f => `<tr><td>${esc(f.repo)}</td><td>${esc(f.host)}</td><td>${esc(f.app)}</td><td>${esc(f.chain.join(' → '))}</td><td>${how(f)}</td><td>${esc(f.evidence)}${f.basis ? '; leads to the app because ' + esc(f.basis) : ''}</td></tr>`).join('') + '</table>';
+  const zs = zonesOf(M.A);
+  if (zs.length) $('#b-table').innerHTML += '<p class="hint" style="margin:14px 0 0">Named in a zone (not in the code: the zone\'s own records, or its ending).</p>' +
+    '<table><tr><th>Zone</th><th>Says</th><th>Names</th><th>Chain</th><th>Evidence</th></tr>' +
+    zs.map(z => `<tr><td>${esc(z.zone)}</td><td>${ZONE_SAYS[z.rel] || esc(z.rel)} ${esc(z.service)}</td><td>${esc((z.names || []).join(', '))}</td><td>${esc(z.chain.join(' → '))}</td><td>${esc(z.evidence || '')}</td></tr>`).join('') + '</table>';
 }
 
 // ---- controls
@@ -1667,7 +1694,8 @@ function refresh(animate) {
   const fixed = D.repos.filter(r => !wsOf(r) && FIXED.has(r));  // a grown store: no workspace says so, the move that read it does
   if (!chosen && !examples.length && fixed.length) { $('#b-scope').hidden = false;
     $('#b-scope').innerHTML = `${fixed.map(r => `<b>${esc(r)}</b>`).join(', ')}: ${fixed.length === 1 ? 'a constructed example' : 'constructed examples'}, written for this project and read from under fixtures/. Counted with the rest.`; }
-  SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, lens: state.lens });
+  // a lens only the map has (Named under) stays in the link while this view draws behind the map
+  SHELL.link({ org: state.org, ws: state.ws, repo: state.repo, ...(SHELL.view === 'breaks' || LENSES[new URLSearchParams(location.hash.slice(1)).get('lens')] ? { lens: state.lens } : {}) });
   M = build(); lede(); layout(M); marks(M); layout(M);
   // what was pointed at or kept open may be gone from a store read again
   const there = sel => !sel || (sel.chain ? !!longest() : sel.node ? M.byId.has(sel.node) : M.links.some(l => l.id === sel.link));
@@ -1678,7 +1706,8 @@ function refresh(animate) {
 // what the organisation list says beside each name: counted for the workspace on screen, or for all of them
 const reach = a => { const deployed = new Set(a.deploys.filter(d => inWs(d.repo)).map(d => d.repo)).size, fronts = frontsOf(a, inWs).length;
   return [fileCount(a) ? plural(fileCount(a), 'file', 'files') : deployed ? plural(deployed, 'deployment', 'deployments') : '',
-    fronts ? plural(fronts, 'hostname', 'hostnames') + ' by an account' : ''].filter(Boolean).join(', ') || (a.regions.some(g => inWs(g.repo)) ? 'a region a repository names' : a.across.some(x => inWs(x.caller) && !inWs(x.callee)) ? 'through a call into another workspace' : 'nothing in this workspace'); };
+    fronts ? plural(fronts, 'hostname', 'hostnames') + ' by an account' : '',
+    zonesOf(a).length ? 'named in a zone' : ''].filter(Boolean).join(', ') || (a.regions.some(g => inWs(g.repo)) ? 'a region a repository names' : a.across.some(x => inWs(x.caller) && !inWs(x.callee)) ? 'through a call into another workspace' : 'nothing in this workspace'); };
 // An organisation the workspace on screen does not reach is left out of the list, and named in a sentence under it.
 // The one chosen stays, so a link that asks for it still shows it, and says why there is nothing to draw.
 const NOTHING = 'nothing in this workspace';
@@ -1693,7 +1722,7 @@ function orgOptions() {
   return names;
 }
 // the other workspaces whose code reaches an organisation, for one this workspace does not reach
-const reachedFrom = a => [...new Set([...a.rows, ...a.deploys, ...a.fronts, ...a.regions].map(x => wsOf(x.repo)).filter(w => w && w !== state.ws))]
+const reachedFrom = a => [...new Set([...a.rows, ...a.deploys, ...a.fronts, ...a.regions].map(x => wsOf(x.repo)).concat((a.zones || []).map(z => (WS.of.Zone || {})[z.zone])).filter(w => w && w !== state.ws))]
   .map(key => WS.workspaces.find(w => w.key === key)).filter(Boolean);
 // What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
 // (served by serve.py, it grows) shows the same workspace, organisation and project, or shows them once they are there.
@@ -1846,6 +1875,11 @@ const LENS = {
     labels: ['parent incorporated in the EU', 'parent incorporated outside the EU', 'incorporation not stated'], view: 'world',
     known: (k, t, scope) => `Where the group parent is incorporated is stated for ${k} of ${t} in ${scope}`,
     rest: n => `For ${n}, it is not.` },
+  names: {
+    note: 'The registry of each dependency\'s hostname ending (.ai, .io, .com), pinned at the address IANA\'s root zone database gives for the organisation that manages it. A name resolves only while its registry runs. Not control: a registry holds the name, not the company.',
+    labels: ['every ending managed in the EU', 'an ending managed outside the EU', 'no ending on record'], view: 'world',
+    known: (k, t, scope) => `The registry of a hostname ending is on record for ${k} of ${t} in ${scope}`,
+    rest: n => `For ${n}, no ending is on record yet.` },
 };
 const state = { lens: 'controls', ws: '', repo: '', view: null, hover: null, pinned: null, zoom: 'europe' };
 const wsOf = repo => WS.of.Repo[repo] || null;
@@ -1913,9 +1947,19 @@ function clearOfShelf(box, pad) {
   }
   return v;
 }
+// The world is drawn wide enough for every company any lens draws a line to (a registry on an island, a parent in
+// Tokyo), the same box under each, so that switching lens does not move the map.
+function worldBox() {
+  const b = [-126, 0, 106, 74];
+  for (const n of nodes) for (const lens of ['signs', 'controls', 'names']) for (const r of routes(n, lens)) {
+    const p = D.places[r.target.place]; if (!p) continue;
+    b[0] = Math.min(b[0], p.lon - 8); b[1] = Math.min(b[1], p.lat - 4); b[2] = Math.max(b[2], p.lon + 8); b[3] = Math.max(b[3], p.lat + 4);
+  }
+  return b;
+}
 const VIEWS = {
   // the companies of the US west coast are named to its left: the world keeps room for a column of names there
-  world: () => clearOfShelf([-126, 0, 106, 74], SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
+  world: () => clearOfShelf(worldBox(), SHELL.narrow.matches ? { l: 10, r: 10, t: 16, b: 90 } : { l: Math.max(165, margin(210, .2)), r: PANEL + margin(150, .15), t: 30, b: 120 }),
   europe: () => clearOfShelf([-11, 44, 27, 62], SHELL.narrow.matches ? { l: 14, r: 14, t: 24, b: 100 } : { l: margin(60, .08), r: PANEL + margin(80, .1), t: 50, b: 130 }),
 };
 // Only the latest flight moves the map: one begun while another is under way stops it.
@@ -1951,6 +1995,17 @@ function ctrlTarget(org) {
   const o = D.orgs[org];
   return { key: 'o:' + org, name: o.entity || org, org, place: o.offices.head && o.offices.head.place, country: ctrlCountry(org), role: 'control' };
 }
+// The registry of a hostname's ending, at the address IANA gives for its manager: where the manager is incorporated,
+// or where it is, when its record says only that.
+const namesOf = n => (D.names || {})[n.service] || [];
+const nameCountry = org => { const o = D.orgs[org]; return o ? (o.incorporated_in !== 'unknown' ? o.incorporated_in : o.located_in) || null : null; };
+const nameEndings = new Map();  // by manager, the endings the dependencies on screen are named under
+function nameTarget(org) {
+  const o = D.orgs[org] || { offices: {} };
+  return { key: 'n:' + org, name: [...(nameEndings.get(org) || [])].sort().join(' ') + ' · ' + (o.entity || org), org,
+           place: o.offices.head && o.offices.head.place, country: nameCountry(org), role: 'names' };
+}
+const zonesSaid = n => [...new Set(n.zones.map(z => z.zone))].join(', ');
 function build() {
   const by = new Map();
   for (const a of D.assets) {
@@ -1959,8 +2014,18 @@ function build() {
     if (!by.has(id)) by.set(id, { id, service: a.service, code: a.code, label: a.label, place: a.place, regionSource: a.region_source, assets: [], repos: [] });
     const n = by.get(id); n.assets.push(a); if (!n.repos.includes(a.repo)) n.repos.push(a.repo);
   }
+  // what a zone's own records name (mail, certificates): a zone belongs to a workspace, not to a project
+  for (const z of D.zones || []) {
+    if (state.repo || (state.ws && (WS.of.Zone || {})[z.zone] !== state.ws)) continue;
+    const id = z.service + '|';
+    if (!by.has(id)) by.set(id, { id, service: z.service, code: null, label: null, place: null, regionSource: null, assets: [], repos: [] });
+    (by.get(id).zones ||= []).push(z);
+  }
   nodes = [...by.values()];
+  nameEndings.clear();
+  for (const n of nodes) for (const r of namesOf(n)) (nameEndings.get(r.org) || nameEndings.set(r.org, new Set()).get(r.org)).add('.' + r.ending);
   for (const n of nodes) {
+    n.zones ||= [];
     const chains = D.services[n.service] || [];
     n.located = !!(n.place && D.places[n.place]);
     n.sure = n.assets.some(a => a.confidence === 'high');
@@ -1970,17 +2035,20 @@ function build() {
   nodes.sort((a, b) => a.service.localeCompare(b.service));
 }
 // what a pin is called when it is reached by keyboard: the dependency, where the code says it runs, and for how many projects
-const said = n => `${n.service}, ${n.located ? 'runs in ' + n.code + (n.place ? ', ' + n.place : '') : 'no region in the code'}, ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}`;
+const said = n => `${n.service}, ${n.located ? 'runs in ' + n.code + (n.place ? ', ' + n.place : '') : 'no region in the code'}, ` +
+  [n.repos.length ? `${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}` : '', n.zones.length ? 'named in the zone ' + zonesSaid(n) : ''].filter(Boolean).join(', ');
 function nodeClass(n, lens = state.lens) {
   if (lens === 'runs') return n.located ? cls(D.places[n.place].country) : 'unk';
+  if (lens === 'names') { const cs = namesOf(n).map(r => cls(nameCountry(r.org))); return cs.includes('out') ? 'out' : cs.includes('eu') ? 'eu' : 'unk'; }
   if (!n.direct) return 'unk';
   return lens === 'signs' ? cls(signCountry(n.direct.op)) : cls(ctrlCountry(n.direct.top));
 }
 // The lines to draw for a node: where each goes, and the places it passes on the way.
-function routes(n) {
-  if (state.lens === 'runs' || !n.direct) return [];
+function routes(n, lens = state.lens) {
+  if (lens === 'names') return [...new Set(namesOf(n).map(r => r.org))].map(nameTarget).filter(t => t.place).map(t => ({ node: n, target: t, stops: [t.place], kind: 'direct' }));
+  if (lens === 'runs' || !n.direct) return [];
   const sign = signTarget(n.direct.op);
-  if (state.lens === 'signs') return sign.place ? [{ node: n, target: sign, stops: [sign.place], kind: 'direct' }] : [];
+  if (lens === 'signs') return sign.place ? [{ node: n, target: sign, stops: [sign.place], kind: 'direct' }] : [];
   const out = [], top = ctrlTarget(n.direct.top), opHead = D.orgs[n.direct.op].offices.head;
   if (top.place) {
     const stops = [sign.place, n.direct.op !== n.direct.top && opHead ? opHead.place : null, top.place].filter(Boolean);
@@ -2040,6 +2108,7 @@ function undrawn() {
     g.to.set(t.key, t);
   };
   for (const n of nodes) {
+    if (state.lens === 'names') { namesOf(n).forEach(r => add(n, nameTarget(r.org), 'is named under')); continue; }
     if (!n.direct) continue;
     if (state.lens === 'signs') { add(n, signTarget(n.direct.op), 'sign'); continue; }
     add(n, ctrlTarget(n.direct.top), 'is controlled by');
@@ -2050,17 +2119,17 @@ function undrawn() {
 
 // ---- the legend under the map: each kind of mark it draws under this lens, in a few words
 function marks() {
-  const G = SHELL.glyph, lens = state.lens, rs = nodes.flatMap(routes), items = [];
+  const G = SHELL.glyph, lens = state.lens, rs = nodes.flatMap(n => routes(n)), items = [];
   const pin = extra => `<circle cx="14" cy="7" r="5" fill="currentColor" stroke="var(--surface)" stroke-width="2" ${extra}/>`;
   if (nodes.some(n => n.located && n.sure)) items.push([pin(''), 'a dependency, where its code puts it']);
   if (nodes.some(n => n.located && !n.sure)) items.push([pin('style="stroke:var(--text);stroke-width:1.2;stroke-dasharray:2.5 2"'), 'placed from a default, or the docs']);
   if (lens === 'controls' && nodes.some(n => n.through.some(t => cls(ctrlCountry(t.top)) !== nodeClass(n) && cls(ctrlCountry(t.top)) !== 'unk')))
     items.push([pin('') + '<circle cx="14" cy="7" r="8.5" fill="none" stroke="currentColor" stroke-width="2" opacity=".6"/>', 'ring: a hidden hop in the other colour']);
   const diamond = fill => `<rect x="9.5" y="2.5" width="9" height="9" transform="rotate(45 14 7)" fill="${fill}" stroke="${fill === 'currentColor' ? 'var(--surface)' : 'currentColor'}" stroke-width="1.6"/>`;
-  if (rs.length) items.push([diamond('currentColor'), lens === 'signs' ? 'the company you sign with' : 'the group parent, at its head office']);
+  if (rs.length) items.push([diamond('currentColor'), lens === 'signs' ? 'the company you sign with' : lens === 'names' ? 'a registry\'s manager, at its IANA address' : 'the group parent, at its head office']);
   if (rs.some(r => r.ways && r.ways.some(w => w.place && w.key !== r.target.key))) items.push([diamond('var(--surface)'), 'the company you sign with, on the way']);
   const arc = extra => `<path d="M1,12C8,1 20,1 27,12" fill="none" stroke="currentColor" stroke-linecap="round" ${extra}/>`;
-  if (rs.some(r => r.node.located && r.kind === 'direct')) items.push([arc('stroke-width="1.7"'), 'from a dependency to its company']);
+  if (rs.some(r => r.node.located && r.kind === 'direct')) items.push([arc('stroke-width="1.7"'), lens === 'names' ? 'from a dependency to the registry of its name' : 'from a dependency to its company']);
   if (rs.some(r => !r.node.located)) items.push([arc('stroke-width="1.7" stroke-dasharray="2 5" opacity=".7"'), 'from a dependency with no region']);
   if (rs.some(r => r.kind === 'through')) items.push([arc('stroke-width="1.1" opacity=".6"'), 'thin: what it runs on, or whose model it serves']);
   SHELL.legend('where', items);
@@ -2118,7 +2187,7 @@ function render(animate) {
   const shelf = layout();
 
   // who the lines go to, gathered into one marker where offices crowd together
-  const all = nodes.flatMap(routes), targets = new Map();
+  const all = nodes.flatMap(n => routes(n)), targets = new Map();
   for (const r of all) {
     for (const t of [r.target, ...(r.ways || [])]) {
       if (!t.place) continue;
@@ -2332,7 +2401,7 @@ function detail() {
   const a = state.pinned || state.hover, box = $('#w-detail');
   queueMicrotask(() => SHELL.pin('where', state.pinned ? ($('#w-detail h2') || {}).textContent : ''));
   if (!a) { box.innerHTML = '<p class="hint">' + (SHELL.touch.matches ? 'Tap a pin, a shelf dot or a company name to see the evidence behind it. Drag sideways to move the map.'
-    : 'Point at a pin, a shelf dot or a company name to see the evidence behind it. Click to keep it open. Keys 1, 2 and 3 switch the lens.') + '</p>'; return; }
+    : 'Point at a pin, a shelf dot or a company name to see the evidence behind it. Click to keep it open. Keys 1 to 4 switch the lens.') + '</p>'; return; }
   let h = '';
   if (a.node) {
     const n = nodes.find(x => x.id === a.node); if (!n) return;
@@ -2348,7 +2417,9 @@ function detail() {
     const pinnedBehind = new Set(n.through.flatMap(c => nodes.filter(m => m !== n && m.code && c.via.includes(m.service) && m.repos.some(r => n.repos.includes(r)) && !sameLine(c, m))));
     for (const pinned of pinnedBehind)
       h += `<p class="hint">Behind ${esc(n.service)}, the region of ${esc(pinned.service)} is not written down. The ${esc(pinned.code)} on the map is for the route where the code calls ${esc(pinned.service)} directly.</p>`;
-    h += '<h3>In these projects</h3><ul>';
+    if (n.zones.length) h += '<h3>Named in a zone</h3><ul>' + n.zones.map(z => `<li>The zone <b>${esc(z.zone)}</b> ${({ RECEIVES_MAIL_AT: 'receives its mail at', SENDS_MAIL_VIA: 'may send its mail through', CERTIFICATES_FROM: 'may have its certificates issued by' })[z.rel] || esc(z.rel)} ${esc((z.names || []).join(', '))}` +
+      `<div class="ev">${esc(z.evidence || '')}</div></li>`).join('') + '</ul><p class="hint">Not in the code: the zone\'s own records, as an account read found them on that day.</p>';
+    if (n.repos.length) h += '<h3>In these projects</h3><ul>';
     for (const repo of n.repos) {
       const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
       h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` +
@@ -2362,7 +2433,7 @@ function detail() {
       for (const d of dnsOf(n).filter(d => d.repo === repo)) h += `<div class="dns">Public DNS, ${esc(d.read)}: <span class="ev">${esc(d.host)}</span> ${esc(dnsSaid(d, n))}</div>`;
       h += '</li>';
     }
-    h += '</ul>';
+    if (n.repos.length) h += '</ul>';
     if (n.direct) {
       h += '<h3>Sign with</h3>' + `<p>${esc(signTarget(n.direct.op).name)} (${esc(country(signCountry(n.direct.op)))})</p>`;
       h += '<h3>Controlled by</h3>' + orgFacts(n.direct.top);
@@ -2370,9 +2441,12 @@ function detail() {
       h += across([n.direct.op, n.direct.top]);
     } else h += '<h3>Controlled by</h3><p>No operator is recorded for it.</p>';
     for (const c of n.through) h += `<h3>${c.role === 'model maker' ? 'Serves a model made by' : 'Runs on'}</h3><p>${esc([n.service, ...c.via.slice(1), c.top].join(' → '))} (${esc(country(ctrlCountry(c.top)))})</p>`;
+    if (namesOf(n).length) h += '<h3>Named under</h3>' + namesOf(n).map(r => `<p>.${esc(r.ending)}: managed by ${esc(nameTarget(r.org).name.split(' · ')[1])} (${esc(country(nameCountry(r.org)))})${r.territory ? `, the ending of ${esc(r.territory)}` : ''}.</p>` +
+      `<p class="hint">${esc(r.note || '')}</p><p class="ev">${esc(r.source || 'no source recorded')}${r.as_of ? ', read ' + esc(r.as_of) : ''}</p>`).join('') + across(namesOf(n).map(r => r.org));
   } else {
     const t = drawn.targets.get(a.target); if (!t) { box.innerHTML = ''; return; }
-    h += `<h2>${esc(t.name)}</h2>` + orgFacts(t.org) + across([t.org]) + '<h3>Reached from</h3><ul>';
+    h += `<h2>${esc(t.name)}</h2>` + (t.role === 'names' ? `<p>IANA's root zone database names it as the manager of ${esc(t.name.split(' · ')[0])}. A name under ${t.name.split(' · ')[0].includes(' ') ? 'these endings' : 'this ending'} resolves only while its registry runs.</p>` : '') +
+      orgFacts(t.org) + across([t.org]) + '<h3>Reached from</h3><ul>';
     for (const r of drawn.arcs.filter(r => r.target.key === a.target))
       h += `<li>${esc(r.node.service)}${r.node.code ? ' (' + esc(r.node.code) + ')' : ''}: ${r.node.repos.length} ${r.node.repos.length === 1 ? 'project' : 'projects'}${r.kind === 'through' ? ', through ' + esc(r.chain.via.slice(1).join(' → ') || 'a hidden hop') : ''}</li>`;
     h += '</ul>';
@@ -2382,7 +2456,8 @@ function detail() {
 // With all workspaces read together, some dependencies are used only by repositories written for this project: said so.
 const made = total => { if (state.ws || state.repo) return '';
   const madeUp = name => (WS.workspaces.find(w => w.key === wsOf(name)) || {}).constructed || FIXED.has(name);
-  const k = nodes.filter(n => n.repos.length && n.repos.every(madeUp)).length;
+  const madeZone = z => (WS.workspaces.find(w => w.key === (WS.of.Zone || {})[z.zone]) || {}).constructed || z.zone.endsWith('.example');
+  const k = nodes.filter(n => (n.repos.length || n.zones.length) && n.repos.every(madeUp) && n.zones.every(madeZone)).length;
   return !k ? '' : ` ${k === total ? 'All of them are' : `${k} of the ${total} ${k === 1 ? 'is' : 'are'}`} used only by constructed examples.`; };
 function panel() {
   const L = LENS[state.lens], count = { eu: 0, out: 0, unk: 0 };
@@ -2451,11 +2526,12 @@ function panel() {
       const dns = [...new Set(dnsOf(n).flatMap(d => d.regions.map(g => `${dnsRegion(g)} (public DNS, ${d.read})`)))];
       return (n.located ? `${esc(n.place)} (${esc(n.code)})` : 'not in the code') + (dns.length ? '; ' + dns.map(esc).join('; ') : '');
     }
+    if (lens === 'names') return namesOf(n).map(r => `.${esc(r.ending)}: ${esc(nameTarget(r.org).name.split(' · ')[1])}, ${esc(country(nameCountry(r.org)))}`).join('; ') || 'no ending on record';
     if (!n.direct) return 'not recorded';
     return lens === 'signs' ? `${esc(signTarget(n.direct.op).name)}, ${esc(country(signCountry(n.direct.op)))}` : `${esc(ctrlTarget(n.direct.top).name)}, ${esc(country(ctrlCountry(n.direct.top)))}`;
   };
-  $('#w-table').innerHTML = '<table><tr><th>Dependency</th><th>Projects</th><th>Runs in</th><th>Sign with</th><th>Controlled by</th></tr>' +
-    nodes.map(n => `<tr><td>${esc(n.service)}</td><td>${n.repos.length}</td><td>${cell(n, 'runs')}</td><td>${cell(n, 'signs')}</td><td>${cell(n, 'controls')}</td></tr>`).join('') + '</table>';
+  $('#w-table').innerHTML = '<table><tr><th>Dependency</th><th>Projects</th><th>Runs in</th><th>Sign with</th><th>Controlled by</th><th>Named under</th></tr>' +
+    nodes.map(n => `<tr><td>${esc(n.service)}</td><td>${n.repos.length}${n.zones.length ? (n.repos.length ? '; ' : '') + 'the zone ' + esc(zonesSaid(n)) : ''}</td><td>${cell(n, 'runs')}</td><td>${cell(n, 'signs')}</td><td>${cell(n, 'controls')}</td><td>${cell(n, 'names')}</td></tr>`).join('') + '</table>';
   detail();
 }
 function setLens(lens) {
@@ -2467,7 +2543,7 @@ function setLens(lens) {
 
 document.querySelectorAll('#w-panel [data-lens]').forEach(b => b.addEventListener('click', () => setLens(b.dataset.lens)));
 SHELL.touch.addEventListener('change', () => detail());  // a tablet docked or undocked: point, or tap
-addEventListener('keydown', e => { if (SHELL.view !== 'where') return; const lens = { 1: 'runs', 2: 'signs', 3: 'controls' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
+addEventListener('keydown', e => { if (SHELL.view !== 'where') return; const lens = { 1: 'runs', 2: 'signs', 3: 'controls', 4: 'names' }[e.key]; if (lens && e.target.tagName !== 'SELECT') setLens(lens); });
 // What was asked for, by a link or by hand. It is kept apart from what is on screen, so that a store read again
 // (served by serve.py, it grows) shows the same workspace and project, or shows them once they are there.
 const want = { ws: '', repo: '' };

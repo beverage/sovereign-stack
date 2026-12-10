@@ -28,7 +28,11 @@ LENS = "the operator's group parent is incorporated outside the EU"
 EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU",
       "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]
 
-HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON]"
+# The hops a what-if follows: routes a request takes, and the registry a service's hostnames are named under (if it
+# goes dark, the names stop resolving). CONTROL leaves the registry out: the lens above is about who controls the
+# provider, and a registry controls a name, not the provider.
+HOPS = "[:ROUTES_TO|SERVES|HOSTED_ON|NAMED_UNDER]"
+CONTROL = "[:ROUTES_TO|SERVES|HOSTED_ON]"
 # Ownership is a dated fact: an acquisition counts only from its date, so the same question can be asked
 # of last year. An acquisition with no date on record counts always.
 DATED = "coalesce({q}.date, '') <= $as_of"
@@ -49,7 +53,7 @@ WHERE NOT f.test AND NOT f.probe
 """
 
 EXPOSURE = REACH + f"""
-MATCH (s)-{HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(op:Org)-[up:ACQUIRED_BY WHERE {DATED.format(q='up')}]->{{0,3}}(o:Org)
+MATCH (s)-{CONTROL}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(op:Org)-[up:ACQUIRED_BY WHERE {DATED.format(q='up')}]->{{0,3}}(o:Org)
 WHERE NOT EXISTS {{ (o)-[later:ACQUIRED_BY]->(:Org) WHERE {DATED.format(q='later')} }} AND NOT o.incorporated_in IN $inside
 RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, o.as_of AS as_of,
        o.entity AS entity, o.located_in AS located_in, o.location_kind AS location_kind,
@@ -69,7 +73,7 @@ ORDER BY features DESC, org
 # whose group parent is elsewhere.
 EXPOSURE_DEPLOYS = f"""
 MATCH (repo:Repo)-[d:DEPLOYS_TO]->(s:Service {{kind: 'hosted'}})
-MATCH (s)-{HOPS}->{{0,3}}(t:Service)-[:OPERATED_BY]->(op:Org)-[up:ACQUIRED_BY WHERE {DATED.format(q='up')}]->{{0,3}}(o:Org)
+MATCH (s)-{CONTROL}->{{0,3}}(t:Service)-[:OPERATED_BY]->(op:Org)-[up:ACQUIRED_BY WHERE {DATED.format(q='up')}]->{{0,3}}(o:Org)
 WHERE NOT EXISTS {{ (o)-[later:ACQUIRED_BY]->(:Org) WHERE {DATED.format(q='later')} }} AND NOT o.incorporated_in IN $inside
 RETURN o.name AS org, o.incorporated_in AS incorporated_in, o.source AS source, o.as_of AS as_of, o.entity AS entity,
        o.located_in AS located_in, o.location_kind AS location_kind,
@@ -373,12 +377,14 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
     deploys = ask(conn, WHAT_IF_DEPLOYS, p, ws)
     fronts = ask(conn, WHAT_IF_FRONTS, p, ws)
     runs = ask(conn, WHAT_IF_RUNS, p, ws)
+    # a zone belongs to a workspace, not to a repository: shown for a workspace, and left out for one repository
+    zones = [] if repo else [z for z in conn.execute(WHAT_IF_ZONES, {"org": org, "as_of": as_of}) if ws is None or z["zone"] in ws["zones"]]
     # In a workspace a call can reach the organisation through another workspace's code, with no file of its own that does.
     across = ask(conn, ACROSS, p, ws) if rows or ws else []
     if not rows and ws:
-        print("  no file in this workspace calls it directly" if deploys or fronts or runs or across else "  nothing in this workspace reaches it")
+        print("  no file in this workspace calls it directly" if deploys or fronts or runs or across or zones else "  nothing in this workspace reaches it")
     elif not rows:
-        print("  no file in the scanned code calls it" if deploys or fronts or runs else "  nothing in the scanned code reaches it")
+        print("  no file in the scanned code calls it" if deploys or fronts or runs or zones else "  nothing in the scanned code reaches it")
     else:
         once = ", ".join(f"{r['repo']} {r['files']}" + (f" ({r['files'] - r['confirmed']} only through a candidate)" if r["confirmed"] < r["files"] else "")
                          for r in ask(conn, WHAT_IF_FILES, p, ws))
@@ -421,6 +427,17 @@ def what_if(conn, org: str, as_of: str, repo: str | None = None, ws: dict | None
             to = f"app {f['app']}" if f["app"] else "this repository, on the owner's word"
             also = f"; {f['by']} also said on {f['said_on']}: \"{f['text']}\"" if f["text"] and f["basis"] != "stated" else ""
             print(f"      {f['repo']}: {f['host']} -> {to}; {how}; evidence {f['evidence']}{also}")
+    if zones:
+        print("\n  Named in a zone (not in the code: the zone's own records, or the registry of its ending):")
+        says = {"RECEIVES_MAIL_AT": "receives its mail at", "SENDS_MAIL_VIA": "may send its mail through",
+                "CERTIFICATES_FROM": "may have its certificates issued by", "NAMED_UNDER": "is a name under"}
+        seen_z = set()
+        for z in zones:
+            if (z["zone"], z["rel"], z["service"]) in seen_z:
+                continue
+            seen_z.add((z["zone"], z["rel"], z["service"]))
+            names = f" ({', '.join(z['names'])})" if z["names"] else ""
+            print(f"      {z['zone']} {says.get(z['rel'], z['rel'])} {z['service']}{names}: {' -> '.join(z['chain'])}; evidence {z['evidence']}")
     if runs:
         print("\n  Running on it, by a connected account or on the owner's word (not from the code; each line says whether")
         print("  a file in the code declares it too):")
@@ -584,7 +601,7 @@ WITH c, s, count(d) AS apps OPTIONAL MATCH (c)-[:HOLDS]->(z:Zone) OPTIONAL MATCH
 RETURN c.org AS org, s.name AS service, c.read AS read, c.by AS by, c.constructed AS constructed, apps, count(DISTINCT z) AS zones, count(DISTINCT h) AS hosts
 ORDER BY service, org
 """
-ZONES = "MATCH (z:Zone) RETURN z.name AS zone, z.mail AS mail, z.senders AS senders ORDER BY zone"
+ZONES = "MATCH (z:Zone) RETURN z.name AS zone, z.mail AS mail, z.senders AS senders, z.issuers AS issuers ORDER BY zone"
 HOSTS = """
 MATCH (z:Zone)-[:HAS_HOST]->(h:Host)
 OPTIONAL MATCH (h)-[p:POINTS_TO]->(t) OPTIONAL MATCH (a:Asset)-[:OBSERVED_AS]->(t) OPTIONAL MATCH (t)-[:BUILT_FROM]->(b:Repo)
@@ -603,6 +620,21 @@ RETURN repo.name AS repo, f.host AS host, f.mode AS mode, f.app AS app, f.eviden
        f.basis AS basis, f.stated_text AS text, f.stated_by AS by, f.stated_on AS said_on
 ORDER BY repo, host
 """
+# What a DNS zone names, one row per kind and service: who receives its mail, who may send it, who may issue its
+# certificates (an account read of the zone), and the registry of the zone's own ending. A zone belongs to a
+# workspace, not to a repository, and none of this is in the code, so it never adds to a file count either.
+ZONE_RELS = "RECEIVES_MAIL_AT|SENDS_MAIL_VIA|CERTIFICATES_FROM|NAMED_UNDER"
+WHAT_IF_ZONES = f"""
+MATCH (z:Zone)-[zn:{ZONE_RELS}]->(s:Service)
+MATCH p = (s)-{HOPS}->{{0,3}}(t:Service)-[b:OPERATED_BY]->(o:Org)
+WHERE (o.name = $org OR EXISTS {{ (o)-[own:ACQUIRED_BY WHERE {DATED.format(q='own')}]->{{1,3}}(:Org {{name: $org}}) }})
+OPTIONAL MATCH (c:Account)-[:HOLDS]->(z)
+RETURN z.name AS zone, type(zn) AS rel, s.name AS service, zn.names AS names, zn.read AS read, coalesce(zn.evidence, zn.source) AS evidence,
+       c.key AS account, [n IN nodes(p) | n.name] AS chain, [r IN relationships(p) | type(r)] AS rels,
+       [r IN relationships(p) | r.source] AS sources, [r IN relationships(p) | r.as_of] AS dates, [r IN relationships(p) | r.note] AS notes, b.role AS role
+ORDER BY zone, rel, service, size(chain)
+"""
+
 # Not from the code: an account shows a project built from the repository, or the owner says its domain is that repository.
 WHAT_IF_RUNS = f"""
 MATCH (repo:Repo)-[x:RUNS_ON]->(s:Service)
@@ -856,8 +888,9 @@ def hostnames(conn, ws: dict | None = None) -> None:
             z = notes.get(zone) or {}
             mail = f"; mail handled by {', '.join(z['mail'])}" if z.get("mail") else ""
             senders = f"; may send mail: {', '.join(z['senders'])}" if z.get("senders") else ""
+            issuers = f"; may issue its certificates: {', '.join(z['issuers'])}" if z.get("issuers") else ""
             said = next((workspaces.stated(x) for x in (ws or {}).get("held", []) if x["kind"] == "Zone" and x["id"] == zone and workspaces.stated(x)), None)
-            print(f"      {zone}{mail}{senders}" + (f"; in this workspace on a statement, not a read: {said}" if said else ""))
+            print(f"      {zone}{mail}{senders}{issuers}" + (f"; in this workspace on a statement, not a read: {said}" if said else ""))
         how = "proxied through it" if h["proxied"] else "DNS only"
         if h["kind"] == "Deployment":
             repos = [tagged(ws, r) for r in sorted(set(h["repos"]))]

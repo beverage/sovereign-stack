@@ -291,6 +291,7 @@ as_of = "2026-12-07"
 #       self-hostable software or a protocol you can run yourself; the operator is whoever runs it
 #       library       code that runs inside your own process
 #       model         a model served by a hosted service (maker, not operator)
+#       registry      a domain ending's registry: made by the loader from the [[ending]] rows, never written here
 #
 # tokens:   words that, inside an environment variable's name, narrow the candidates
 #           to this vendor. A name alone never attributes anything.
@@ -521,7 +522,7 @@ kind = "hosted"
 region_set = "provider"
 region_note = "served from the edge location nearest each visitor"
 operator = "Cloudflare"
-hosts = ["*.workers.dev", "*.pages.dev", "*.r2.dev", "*.r2.cloudflarestorage.com", "api.cloudflare.com"]
+hosts = ["*.workers.dev", "*.pages.dev", "*.r2.dev", "*.r2.cloudflarestorage.com", "api.cloudflare.com", "*.mx.cloudflare.net"]
 
 [[service]]
 name = "Fly.io"
@@ -1377,3 +1378,381 @@ to = "Scaleway"
 source = "https://gradium.ai/privacy ; https://trust.gradium.ai/"
 as_of = "2026-12-08"
 note = "The privacy policy names 'hosting and inference providers (Amazon Web Services, Scaleway)'. The trust centre lists Scaleway for 'Cloud Infrastructure', location 'France'."
+
+# ---------------------------------------------------------------- domain endings (added 2026-12-10)
+#
+# Every hostname depends on the registry of its ending: the registry decides whether the name keeps
+# resolving, and no file names it. One row per ending: the organisation IANA's root zone database names as
+# its manager, and what else the record says. The loader makes a service for each (".ai registry", operated
+# by the manager) and a NAMED_UNDER hop to it from every hosted service whose hostnames end in it, and a zone
+# read from an account is joined to its ending the same way. An ending with no row here is left out.
+#
+#   name        the ending, without its dot
+#   manager     an organisation in this file: the record's "Manager"
+#   technical   the record's technical contact, in its words
+#   territory   for a country code: the territory it stands for
+
+[[ending]]
+name = "ai"
+manager = "Government of Anguilla"
+technical = "Government of Anguilla"
+territory = "Anguilla"
+source = "https://www.iana.org/domains/root/db/ai.html"
+as_of = "2026-12-10"
+note = "Identity Digital was reported in October 2024 to have become the technical operator under a revenue-sharing agreement (https://domainnamewire.com/2024/10/15/identity-digital-inks-ai-domain-deal-with-anguilla/). The IANA record names the government as manager and technical contact."
+
+[[ending]]
+name = "io"
+manager = "Internet Computer Bureau Limited"
+technical = "Internet Computer Bureau Ltd"
+territory = "British Indian Ocean Territory"
+source = "https://www.iana.org/domains/root/db/io.html"
+as_of = "2026-12-10"
+note = "The UK and Mauritius signed a treaty in May 2025 to hand over the Chagos Archipelago; it is not in force, and one source says the UK bill lapsed on 29 April 2026 (https://www.namesilo.com/blog/en/domain-names/what-happens-to-io-domains-the-chagos-agreement-and-your-options). If the code IO were removed from ISO 3166-1, ICANN's rule is a five-year phase-out (https://www.icann.org/en/blogs/details/the-chagos-archipelago-and-the-io-domain-14-11-2024-en)."
+
+[[ending]]
+name = "co"
+manager = "MinTIC (Colombia)"
+technical = "CentralNic"
+territory = "Colombia"
+source = "https://www.iana.org/domains/root/db/co.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "de"
+manager = "DENIC eG"
+technical = "DENIC eG"
+territory = "Germany"
+source = "https://www.iana.org/domains/root/db/de.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "ch"
+manager = "SWITCH"
+technical = "SWITCH The Swiss Education & Research Network"
+territory = "Switzerland"
+source = "https://www.iana.org/domains/root/db/ch.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "cloud"
+manager = "Aruba PEC S.p.A."
+technical = "Tucows.com, Co. (Toronto)"
+source = "https://www.iana.org/domains/root/db/cloud.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "stream"
+manager = "dot Stream Limited"
+technical = "GoDaddy Registry (Tempe, Arizona)"
+source = "https://www.iana.org/domains/root/db/stream.html"
+as_of = "2026-12-10"
+note = "The administrative contact is PricewaterhouseCoopers Ltd., in Gibraltar."
+
+[[ending]]
+name = "host"
+manager = "Radix Technologies Inc."
+technical = "Tucows.com, Co. (Toronto)"
+source = "https://www.iana.org/domains/root/db/host.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "dev"
+manager = "Charleston Road Registry Inc."
+technical = "Google Inc."
+source = "https://www.iana.org/domains/root/db/dev.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "app"
+manager = "Charleston Road Registry Inc."
+technical = "Google Inc."
+source = "https://www.iana.org/domains/root/db/app.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "com"
+manager = "VeriSign Global Registry Services"
+technical = "VeriSign Global Registry Services"
+source = "https://www.iana.org/domains/root/db/com.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "net"
+manager = "VeriSign Global Registry Services"
+technical = "VeriSign Global Registry Services"
+source = "https://www.iana.org/domains/root/db/net.html"
+as_of = "2026-12-10"
+
+[[ending]]
+name = "org"
+manager = "Public Interest Registry"
+technical = "Identity Digital Limited"
+source = "https://www.iana.org/domains/root/db/org.html"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Government of Anguilla"
+entity = "Government of Anguilla"
+incorporated_in = "AI"
+note = "A government, not a company: the code is the territory it governs. The IANA record names it as the manager of .ai, and its Ministry of Infrastructure, Communications and Utilities as administrative contact."
+source = "https://www.iana.org/domains/root/db/ai.html"
+office = "The Valley"
+office_kind = "address in the IANA record (Coronation Avenue, PO Box 60)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Internet Computer Bureau Limited"
+entity = "Internet Computer Bureau Limited"
+incorporated_in = "unknown"
+located_in = "IO"
+location_kind = "address in the IANA record: c/o Sure (Diego Garcia) Limited, Diego Garcia"
+note = "Manager of .io, the code of the British Indian Ocean Territory. Where the company is registered and who owns it were not read."
+source = "https://www.iana.org/domains/root/db/io.html"
+office = "Diego Garcia"
+office_kind = "address in the IANA record (c/o Sure (Diego Garcia) Limited)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "MinTIC (Colombia)"
+entity = "Ministry of Information and Communications Technologies (MinTIC)"
+incorporated_in = "CO"
+note = "A ministry of Colombia's government, not a company: the code is the country. The IANA record names it as the manager of .co, and CentralNic as technical contact."
+source = "https://www.iana.org/domains/root/db/co.html"
+office = "Bogotá"
+office_kind = "address in the IANA record (Edificio Murillo Toro)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "DENIC eG"
+entity = "DENIC eG"
+incorporated_in = "DE"
+note = "A registered cooperative (eG), manager and technical contact of .de per the IANA record."
+source = "https://www.iana.org/domains/root/db/de.html"
+office = "Frankfurt"
+office_kind = "address in the IANA record (Theodor-Stern-Kai 1, Frankfurt am Main)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "SWITCH"
+entity = "SWITCH The Swiss Education & Research Network"
+incorporated_in = "CH"
+note = "Manager and technical contact of .ch per the IANA record."
+source = "https://www.iana.org/domains/root/db/ch.html"
+office = "Zurich"
+office_kind = "address in the IANA record (Werdstrasse 2)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Aruba PEC S.p.A."
+entity = "Aruba PEC S.p.A."
+incorporated_in = "IT"
+note = "Manager of .cloud per the IANA record, which names Tucows.com, Co. (Toronto) as technical contact. Wikipedia describes it as a subsidiary of Aruba S.p.A.; that was not checked."
+source = "https://www.iana.org/domains/root/db/cloud.html"
+office = "Ponte San Pietro"
+office_kind = "address in the IANA record (Via San Clemente 53)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "dot Stream Limited"
+entity = "dot Stream Limited"
+incorporated_in = "unknown"
+located_in = "GI"
+location_kind = "address in the IANA record: Leisure Island Business Centre, Ocean Village, Gibraltar"
+note = "Manager of .stream per the IANA record and the registry agreement with ICANN (2016). Where it is registered and who owns it were not read; news from 2018 put the portfolio it belonged to under Global Registry Services Ltd."
+source = "https://www.iana.org/domains/root/db/stream.html ; https://www.icann.org/en/about/agreements/registries/stream"
+office = "Gibraltar"
+office_kind = "address in the IANA record"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Radix Technologies Inc."
+entity = "Radix Technologies Inc."
+incorporated_in = "unknown"
+located_in = "KY"
+location_kind = "address in the IANA record: c/o Services Cayman Limited, Grand Cayman"
+note = "Manager of .host per the IANA record, which names Tucows.com, Co. (Toronto) as technical contact. Where it is registered was not read."
+source = "https://www.iana.org/domains/root/db/host.html"
+office = "Grand Cayman"
+office_kind = "address in the IANA record (Willow House, Cricket Square)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Charleston Road Registry Inc."
+entity = "Charleston Road Registry Inc."
+incorporated_in = "US"
+note = "Manager of .dev and .app per the IANA records, at 1600 Amphitheatre Parkway, Mountain View; their administrative and technical contacts are Google Inc. The records do not say who owns it."
+source = "https://www.iana.org/domains/root/db/dev.html ; https://www.iana.org/domains/root/db/app.html"
+office = "Mountain View"
+office_kind = "address in the IANA record (1600 Amphitheatre Parkway)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "VeriSign Global Registry Services"
+entity = "VeriSign Global Registry Services"
+incorporated_in = "US"
+note = "Manager and technical contact of .com and .net per the IANA records."
+source = "https://www.iana.org/domains/root/db/com.html ; https://www.iana.org/domains/root/db/net.html"
+office = "Reston"
+office_kind = "address in the IANA record (12061 Bluemont Way)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Public Interest Registry"
+entity = "Public Interest Registry (PIR)"
+incorporated_in = "US"
+note = "Manager of .org per the IANA record, which names Identity Digital Limited as technical contact."
+source = "https://www.iana.org/domains/root/db/org.html"
+office = "Reston"
+office_kind = "address in the IANA record (11911 Freedom Drive)"
+as_of = "2026-12-10"
+
+[[place]]
+name = "The Valley"
+country = "AI"
+lat = 18.22
+lon = -63.06
+
+[[place]]
+name = "Diego Garcia"
+country = "IO"
+lat = -7.31
+lon = 72.41
+
+[[place]]
+name = "Bogotá"
+country = "CO"
+lat = 4.71
+lon = -74.07
+
+[[place]]
+name = "Zurich"
+country = "CH"
+lat = 47.37
+lon = 8.54
+
+[[place]]
+name = "Ponte San Pietro"
+country = "IT"
+lat = 45.70
+lon = 9.59
+
+[[place]]
+name = "Gibraltar"
+country = "GI"
+lat = 36.14
+lon = -5.35
+
+[[place]]
+name = "Grand Cayman"
+country = "KY"
+lat = 19.30
+lon = -81.38
+
+[[place]]
+name = "Reston"
+country = "US"
+lat = 38.96
+lon = -77.36
+
+# ---------------------------------------------------------------- what a zone says about mail and certificates (added 2026-12-10)
+#
+# A DNS zone names who receives its mail (MX), who may send it (SPF includes) and who may issue its certificates
+# (CAA). A zone read from an account is joined to the service each of those names leads to (account/__init__.py),
+# by the hostnames below. None of this is in the code.
+
+[[org]]
+name = "Sinch AB"
+entity = "Sinch AB (publ)"
+incorporated_in = "SE"
+note = "Bought Pathwire, the company behind Mailgun and Mailjet, from Thoma Bravo; Sinch announced the deal on 30 September 2021 and its completion on 7 December 2021."
+source = "https://sinch.com/news/sinch-acquires-mailgun-and-mailjet/"
+office = "Stockholm"
+office_kind = "headquarters as the company describes them; no street address read"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Proton AG"
+entity = "Proton AG"
+incorporated_in = "CH"
+note = "Based in Geneva. In 2025 it began moving most of its physical infrastructure out of Switzerland, to Germany and Norway, starting with its AI assistant Lumo, citing proposed changes to Swiss surveillance law; it said its headquarters stay in Geneva."
+source = "https://heise.de/-10538664"
+office = "Geneva"
+office_kind = "headquarters per the source; no street address read"
+as_of = "2026-12-10"
+
+[[org]]
+name = "GMO GlobalSign Holdings K.K."
+entity = "GMO GlobalSign Holdings K.K."
+incorporated_in = "JP"
+note = "Listed in Tokyo (TSE 3788); named GMO CLOUD until 1 September 2020. GlobalSign's parent. Part of GMO Internet Group, whose centre is GMO Internet, Inc. (TSE 9449, Tokyo). GMO's 2010 release says GlobalSign joined the group in 2006; Wikipedia says 2007."
+source = "https://www.gmogshd.com/english/aboutus/history/ ; https://gmo.jp/en/news/article/435"
+office = "Tokyo"
+office_kind = "headquarters per the source; no street address read"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Internet Security Research Group"
+entity = "Internet Security Research Group (ISRG)"
+incorporated_in = "US"
+note = "A 501(c)(3) public benefit organisation that runs the Let's Encrypt certificate authority."
+source = "https://www.abetterinternet.org/about/"
+office = "San Francisco"
+office_kind = "address on Wikipedia (548 Market St); GuideStar lists Sacramento"
+as_of = "2026-12-10"
+
+[[place]]
+name = "Stockholm"
+country = "SE"
+lat = 59.33
+lon = 18.07
+
+[[place]]
+name = "Geneva"
+country = "CH"
+lat = 46.20
+lon = 6.14
+
+[[place]]
+name = "Tokyo"
+country = "JP"
+lat = 35.68
+lon = 139.69
+
+[[service]]
+name = "Mailjet"
+kind = "hosted"
+region_set = "provider"
+operator = "Sinch AB"
+hosts = ["spf.mailjet.com", "*.mailjet.com"]
+
+[[service]]
+name = "Proton Mail"
+kind = "hosted"
+region_set = "provider"
+operator = "Proton AG"
+hosts = ["mail.protonmail.ch", "mailsec.protonmail.ch", "*.protonmail.ch"]
+
+[[service]]
+name = "Amazon SES"
+kind = "hosted"
+cloud = "aws"
+region_set = "customer"
+operator = "Amazon"
+hosts = ["amazonses.com", "*.amazonses.com"]
+
+[[service]]
+name = "GlobalSign"
+kind = "hosted"
+region_set = "off-path"
+region_note = "a certificate authority: it signs certificates, and requests do not pass through it"
+operator = "GMO GlobalSign Holdings K.K."
+hosts = ["globalsign.com", "*.globalsign.com"]
+
+[[service]]
+name = "Let's Encrypt"
+kind = "hosted"
+region_set = "off-path"
+region_note = "a certificate authority: it signs certificates, and requests do not pass through it"
+operator = "Internet Security Research Group"
+hosts = ["letsencrypt.org", "*.api.letsencrypt.org"]

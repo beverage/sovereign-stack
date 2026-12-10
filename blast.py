@@ -58,12 +58,13 @@ DEPLOYS = Q.WHAT_IF_DEPLOYS.replace("d.detail AS detail", "d.detail AS detail, "
 assert DEPLOYS != Q.WHAT_IF_DEPLOYS, "queries.WHAT_IF_DEPLOYS no longer returns d.detail: add the hop columns here another way"
 
 # Every organisation something reaches: by a file, by a deployment, by a region a repository names,
-# or by a hostname an account read found in front of a repository.
+# by a hostname an account read found in front of a repository, or by what a zone names.
 TARGETS = f"""
 MATCH (o:Org) WHERE
   EXISTS {{ (:File)-[:USES]->(:Service {{kind: 'hosted'}})-{Q.HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o) }}
   OR EXISTS {{ (:Repo)-[:DEPLOYS_TO]->(:Service)-{Q.HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o) }}
   OR EXISTS {{ (:Repo)-[:FRONTED_BY]->(:Service)-{Q.HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o) }}
+  OR EXISTS {{ (:Zone)-[:{Q.ZONE_RELS}]->(:Service)-{Q.HOPS}->{{0,3}}(:Service)-[:OPERATED_BY]->(o) }}
   OR EXISTS {{ (:Org)-[:ACQUIRED_BY]->(o) }}
 RETURN o.name AS name ORDER BY name
 """
@@ -125,8 +126,9 @@ def _build(conn, as_of: str) -> dict:
             "regions": rows(Q.WHAT_IF_REGIONS, **p),
             "fronts": rows(FRONTS, org=target, as_of=as_of),
             "aside": rows(Q.ASIDE, **p),
+            "zones": rows(Q.WHAT_IF_ZONES, org=target, as_of=as_of),
         }
-        if answer["rows"] or answer["deploys"] or answer["regions"] or answer["fronts"]:
+        if answer["rows"] or answer["deploys"] or answer["regions"] or answer["fronts"] or answer["zones"]:
             if answer["rows"]:
                 answer["aside"] += rows(Q.ASIDE_CALLS, **p)
                 # the longest chain that starts in each workspace, as `queries.py --workspace` prints it
