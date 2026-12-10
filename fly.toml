@@ -9,6 +9,11 @@ primary_region = "cdg"
 [build]
   dockerfile = "Dockerfile"
 
+# Ask answers with Mistral Large at low reasoning effort (lead/agent.py model_from): fuller answers than Medium,
+# a median of about 8 s a question. The key is a Fly secret, MISTRAL_API_KEY.
+[env]
+  MISTRAL_MODEL = "mistral-large-latest"
+
 [http_service]
   internal_port = 8080
   force_https = true
