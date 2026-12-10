@@ -1793,3 +1793,243 @@ region_set = "off-path"
 region_note = "a certificate authority: it signs certificates, and requests do not pass through it"
 operator = "Internet Security Research Group"
 hosts = ["letsencrypt.org", "*.api.letsencrypt.org"]
+
+# ---------------------------------------------------------------- analytics and object storage in the Praxanto example (added 2026-12-10)
+#
+# Matomo Cloud is called from praxanto-web's patient site, Exoscale Simple Object Storage from praxanto-booking. Both
+# rows are recognised by host name: the tracker snippet Matomo gives a Cloud account
+# (https://matomo.org/faq/how-to-install/set-up-a-tracker-proxy-on-your-domain/: the script from
+# cdn.matomo.cloud/<account>.matomo.cloud/matomo.js, the hits to <account>.matomo.cloud), and an Exoscale bucket's
+# endpoint, sos-<zone>.exo.io (https://community.exoscale.com/product/storage/object-storage/how-to/awscli/). No page
+# read says whether a bucket is also addressed as a subdomain of the endpoint; the pattern takes both.
+
+[[org]]
+name = "InnoCraft"
+entity = "InnoCraft Limited"
+incorporated_in = "NZ"
+note = "Makes Matomo and runs Matomo Cloud. The privacy policy (effective 5 May 2026) calls it 'a New Zealand registered company (NZBN 6106769)'. The data processing agreement (version 3.1, 20 November 2026) is between the customer and InnoCraft; ePrivacy Holding GmbH, Hamburg, is named only as its representative in the EU under Article 27 GDPR. No page read names a parent company."
+source = "https://matomo.org/matomo-cloud-privacy-policy/ ; https://matomo.org/matomo-cloud-dpa/"
+office = "Wellington"
+office_kind = "address in the privacy policy (7 Waterloo Quay)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Exoscale"
+entity = "Akenes SA"
+incorporated_in = "unknown"
+located_in = "CH"
+location_kind = "the supplier's address in the terms (Boulevard de Grancy 19A, Lausanne)"
+note = "The terms (applicable from 2 July 2026) name the supplier as Akenes SA, in Lausanne. No page read states where Akenes SA is registered. A1 Digital's own page says Exoscale is headquartered in Switzerland and is a member of A1 Digital, part of the A1 Group."
+source = "https://www.exoscale.com/terms/ ; https://www.a1.digital/european-cloud/"
+office = "Lausanne"
+office_kind = "the supplier's address in the terms"
+as_of = "2026-12-10"
+
+[[org]]
+name = "A1 Digital International GmbH"
+entity = "A1 Digital International GmbH"
+incorporated_in = "AT"
+note = "Telekom Austria Group's digital unit. Its imprint gives company register number 654840a at the Commercial Court Vienna, and names the company A1 Digital International GmbH & Co KG in one place and A1 Digital International GmbH in another."
+source = "https://www.a1.digital/imprint/"
+office = "Vienna"
+office_kind = "address in the imprint (Lassallestrasse 9)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "Telekom Austria AG"
+entity = "Telekom Austria AG"
+incorporated_in = "AT"
+note = "Trades as A1 Group. Its imprint gives commercial register number 144477t at the Commercial Court Vienna. The Austrian state holding company ÖBAG owns 28% of it (RCR Wireless, 26 July 2023, citing the company's website)."
+source = "https://a1.com/en/imprint ; https://www.rcrwireless.com/20230726/carriers/america-movil-increases-ownership-telekom-austria"
+office = "Vienna"
+office_kind = "address in the imprint (Lassallestraße 9)"
+as_of = "2026-12-10"
+
+[[org]]
+name = "América Movil"
+entity = "América Móvil, S.A.B. de C.V."
+incorporated_in = "MX"
+note = "SEC records it as incorporated in Mexico, with its business address in Mexico City."
+source = "https://data.sec.gov/submissions/CIK0001129137.json"
+office = "Mexico City"
+office_kind = "business address in the SEC record"
+as_of = "2026-12-10"
+
+[[acquisition]]
+org = "Exoscale"
+by = "A1 Digital International GmbH"
+date = "2017-08-30"
+note = "A majority stake, announced by Telekom Austria Group in Vienna on 30 August 2017. The release does not say how large."
+source = "https://www.telecomtv.com/content/industry-announcements/a1-digital-acquires-swiss-cloud-provider-exoscale-28170/"
+as_of = "2026-12-10"
+
+[[acquisition]]
+org = "A1 Digital International GmbH"
+by = "Telekom Austria AG"
+note = "Not a purchase: the 2017 release says A1 Digital International GmbH is 100% owned by Telekom Austria Group. No date is recorded, so this holds on any date."
+source = "https://www.telecomtv.com/content/industry-announcements/a1-digital-acquires-swiss-cloud-provider-exoscale-28170/"
+as_of = "2026-12-10"
+
+[[acquisition]]
+org = "Telekom Austria AG"
+by = "América Movil"
+date = "2014-06-27"
+note = "Control through a syndicate agreement between its subsidiary Carso Telecom and ÖIAG, the Austrian state holding (now ÖBAG), concluded on 23 April 2014. Telekom Austria's notice of 30 June 2014 says all its conditions were fulfilled by 27 June 2014, the date recorded here, and attributes 55.58% of the voting rights to América Movil. On 26 July 2023 it raised its holding from 51% to 56.55%."
+source = "https://www.ots.at/presseaussendung/OTE_20140630_OTE0007/eans-voting-rights-telekom-austria-ag-publication-of-an-announcement-after-art-93-boerseg-with-the-objective-of-europe-web-publication ; https://www.rcrwireless.com/20230726/carriers/america-movil-increases-ownership-telekom-austria"
+as_of = "2026-12-10"
+
+# Exoscale's zones: https://www.exoscale.com/datacenters/ (written there in capitals, CH-GVA-2; lowercase in its
+# endpoints). Zurich's is CH-DK-2, with two letters in the middle.
+[[cloud]]
+name = "exoscale"
+region_pattern = '[a-z]{2}-[a-z]{2,3}-\d'
+host_patterns = ['(?:^|\.)sos-([a-z]{2}-[a-z]{2,3}-\d)\.exo\.io$']
+
+[[region]]
+cloud = "exoscale"
+code = "at-vie-1"
+label = "Vienna, Austria"
+place = "Vienna"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "at-vie-2"
+label = "Vienna, Austria"
+place = "Vienna"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "bg-sof-1"
+label = "Sofia, Bulgaria"
+place = "Sofia"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "ch-dk-2"
+label = "Zurich, Switzerland"
+place = "Zurich"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "ch-gva-2"
+label = "Geneva, Switzerland"
+place = "Geneva"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "de-fra-1"
+label = "Frankfurt, Germany"
+place = "Frankfurt"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "de-muc-1"
+label = "Munich, Germany"
+place = "Munich"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "es-mad-1"
+label = "Madrid, Spain"
+place = "Madrid"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[region]]
+cloud = "exoscale"
+code = "hr-zag-1"
+label = "Zagreb, Croatia"
+place = "Zagreb"
+source = "https://www.exoscale.com/datacenters/"
+as_of = "2026-12-10"
+
+[[place]]
+name = "Wellington"
+country = "NZ"
+lat = -41.29
+lon = 174.78
+
+[[place]]
+name = "Lausanne"
+country = "CH"
+lat = 46.52
+lon = 6.63
+
+[[place]]
+name = "Vienna"
+country = "AT"
+lat = 48.21
+lon = 16.37
+
+[[place]]
+name = "Mexico City"
+country = "MX"
+lat = 19.43
+lon = -99.13
+
+[[place]]
+name = "Munich"
+country = "DE"
+lat = 48.14
+lon = 11.58
+
+[[place]]
+name = "Sofia"
+country = "BG"
+lat = 42.70
+lon = 23.32
+
+[[place]]
+name = "Zagreb"
+country = "HR"
+lat = 45.81
+lon = 15.98
+
+[[place]]
+name = "Madrid"
+country = "ES"
+lat = 40.42
+lon = -3.70
+
+[[service]]
+name = "Matomo Cloud"
+kind = "hosted"
+region_set = "provider"
+region_note = "AWS in Frankfurt, with backups in Dublin, per its processing agreement"
+operator = "InnoCraft"
+tokens = ["matomo"]
+hosts = ["*.matomo.cloud"]
+mentions = ['\bMatomo Cloud\b']
+
+[[hop]]
+from = "Matomo Cloud"
+rel = "HOSTED_ON"
+to = "AWS"
+source = "https://matomo.org/matomo-cloud-dpa/ ; https://matomo.org/matomo-cloud-dpa/subprocessors/"
+as_of = "2026-12-10"
+note = "Appendix 1 of the data processing agreement (version 3.1, 20 November 2026) says Matomo Cloud is hosted by AWS 'in European data centres (Frankfurt, with backups in Dublin)'. The sub-processor list (27 October 2026) names AWS EMEA SARL, Luxembourg, for servers, databases and logs, and for the content delivery network that serves the JavaScript tracker, whose location it gives as worldwide, each visitor sent to the nearest server. It also names Amazon Bedrock for the optional Ask Matomo feature, which may process data outside the EU."
+
+[[service]]
+name = "Exoscale Simple Object Storage"
+cloud = "exoscale"
+kind = "hosted"
+region_set = "customer"
+region_note = "a zone for each bucket, and the endpoint's host name says which"
+operator = "Exoscale"
+tokens = ["exoscale"]
+hosts = ["sos-*.exo.io", "*.sos-*.exo.io"]
+mentions = ['\bExoscale\b']

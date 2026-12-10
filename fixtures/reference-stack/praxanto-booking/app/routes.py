@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, UploadFile
 from pydantic import BaseModel
 
 from .billing_client import create_invoice
 from .events import publish_booked
+from .referrals import referral_link, store_referral
 from .store import free_slots, insert_appointment
 
 
@@ -24,3 +25,9 @@ def book(booking: Booking, x_praxanto_user: str = Header()):
     appointment["invoiceUrl"] = create_invoice(appointment["id"], x_praxanto_user)
     publish_booked(appointment)
     return appointment
+
+
+@router.post("/appointments/{appointment_id}/referral")
+async def attach_referral(appointment_id: str, letter: UploadFile):
+    name = store_referral(appointment_id, await letter.read(), letter.content_type or "application/pdf")
+    return {"referral": referral_link(name)}

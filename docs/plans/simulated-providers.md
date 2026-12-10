@@ -2,7 +2,8 @@
 
 Status: planned on 10 December 2026. Built so far: the domain endings, the zone findings, the GitHub,
 Cloudflare and AWS fakes, the AWS reader, the live account reads and connectors as starting points
-(section 3, "As built"), the setup screen with the judge's own Mistral key (section 3, "The setup screen"), and the chat's orders (section 5).
+(section 3, "As built"), the setup screen with the judge's own Mistral key (section 3, "The setup screen"), the chat's orders (section 5), and Matomo Cloud and Exoscale in the
+code fixtures (section 2).
 Features freeze on Friday 11 December, morning, Paris time.
 The Devpost deadline is Friday 11 December, 18:00 PST.
 
@@ -64,8 +65,9 @@ Open, each with a recommendation:
    `fixtures/accounts/` and labelled "saved read". That keeps the machines in `cdg` and `fra` and
    `praxanto-reminders`, which only the Fly.io read reaches.
 
-Not agreed yet: new providers in the code fixtures (a Matomo Cloud script in `praxanto-web`, an Exoscale
-bucket in `praxanto-booking`).
+Added on 10 December, at Alex's word: new providers in the code fixtures, a Matomo Cloud tracker in
+`praxanto-web` and an Exoscale bucket in `praxanto-booking`. What they show, and the seed rows they brought,
+are in `fixtures/reference-stack/SPEC.md`, "Analytics and object storage".
 
 ## 3. The simulated providers
 
@@ -119,8 +121,9 @@ constructed label. No real logos are used.
 - The seed gained `eu-north-1` (Stockholm), `eu-south-1` (Milan) and `eu-south-2` (Spain; AWS names no city, so it is drawn at the capital, as Ireland is),
   with places for Milan and Spain. Every store built from the seed has 5 more nodes and 3 more
   relationships, so the spec's counts moved, and `stack.rl` will move when it is next rebuilt.
-- With all five connectors (AWS added), a workspace takes 13 moves and ends at 300 nodes and 479
-  relationships; the replay matches. `queries.py --only account` says the profile "may serve a request in"
+- With all five connectors (AWS added), a workspace takes 13 moves and ends at 330 nodes and 519
+  relationships; the replay matches. (300 and 479 before Matomo Cloud and Exoscale joined the fixtures;
+  they add no move, since a workspace resolves only names with a saved DNS read.) `queries.py --only account` says the profile "may serve a request in"
   six EU regions where the code names `eu-west-3`, and lists the bucket under "Held in an account, and
   named by no file in the scanned code".
 - What breaks shows what an account holds on a service the organisation operates, as it shows what a zone
@@ -280,7 +283,8 @@ What has to change:
   zone, on the shelf (no region), so its company gets an arc under every lens: Stockholm, Geneva, Tokyo.
 - **The spec.** `fixtures/reference-stack/SPEC.md` lists the new records and the new counts: still 11 moves;
   289 nodes and 459 relationships with both accounts read first, 290 and 460 in the agent's order (294
-  and 462, 295 and 463, since the AWS regions joined the seed).
+  and 462, 295 and 463, since the AWS regions joined the seed; 324 and 502, 325 and 503, since Matomo Cloud
+  and Exoscale joined the fixtures).
 
 ## 9. Order of work
 
@@ -324,9 +328,16 @@ AWS, for the simulated account and its reader:
 - STS `GetCallerIdentity`: <https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html>
 - The region names: <https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html>
 
-Checked too, for the fixtures not agreed yet:
+For the Matomo Cloud and Exoscale fixtures (added on 10 December):
 
-- Exoscale: <https://www.telecomtv.com/content/industry-announcements/a1-digital-acquires-swiss-cloud-provider-exoscale-28170/>,
-  <https://www.rcrwireless.com/20230726/carriers/america-movil-increases-ownership-telekom-austria>
+- Exoscale and its owners: <https://www.exoscale.com/terms/>, <https://www.exoscale.com/datacenters/>,
+  <https://community.exoscale.com/product/storage/object-storage/how-to/awscli/>,
+  <https://www.a1.digital/european-cloud/>, <https://www.a1.digital/imprint/>, <https://a1.com/en/imprint>,
+  <https://www.telecomtv.com/content/industry-announcements/a1-digital-acquires-swiss-cloud-provider-exoscale-28170/>,
+  <https://www.ots.at/presseaussendung/OTE_20140630_OTE0007/eans-voting-rights-telekom-austria-ag-publication-of-an-announcement-after-art-93-boerseg-with-the-objective-of-europe-web-publication>,
+  <https://www.rcrwireless.com/20230726/carriers/america-movil-increases-ownership-telekom-austria>,
+  <https://data.sec.gov/submissions/CIK0001129137.json>
 - Matomo Cloud: <https://matomo.org/faq/new-to-piwik/who-is-innocraft/>,
-  <https://matomo.org/matomo-cloud-privacy-policy/>
+  <https://matomo.org/matomo-cloud-privacy-policy/>, <https://matomo.org/matomo-cloud-dpa/>,
+  <https://matomo.org/matomo-cloud-dpa/subprocessors/>,
+  <https://matomo.org/faq/how-to-install/set-up-a-tracker-proxy-on-your-domain/>
