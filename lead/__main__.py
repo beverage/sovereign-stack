@@ -6,6 +6,7 @@
     uv run python -m lead follow app:praxanto-gateway [--store grown.live]
     uv run python -m lead trail "Amazon Cognito" [--store grown.live]
     uv run python -m lead replay runs/praxanto-web.jsonl --store runs/praxanto-replay.live
+    uv run python -m lead auto --store grown.live [--budget 12] [--model mistral-medium-latest]   (MISTRAL_API_KEY in the shell)
 
 The interface, the journal and the provenance in the graph are described in lead/README.md.
 """
@@ -22,7 +23,7 @@ from pathlib import Path
 import github
 
 from . import (DEFAULT_STORE, DEFAULT_WORLD, KIND_WORDS, ROOT, RUNS, Refused, constructed, counts, follow, frontier, journal_of,
-               labelled, moves_of, read_journal, replay, run_world, shown, start, trail)
+               labelled, moves_of, read_journal, replay, run_world, shown, start, trail, world_of)
 
 
 def _n(n: int, one: str, many: str | None = None) -> str:
@@ -168,6 +169,34 @@ def cmd_trail(args) -> None:
             print(f"      found nothing: {m['note']}")
 
 
+def cmd_auto(args) -> None:
+    """Let the agent choose up to --budget moves: Mistral with MISTRAL_API_KEY, or a stand-in that replays a recorded run."""
+    from .agent import Mistral, Recorded, run
+    store = Path(args.store)
+    world = world_of(read_journal(journal_of(store))[0])
+    model = Recorded(Path(args.stand_in)) if args.stand_in else Mistral(os.environ.get("MISTRAL_API_KEY") or "", model=args.model)
+    print(f"the agent: {model.name}; up to {_n(args.budget, 'move')} in {shown(store)}. Code makes every move and its check.")
+
+    def say(turn: dict) -> None:
+        used = f"  ({turn['tokens']:,} tokens)" if turn.get("tokens") else ""
+        if turn["tool"] == "follow":
+            head = f"{turn['move']} {turn['entry']}" if turn.get("move") else f"refused {turn['entry']}"
+            print(f"  {head}{used}\n      because: {turn.get('reason') or '(no reason given)'}")
+            if turn.get("refused"):
+                print(f"      {turn['refused']}")
+            elif turn.get("nothing"):
+                print("      found nothing")
+            elif turn.get("found"):
+                print(f"      found {', '.join(turn['found'])}")
+        else:
+            print(f"  {turn.get('said') or turn.get('refused') or turn['tool']}{used}")
+
+    done = run(store, model, world, budget=args.budget, say=say,
+               follow=lambda fid, chosen_by: follow(fid, store, world=world, token=_token(), chosen_by=chosen_by))
+    print(f"stopped: {done['ended']}. {_n(done['moves'], 'move')}, {done['tokens']:,} tokens; "
+          f"the graph went from {done['before']} to {done['after']} nodes.")
+
+
 def cmd_replay(args) -> None:
     done = replay(Path(args.journal), Path(args.store))
     have = done["counts"]
@@ -199,11 +228,17 @@ def main() -> None:
     p.add_argument("id"), store(p)
     p = sub.add_parser("trail", help="the path from the first lead to a repository, service, organisation, zone or account")
     p.add_argument("name"), store(p)
+    p = sub.add_parser("auto", help="let the agent choose the moves (Mistral; MISTRAL_API_KEY in the shell)")
+    p.add_argument("--budget", type=int, default=12, help="the most moves it may make (default 12)")
+    p.add_argument("--model", default="mistral-medium-latest", help="the Mistral model (default mistral-medium-latest)")
+    p.add_argument("--stand-in", metavar="JOURNAL", help="no model: replay a recorded run's moves in order, to try the loop without a key")
+    store(p)
     p = sub.add_parser("replay", help="rebuild a store from a run's journal")
     p.add_argument("journal"), store(p, required=True)
     args = ap.parse_args()
     try:
-        {"start": cmd_start, "frontier": cmd_frontier, "follow": cmd_follow, "trail": cmd_trail, "replay": cmd_replay}[args.cmd](args)
+        {"start": cmd_start, "frontier": cmd_frontier, "follow": cmd_follow, "trail": cmd_trail, "replay": cmd_replay,
+         "auto": cmd_auto}[args.cmd](args)
     except Refused as why:
         sys.exit(f"refused: {why}")
 

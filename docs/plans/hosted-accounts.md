@@ -63,8 +63,8 @@ comes last.
   - `journal.jsonl`: its journal;
   - `repos/`: the repositories it downloaded;
   - `reads/accounts/` and `reads/dns/`: its account and public DNS reads.
-  - Hosted, `DIR` is the volume. `app.sqlite` beside it will hold users and sessions (B3); an
-    investigation's owner stays in its `meta.json`.
+  - Hosted, `DIR` is the volume. `DIR/app.sqlite`, beside the investigations' folders, holds the users
+    (B3); sessions are held in memory only. An investigation's owner stays in its `meta.json`.
 - **`lead` learns about places.** Today `on_disk()`, `saved_reads()` and `resolve.saved()` read fixed
   folders under the repository. They take a `World` instead: the folders to find repositories in and the
   folders to read saved reads from. The default `World` is today's folders, so the command line is
@@ -206,6 +206,33 @@ about 7.
   - `AGENT=off` turns it off.
 - **Done when** the agent, started from the demo, reaches the whole answer key within 12 moves, or the
   page shows honestly where it stopped and why.
+- **Built on 9 December, against stand-ins (no key yet):**
+  - `lead/agent.py` holds the loop, its four tools and the Mistral client (standard library, the format
+    in Mistral's docs as read on 9 December). `follow` takes a one-sentence reason as well as the id.
+  - The loop stops at 12 moves, at 36 model calls (a look costs a call), when the frontier is empty,
+    when the model answers without a tool call, when Stop is clicked, or when Mistral refuses
+    (401, 429), each said in words.
+  - `read_cypher` opens the store read-only, with Relate's statement timeout of 5 seconds, 50 rows and
+    8,000 characters, and refuses `CALL`, `LOAD CSV` and `USE`.
+  - Each move records `chosen_by` in the journal and on the Move node: the model, its reason and the
+    tokens of that turn; a click on Follow records a person. The trail in both views says who chose
+    each move. The key is never written.
+  - `python -m lead auto --store … [--budget 12] [--model …]`, and `--stand-in <journal>` to try the loop
+    without a key: it replays a recorded run's moves in order and says it is not a model.
+  - The page: "Let the agent choose" above the moves, Stop while it runs, and "The agent's choices":
+    each move with its reason and tokens, and each look. Follow and Delete are refused while it runs.
+    With no key the button is replaced by why. `serve.py --agent-stand-in <journal>` (this machine
+    only) runs the page with the stand-in.
+  - Hosted caps, kept in memory until B4: 3 runs per person per day, `AGENT_DAILY` for the whole site
+    (default 50), `AGENT=off`.
+  - `tests/test_agent.py` (9 tests): the stand-in grows the recorded graph; a misbehaving model is
+    refused a write, a slow query, a procedure, an unknown tool, unreadable arguments and an id not on
+    the frontier; the budget, the call limit and Stop; a fake Mistral server checks the request and
+    the tool result against the documented shape; the page's routes over HTTP.
+  - Checked in the browser with the stand-in: 11 moves, the views redrawn as it went, and "Stopped:
+    nothing is left on the frontier to follow."
+  - **Still to do with a key:** the first run against Mistral, to choose the model (default
+    `mistral-medium-latest`) and see whether it reaches the answer key within 12 moves.
 
 #### A5. Cloudflare as a move (1.5 h)
 
@@ -232,6 +259,9 @@ about 7.
 - **On Alex's go:** `fly volumes create data --region cdg --size 1`.
 - `fly.toml` gains `[mounts]` and moves to 2 GB of memory.
 - To check: that a machine with a volume can still suspend. If it can't, use `auto_stop_machines = "stop"`.
+- **`.dockerignore` must let in `lead/`, `resolve/`, `memory/`, `connectors/` and `fixtures/`.** It is an
+  allowlist of top-level files and `seed/`, so the image as it stands has none of the packages Follow
+  and the agent need.
 - **Done when** a restart keeps `app.sqlite` and the investigations.
 
 #### B3. Sign in with GitHub (3 h)
@@ -244,6 +274,37 @@ about 7.
 - **The GitHub token** is held in memory only, for the session. It is never written to disk.
 - The pages show a privacy note: what is kept, where (Fly, Paris), for how long, and a delete button.
 - **Done when** a user can sign in, see `/me`, sign out, and delete everything they made.
+- **Built on 9 December, against a stand-in for GitHub** (`tests/github_standin.py`). Nothing was asked of
+  github.com: the OAuth Apps do not exist yet.
+  - `users.py` holds the flow, the sessions and the store. `GET /auth/github` sends the browser to GitHub
+    with the client id, the callback address and a random `state`, and no `scope`. The `state` is also put
+    in a signed cookie that only `/auth/github/...` receives, for 10 minutes. The callback checks it before
+    anything is asked of GitHub, then exchanges the code and asks `GET /user` for the id and the login.
+  - `DIR/app.sqlite` has one table, `users`: `github_id`, `login`, `first_seen`, `last_seen` (written at
+    most once an hour). It is inside `DIR`, the volume, so that it survives a restart.
+  - Sessions are in memory only, with the token. The cookie holds a random id signed with HMAC-SHA256 under
+    `SESSION_KEY`; it is `HttpOnly`, `SameSite=Lax`, and `Secure` behind Fly's HTTPS. A session lasts 24
+    hours, until sign-out, or until a restart, which signs everyone out.
+  - An investigation's owner is `github:<id>`, which stays when a login is renamed.
+  - One who is not signed in sees `/` and `/me` with "Sign in with GitHub"; every POST that would start,
+    follow or delete is answered 401, with words.
+  - `/privacy` says what is kept, where, for how long and that the token lives only in memory. Signed in,
+    it has the button that deletes every investigation of the account, its row and all its sessions
+    (`POST /me/delete`, behind a tick box). Every POST still goes through `from_here()`.
+  - **On a public address `--data` needs all three of `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
+    `SESSION_KEY`** (at least 32 characters), and `--url` (or `PUBLIC_URL`): the address the OAuth App's
+    callback is on. A visit under another name (`sovereign-stack.fly.dev`, or `127.0.0.1` locally) is sent
+    there before sign-in, so the cookies land where the callback reads them.
+  - On 127.0.0.1 without the three, nothing changed: one person, `local`, and `GITHUB_TOKEN` from the shell.
+  - `tests/test_users.py` makes the plan's test over HTTP, against the stand-in. A second account gets 404
+    for every address of the first one's investigation. It also checks the state, forged cookies, the
+    401s, the cookie flags, and that no token is in any file of `DIR`, in `app.sqlite`, in what the server
+    printed or in a cookie. One case runs `serve.py` as a process and restarts it.
+  - To try it by hand with no OAuth App: `.claude/launch.json` has `github-standin` and
+    `investigations-signin-standin` (port 8771).
+  - **For Alex: how long to keep what judges make.** The privacy page says "until you delete it". If
+    hosted investigations and rows are to be deleted at a date (section 7 proposes the end of judging),
+    the page must say so before the site opens, and something must do the deleting.
 
 #### B4. Each user's own investigations, and the caps (1.5 h)
 
@@ -282,7 +343,13 @@ about 7.
 ## 6. What only Alex can do
 
 - **Now, to test A4:** a Mistral API key, exported as `MISTRAL_API_KEY` in his shell.
-- **Before B1 and B3:** the CNAME in Cloudflare, and the two GitHub OAuth Apps.
+- **Before B1 and B3:** the CNAME in Cloudflare, and the two GitHub OAuth Apps, made under
+  github.com/settings/developers, "OAuth Apps", "New OAuth App":
+  - for development: homepage `http://localhost:8765`, callback `http://localhost:8765/auth/github/callback`;
+  - hosted: homepage `https://stack.beverage.me`, callback `https://stack.beverage.me/auth/github/callback`.
+  - Neither needs "Enable Device Flow". Each gives a client id, and a client secret made on its page.
+  - Locally: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `SESSION_KEY` of the development app in the
+    shell, then `uv run python serve.py --data` and open `http://localhost:8765/me`.
 - **Before B4:** setting the Fly secrets.
 - **For testing A5:** a read-only Cloudflare token on one of his zones, exported in his shell.
 - **A go each time** for `fly volumes create`, `fly certs add` and every deploy.
@@ -291,5 +358,6 @@ about 7.
 ## 7. Open
 
 - **The name of the address.** `stack.beverage.me` unless Alex picks another.
-- **When hosted investigations are deleted.** Proposed: at the end of judging.
+- **When hosted investigations are deleted.** Proposed: at the end of judging. The same question holds for
+  the `users` rows in `app.sqlite`. Until it is decided, `/privacy` says "until you delete it" (B3).
 - **Whether A2 goes to its own session** as soon as A1 is in.

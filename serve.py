@@ -31,10 +31,14 @@ Neo4j's Query API (everything under /db/, and the discovery document a client as
 query API share one address and one port.
 
 `--data DIR` turns on investigations (investigations.py): /me lists them and starts one from a lead, and
-each is served at /i/<id>/ from a store of its own, with the same page. It is for this machine only for
-now: one person, no sign-in, and a server that listens beyond loopback refuses it, until sign-in with
-GitHub is built (docs/plans/hosted-accounts.md, B3). A form is accepted only from this server's own
-pages, so another web page cannot start or delete an investigation here.
+each is served at /i/<id>/ from a store of its own, with the same page. A form is accepted only from this
+server's own pages, so another web page cannot start or delete an investigation here.
+
+With GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and SESSION_KEY set, each person signs in with GitHub
+(users.py) and sees only the investigations they started; one who has not signed in can look at /me but
+can start, follow or delete nothing. /privacy says what is kept, and deletes it. Without the three, on
+127.0.0.1, there is one person and no sign-in, as before. A server that listens beyond loopback refuses
+--data unless the three are set, with --url naming the address the OAuth App's callback is on.
 """
 from __future__ import annotations
 
@@ -59,7 +63,10 @@ import blast
 import github
 import investigations
 import lead
+from lead import agent
+from lead.agent import BUDGET
 import map as map_page  # the data of Where it runs, not the built-in
+import users
 
 HERE = Path(__file__).resolve().parent
 DEFAULTS = ("grown.live", "stack.live", "stack.rl")
@@ -83,6 +90,7 @@ OPTIONAL MATCH (m)-[:FROM]->(b:Move)
 OPTIONAL MATCH (m)-[:FOUND]->(x)
 RETURN m.id AS id, m.kind AS kind, m.target AS target, m.lead_kind AS lead_kind, m.why AS why, m.evidence AS evidence,
        m.on AS on, m.nothing AS nothing, m.note AS note, m.path AS path, m.read AS read, b.id AS came_from, m.n AS n,
+       m.chosen_by AS chosen_by, m.chosen_reason AS chosen_reason, m.chosen_tokens AS chosen_tokens,
        collect(labels(x)[0] + ' ' + coalesce(x.name, x.key)) AS found
 ORDER BY n
 """
@@ -185,9 +193,13 @@ FORM = 4096      # a form here is a word or two; a body past this is refused
 SHELL_STYLE = """<style>
   #top a.brand { flex: none; color: inherit; text-decoration: none; white-space: nowrap; }
   #top nav, #top nav a { flex: none; white-space: nowrap; }
-  #top .crumb { align-self: center; flex: 0 1 auto; min-width: 0; max-width: 40ch; margin-left: -14px; color: var(--text-2); font-size: 12.5px;
+  #top .crumb { align-self: center; flex: 0 1 auto; min-width: 0; max-width: 56ch; margin-left: -14px; color: var(--text-2); font-size: 12.5px;
                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #top .crumb b { color: var(--text); font-weight: 600; }
+  /* a laptop's width: the name alone, closer together. The page's own words still say what is a constructed example. */
+  @media (max-width: 1279px) { #top .crumb .aside { display: none; } }
+  @media (min-width: 900px) and (max-width: 1279px) { #top { gap: 16px; } #top .crumb { margin-left: -8px; } }
+  @media (max-width: 899px) { #top .crumb { margin-left: -6px; } }  /* the header's gap is 12px there: the dot stays clear of the brand */
   #top a.build { align-self: center; flex: none; color: var(--text); font-size: 12.5px; text-decoration: none;
                  border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; }
   #top a.build:hover { border-color: var(--text-2); }
@@ -217,18 +229,30 @@ def counted(c: dict) -> dict:
     return {"nodes": c["nodes"], "relationships": c["relationships"], "repos": len(c["repos"])}
 
 
+class Busy(Exception):
+    """A move or an agent run is already under way in this investigation."""
+
+
 class Room:
-    """What the server keeps for one investigation once its page has asked: its two feeds, its frontier, and the
-    lock that lets one move at a time be made in it. A move holds every read of the store while it rebuilds it."""
+    """What the server keeps for one investigation once its page has asked: its two feeds, its frontier, the lock that
+    lets one move at a time be made in it, and the agent's run, if one was started. A move holds every read of the
+    store while it rebuilds it."""
 
     def __init__(self, iid: str) -> None:
         self.feeds = {"/blast.json": Feed(f"{iid} what breaks", read_blast), "/map.json": Feed(f"{iid} the map", read_map)}
         self.move = threading.Lock()  # held while a move is made
         self.read = threading.Lock()  # held while the frontier is read, and by a move
         self.frontier: tuple[str, str] | None = None  # (version, entries as JSON) of the last read
+        self.agent: dict | None = None  # the agent's last run here: who, its turns, and why it ended
+        self.stopping = False
 
-    def frontier_answer(self, folder: Path, meta: dict, have: str | None) -> str:
-        """The frontier, read again only when the store has changed; while a move is being made, the list as it was."""
+    def agent_running(self) -> bool:
+        return bool(self.agent and self.agent["running"])
+
+    def frontier_answer(self, folder: Path, meta: dict, have: str | None, agent_off: str | None = None,
+                        agent_name: str | None = None) -> str:
+        """The frontier, read again only when the store has changed; while a move is being made, the list as it was.
+        Always with the agent's run, and why the agent cannot be started here, if it cannot."""
         busy = self.move.locked()
         if busy:
             version, body = self.frontier or (None, "null")
@@ -244,35 +268,30 @@ class Room:
                     self.frontier = (version, json.dumps([{k: e.get(k) for k in FRONTIER_FIELDS} for e in entries],
                                                          ensure_ascii=False, separators=(",", ":")))
                 body = self.frontier[1]
-        head = json.dumps({"version": version, "busy": busy, "trouble": None}, ensure_ascii=False)[:-1]
+        agent = dict(self.agent, turns=self.agent["turns"][-60:]) if self.agent else None
+        head = json.dumps({"version": version, "busy": busy or self.agent_running(), "trouble": None, "agent": agent,
+                           "agent_off": agent_off, "agent_name": agent_name, "budget": BUDGET}, ensure_ascii=False)[:-1]
         return head + ',"entries":' + (body if have != version else "null") + "}"
 
-    def follow(self, folder: Path, meta: dict, frontier_id: str, token: str | None = None) -> tuple[int, dict]:
-        """Make the one move the page asked for, if it is on the frontier and no other move is being made.
-
-        A GitHub repository is downloaded now (up to a minute) and a hostname read live (a few seconds), so the reads
-        of the store wait that long. `token` is a GitHub token for the download: sent to GitHub, never written."""
+    def make_move(self, folder: Path, meta: dict, frontier_id: str, token: str | None, chosen_by: dict) -> dict:
+        """Make one move, if it is on the frontier and no other move is being made: lead.follow's result. Raises Busy,
+        or lead.Refused with words fit for the page. A GitHub repository is downloaded now (up to a minute) and a
+        hostname read live (a few seconds), so the reads of the store wait that long. `token` is a GitHub token for
+        the download: sent to GitHub, never written."""
         if not self.move.acquire(blocking=False):
-            return 409, {"refused": "A move is already being made in this investigation. The list is read again when it is done."}
+            raise Busy("A move is already being made in this investigation. The list is read again when it is done.")
         try:
             with self.read, self.feeds["/blast.json"].lock, self.feeds["/map.json"].lock:
                 store, world = investigations.store_of(folder, meta), investigations.world(folder)
                 entry = next((e for e in lead.frontier(store, world=world) if e["id"] == frontier_id), None)
                 if entry is None:
-                    return 409, {"refused": f"{frontier_id[:200]} is not on this investigation's frontier now: it has been "
-                                            "followed, or the page is behind. The list has been read again."}
+                    raise lead.Refused(f"{frontier_id[:200]} is not on this investigation's frontier now: it has been "
+                                       "followed, or the page is behind. The list has been read again.")
                 if entry["kind"] == "question":
-                    return 409, {"refused": f"{frontier_id} is an open question, and no move answers it: {entry['why']}"}
+                    raise lead.Refused(f"{frontier_id} is an open question, and no move answers it: {entry['why']}")
                 if not entry["follow"] or entry["searched"]:
-                    return 409, {"refused": f"{frontier_id} is not a move this page can make: {entry['why']}"}
-                try:
-                    done = lead.follow(frontier_id, store, world=world, token=token)
-                except lead.Refused as why:
-                    return 409, {"refused": str(why)}
-                except Exception as error:  # GitHub or a DNS reader did not answer as it should: nothing was added
-                    print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {frontier_id}: {type(error).__name__}: {error}",
-                          file=sys.stderr, flush=True)
-                    return 502, {"refused": f"The move could not be made ({type(error).__name__}: {error}). Nothing was added to the graph."}
+                    raise lead.Refused(f"{frontier_id} is not a move this page can make: {entry['why']}")
+                done = lead.follow(frontier_id, store, world=world, token=token, chosen_by=chosen_by)
                 now = fingerprint(store)
                 for feed in self.feeds.values():
                     feed.settled = now
@@ -281,11 +300,58 @@ class Room:
             self.move.release()
         move = done["move"]
         print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {move['id']} {move['move']} {move['target']}: "
-              f"{done['before']['nodes']} -> {done['after']['nodes']} nodes", flush=True)
+              f"{done['before']['nodes']} -> {done['after']['nodes']} nodes" + (f" (chosen by {chosen_by.get('model')})" if chosen_by.get("model") else ""),
+              flush=True)
+        return done
+
+    def follow(self, folder: Path, meta: dict, frontier_id: str, token: str | None = None) -> tuple[int, dict]:
+        """Follow, clicked on the page: the move, or why not, for the page."""
+        if self.agent_running():
+            return 409, {"refused": "The agent is choosing the moves in this investigation. Stop it first, or wait for it to end."}
+        try:
+            done = self.make_move(folder, meta, frontier_id, token, {"by": "person", "how": "Follow on the page"})
+        except (Busy, lead.Refused) as why:
+            return 409, {"refused": str(why)}
+        except Exception as error:  # GitHub or a DNS reader did not answer as it should: nothing was added
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} {frontier_id}: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            return 502, {"refused": f"The move could not be made ({type(error).__name__}: {error}). Nothing was added to the graph."}
+        move = done["move"]
         return 200, {"id": move["id"], "move": move["move"], "target": move["target"], "found": move.get("found", []),
                      "github": (move.get("github") or {}).get("repo"),
                      "nothing": bool(move.get("nothing")), "note": move.get("note"), "said": done["said"],
                      "before": counted(done["before"]), "after": counted(done["after"]), "new": done["new_frontier"]}
+
+    def start_agent(self, folder: Path, meta: dict, model, token: str | None, budget: int = BUDGET) -> None:
+        """Let the agent choose up to `budget` moves, in a thread of its own. Raises Busy if a run or a move is under way."""
+        if self.agent_running() or self.move.locked():
+            raise Busy("The agent is already choosing moves here, or a move is being made.")
+        self.stopping = False
+        self.agent = {"running": True, "model": model.name, "budget": budget, "moves": 0, "tokens": 0, "turns": [], "ended": None,
+                      "started": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+        store, world = investigations.store_of(folder, meta), investigations.world(folder)
+
+        def said(turn: dict) -> None:
+            self.agent["turns"].append(turn)
+            self.agent["tokens"] += turn.get("tokens") or 0
+            self.agent["moves"] += 1 if turn.get("move") else 0
+
+        def move(fid: str, chosen_by: dict) -> dict:
+            try:
+                return self.make_move(folder, meta, fid, token, chosen_by)
+            except Busy as why:
+                raise lead.Refused(str(why)) from None
+
+        def go() -> None:
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} the agent starts: {model.name}, up to {budget} moves", flush=True)
+            try:
+                done = agent.run(store, model, world, budget=budget, follow=move, say=said, stop=lambda: self.stopping)
+                ended = done["ended"]
+            except Exception as error:  # a fault in the loop: said on the page, and the investigation stays as it is
+                ended = f"the agent stopped on an error ({type(error).__name__}: {error})"
+            self.agent.update(running=False, ended=ended)
+            print(f"{datetime.datetime.now():%H:%M:%S}  {meta['id']} the agent stopped: {ended}", flush=True)
+
+        threading.Thread(target=go, daemon=True, name=f"agent {meta['id']}").start()
 
 
 def lead_words(meta: dict) -> str:
@@ -330,13 +396,23 @@ ME_STYLE = """
                                       border-radius: 7px; padding: 5px 8px; }
   form.lead input { flex: 1; min-width: 220px; }
   form.lead select:focus-visible, form.lead input:focus-visible, button:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  #top .grow { flex: 1; }
+  #top .who { color: var(--text-2); }
+  #top .who b { color: var(--text); font-weight: 600; }
+  #top a.link { color: var(--text-2); text-decoration: none; }
+  #top a.link:hover, #top a.link:focus-visible { color: var(--text); }
+  #top form { margin: 0; }
+  #top a.signin { color: var(--text); text-decoration: none; border: 1px solid var(--eu); border-radius: 7px; padding: 4px 10px; }
+  #top a:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  @media (max-width: 599px) { #top .who { display: none; } }
 """
 
 
 def me_page(rows: list[dict], data: Path, local: bool, refused: str | None = None, typed: dict | None = None,
-            token: bool = False) -> bytes:
+            token: bool = False, who: str = "") -> bytes:
     """The list of the owner's investigations, the demos, and a form to start from a lead of one's own. `typed` is
-    what the form last sent, shown again when it was refused. Every value is escaped here."""
+    what the form last sent, shown again when it was refused. `who` is the right of the header, already escaped:
+    who is signed in, or a button to sign in (account_bar). Every other value is escaped here."""
     e = html.escape
     typed = typed or {}
     kinds = "".join(f'<option value="{k}"{" selected" if typed.get("kind") == k else ""}>{"A GitHub owner or repository" if k == "github" else "A domain"}</option>'
@@ -383,7 +459,7 @@ built or run. A domain's public DNS is read when you follow one of its names. {l
 </style>
 </head>
 <body>
-<header id="top"><a class="brand" href="/">sovereign-stack</a><span class="crumb">· Your investigations</span></header>
+<header id="top"><a class="brand" href="/">sovereign-stack</a><span class="crumb">· Your investigations</span><span class="grow"></span>{who}</header>
 <main>
 <h1>Build your own graph</h1>
 <p class="lede">An investigation starts from one lead and grows one checked move at a time. It has a store of its own,
@@ -403,10 +479,128 @@ and it reads only what it finds and the constructed examples.</p>
     return page.encode("utf-8")
 
 
+# ---- sign-in with GitHub (users.py): the pages it adds
+
+def account_bar(session: users.Session | None) -> str:
+    """The right of /me's header when sign-in is on: who is signed in and a button to sign out, or one to sign in."""
+    if session is None:
+        return ('<a class="link" href="/privacy">Privacy</a>'
+                '<a class="signin" href="/auth/github">Sign in with GitHub</a>')
+    return (f'<span class="who">Signed in as <b>{html.escape(session.login)}</b></span>'
+            '<a class="link" href="/privacy">Privacy</a>'
+            '<form method="post" action="/auth/signout"><button class="quiet" type="submit">Sign out</button></form>')
+
+
+def plain_page(title: str, body: str, who: str = "") -> bytes:
+    """A page in /me's style. `title` is escaped here; `body` and `who` are already escaped."""
+    e = html.escape
+    return f"""<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(title)} · sovereign-stack</title>
+<script>try {{ const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; }} catch (e) {{}}</script>
+<style>{ME_STYLE}  main ul {{ margin: 0 0 10px; padding-left: 20px; max-width: 62ch; }}
+  main li {{ margin: 0 0 6px; }}
+  main p {{ max-width: 62ch; }}
+  main a {{ color: var(--text); }}
+  form.delete {{ display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 12px 0 10px;
+                 border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; max-width: 62ch; }}
+  form.delete label {{ display: flex; gap: 8px; align-items: baseline; }}
+  button.danger {{ border-color: var(--out); }}
+</style>
+</head>
+<body>
+<header id="top"><a class="brand" href="/">sovereign-stack</a><span class="crumb">· <a class="link" href="/me">Your investigations</a></span><span class="grow"></span>{who}</header>
+<main>
+<h1>{e(title)}</h1>
+{body}
+</main>
+</body>
+</html>
+""".encode("utf-8")
+
+
+def privacy_page(who: str, session: users.Session | None, owned: int, public: bool, where: str,
+                 settings: str, refused: str | None = None) -> bytes:
+    """What sign-in keeps, where, for how long, and the button that deletes it. `where` is the data folder, for this
+    machine; `settings` is GitHub's page of authorized apps. Every value is escaped here."""
+    e = html.escape
+    place = ("On one Fly.io machine in Paris (region cdg), on its disk volume, which is also in Paris." if public else
+             f"On this machine, in <code>{e(where)}</code>.")
+    hours = users.SESSION_SECONDS // 3600
+    if session is not None:
+        many = f"your {owned} investigation{'s' if owned != 1 else ''}" if owned else "the investigations you start (you have none now)"
+        delete = f"""<p>This deletes {many} with everything in their folders, the row kept for your account, and every session
+you have open, then signs you out. It cannot be undone.</p>
+<form class="delete" method="post" action="/me/delete">
+<label><input type="checkbox" name="confirm" value="yes" required> I understand that this cannot be undone</label>
+<button class="danger" type="submit">Delete everything I made here</button>
+</form>
+<p class="note">GitHub keeps its own note that you let this site sign you in. You can revoke that on GitHub, under
+<a href="{e(settings)}">Settings, Applications, Authorized OAuth Apps</a>.</p>"""
+    else:
+        delete = '<p>Sign in with GitHub to see what is kept for you and delete it.</p>'
+    body = f"""{f'<p class="refused" role="alert">{e(refused)}</p>' if refused else ''}
+<p class="lede">This site keeps as little as it can about you, and you can delete all of it.</p>
+<h2>When you sign in</h2>
+<p>You sign in with your GitHub account (GitHub is owned by Microsoft). This site asks GitHub for no scopes, so it can
+read only what GitHub shows anyone about your account, and it reads only two things: your account's number and your
+login. It never sees your password.</p>
+<h2>What is kept</h2>
+<ul>
+<li>Your GitHub account's numeric id and your login, when you first signed in, and when you were last seen (to the
+hour). No email address, no name, nothing else from your profile.</li>
+<li>Each investigation you start, in a folder of its own: the lead it started from, the moves made, its graph, the
+public repositories it downloaded and the public DNS reads it made. It names its owner by your GitHub id.</li>
+<li>The server's log notes each investigation started and each move made, by the investigation's id and lead, and
+the path of each request that failed. It holds no login, token or cookie.</li>
+</ul>
+<h2>Where</h2>
+<p>{place}</p>
+<h2>For how long</h2>
+<p>Until you delete it, with the button below. A session ends after {hours} hours, when you sign out, or when the server
+restarts.</p>
+<h2>Your GitHub token</h2>
+<p>When you sign in, GitHub gives this site a token for your account. It is held in the server's memory with your
+session, and used only to ask GitHub for the public repositories you choose to start from or follow, so that GitHub
+allows 5,000 calls an hour rather than 60. It is never written to disk, a log or a cookie. Your browser holds only a
+random session id, signed by the server. When the server restarts, it forgets every session and token, so everyone
+is signed out; investigations stay.</p>
+<h2>Cookies</h2>
+<p>Two, both HttpOnly: one for ten minutes while you sign in, and one that holds your session id. The page keeps your
+choice of a light or dark theme in your browser's local storage. There are no other cookies, and no analytics.</p>
+<h2>Delete everything</h2>
+{delete}"""
+    return plain_page("What this site keeps", body, who)
+
+
+AGENT_PER_DAY = 3  # hosted: runs of the agent one person may start in a day (kept in memory until B4 keeps them)
+
+
+def agent_setup(public: bool, stand_in: Path | None = None, model: str = agent.MODEL) -> tuple:
+    """What lets the agent choose, here: (a function that makes the model, or None; why not, for the page, or None)."""
+    if os.environ.get("AGENT", "").strip().lower() == "off":
+        return None, "The agent is turned off on this server."
+    if stand_in is not None:
+        return (lambda: agent.Recorded(stand_in)), None
+    key = os.environ.get("MISTRAL_API_KEY") or ""
+    if not key:
+        return None, ("The agent needs a Mistral key: set MISTRAL_API_KEY in the shell that starts serve.py." if not public
+                      else "The agent is not set up on this server.")
+    return (lambda: agent.Mistral(key, model=model)), None
+
+
 def handler(store: Path, port: int, public: bool = False, relate_at: str | None = None,
-            data: Path | None = None) -> type[BaseHTTPRequestHandler]:
+            data: Path | None = None, agent_model=None, agent_off: str | None = "The agent is not set up on this server.",
+            sign_in: users.SignIn | None = None) -> type[BaseHTTPRequestHandler]:
     feeds = {"/blast.json": Feed("what breaks", read_blast), "/map.json": Feed("the map", read_map)}
     rooms: dict[str, Room] = {}  # what is kept for each investigation, by its id, made when its page first asks
+    agent_name = agent_model().name if agent_model else None
+    agent_runs: dict[tuple[str, str], int] = {}  # hosted: (who, day) -> runs of the agent started
+    site_runs: dict[str, int] = {}               # hosted: day -> runs started on the whole site
+    site_per_day = int(os.environ.get("AGENT_DAILY") or 50)
     rooms_lock = threading.Lock()
 
     def room_of(iid: str) -> Room:
@@ -481,20 +675,177 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             if upstream and self.path.startswith("/db/"):
                 self.forward()
+            elif sign_in is not None and data is not None and self.path == "/auth/signout":
+                self.sign_out()
+            elif sign_in is not None and data is not None and self.path == "/me/delete":
+                self.delete_everything()
             elif data is not None and (self.path == "/i" or self.path.startswith("/i/")):
-                self.act()
+                if sign_in is not None and self.session() is None:
+                    self.sign_in_first()
+                else:
+                    self.act()
             else:
                 self.send(404, "text/plain; charset=utf-8", b"not here\n")
 
         # ---- investigations
 
-        def owner(self) -> str:
-            return LOCAL  # one person, on this machine; sign-in will name who it is
+        def owner(self) -> str | None:
+            """Whose investigations this request sees: the GitHub account signed in, as `github:<id>`, or None when
+            sign-in is on and no one is (such a visitor owns nothing). Without sign-in, the one person of this machine."""
+            if sign_in is None:
+                return LOCAL
+            session = self.session()
+            return session.owner if session else None
 
         def token(self) -> str | None:
-            """A GitHub token for this person's downloads: on this machine, GITHUB_TOKEN from the shell that started the
-            server (as on the command line); hosted, the one sign-in gives (B3). Sent to GitHub, never written or printed."""
+            """A GitHub token for this person's downloads: with sign-in, the one their sign-in gave, held in memory with
+            the session; without, on this machine, GITHUB_TOKEN from the shell that started the server (as on the
+            command line). Sent to GitHub, never written or printed."""
+            if sign_in is not None:
+                session = self.session()
+                return session.token if session else None
             return None if public else os.environ.get("GITHUB_TOKEN") or None
+
+        # ---- sign-in with GitHub (users.py)
+
+        def session(self) -> users.Session | None:
+            """The session this request's cookie names, if sign-in is on and the cookie is good."""
+            if sign_in is None:
+                return None
+            return sign_in.session(users.cookies(self.headers.get("Cookie")).get(users.SESSION_COOKIE))
+
+        def secure(self) -> bool:
+            """The request came over HTTPS: Fly's proxy ends TLS and says so in X-Forwarded-Proto."""
+            return self.headers.get("X-Forwarded-Proto") == "https"
+
+        def account(self) -> str:
+            """The right of /me's header: empty without sign-in."""
+            return "" if sign_in is None else account_bar(self.session())
+
+        def reply(self, status: int, kind: str, body: bytes, headers: list[tuple[str, str]]) -> None:
+            """As send, with headers that may repeat (two Set-Cookie)."""
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for name, value in headers:
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def sign_in_first(self) -> None:
+            """401 for a POST that would start, follow or delete, from a visitor who has not signed in."""
+            words = "Sign in with GitHub first: an investigation belongs to the GitHub account that started it."
+            if self.path == "/i":
+                self.send(401, "text/html; charset=utf-8", me_page([], data, not public, words, token=False, who=self.account()))
+            else:
+                self.send(401, "application/json; charset=utf-8", json.dumps({"refused": words}).encode("utf-8"))
+
+        def auth_begin(self) -> None:
+            """GET /auth/github: to GitHub's authorize page, with a fresh state in a cookie only /auth/github/... sees.
+            Asked under another address than the OAuth App's (127.0.0.1 for localhost, fly.dev for the domain), the
+            browser is first sent there, so that the cookies are set where the callback will read them."""
+            here = f"{'https' if self.secure() else 'http'}://{self.headers.get('Host', '')}"
+            if here != sign_in.origin:
+                self.see_other(sign_in.origin + "/auth/github")
+                return
+            where, state = sign_in.begin()
+            self.reply(303, "text/plain; charset=utf-8", b"", [
+                ("Location", where),
+                ("Set-Cookie", users.cookie(users.STATE_COOKIE, state, path="/auth/github", max_age=users.STATE_SECONDS, secure=self.secure()))])
+
+        def auth_callback(self, url) -> None:
+            """GET /auth/github/callback: check the state, exchange the code, open a session, and go to /me."""
+            asked = parse_qs(url.query)
+            jar = users.cookies(self.headers.get("Cookie"))
+            forget_state = ("Set-Cookie", users.cookie(users.STATE_COOKIE, "", path="/auth/github", max_age=0, secure=self.secure()))
+            again = '<p><a href="/auth/github">Sign in again</a>, or go back to <a href="/me">your investigations</a>.</p>'
+            if "error" in asked:
+                self.reply(403, "text/html; charset=utf-8", plain_page("Not signed in", "<p>GitHub did not sign you in: the request "
+                           "was declined. Nothing was kept.</p>" + again, self.account()), [forget_state])
+                return
+            if not sign_in.state_ok(jar.get(users.STATE_COOKIE), asked.get("state", [None])[0]):
+                self.reply(403, "text/html; charset=utf-8", plain_page("Not signed in", "<p>This sign-in could not be checked: it "
+                           f"did not start in this browser, or it took more than {users.STATE_SECONDS // 60} minutes. Nothing was "
+                           "asked of GitHub, and nothing was kept.</p>" + again, self.account()), [forget_state])
+                return
+            try:
+                session, value = sign_in.finish(asked.get("code", [""])[0])
+            except users.Refused as why:
+                print(f"{datetime.datetime.now():%H:%M:%S}  sign-in did not complete: {why}", file=sys.stderr, flush=True)
+                self.reply(502, "text/html; charset=utf-8", plain_page("Not signed in", f"<p>The sign-in did not complete: "
+                           f"{html.escape(str(why))}. Nothing was kept.</p>" + again, self.account()), [forget_state])
+                return
+            sign_in.sign_out(jar.get(users.SESSION_COOKIE))  # a session this browser had before ends here
+            self.reply(303, "text/plain; charset=utf-8", b"", [
+                ("Location", "/me"), forget_state,
+                ("Set-Cookie", users.cookie(users.SESSION_COOKIE, value, max_age=users.SESSION_SECONDS, secure=self.secure()))])
+
+        def sign_out(self) -> None:
+            """POST /auth/signout: end this browser's session, and forget its token."""
+            if not self.from_here():
+                self.send(403, "text/plain; charset=utf-8", b"a form here is accepted only from this server's own pages\n")
+                return
+            sign_in.sign_out(users.cookies(self.headers.get("Cookie")).get(users.SESSION_COOKIE))
+            self.reply(303, "text/plain; charset=utf-8", b"", [
+                ("Location", "/me"), ("Set-Cookie", users.cookie(users.SESSION_COOKIE, "", max_age=0, secure=self.secure()))])
+
+        def privacy(self, refused: str | None = None, status: int = 200) -> None:
+            """GET /privacy: what is kept, where, for how long, and the button that deletes it."""
+            session = self.session()
+            owned = len(investigations.listing(data, session.owner)) if session else 0
+            self.send(status, "text/html; charset=utf-8", privacy_page(self.account(), session, owned, public, str(data),
+                                                                       sign_in.web + "/settings/applications", refused))
+
+        def delete_everything(self) -> None:
+            """POST /me/delete: every investigation the signed-in account owns, its row, and all its sessions."""
+            if not self.from_here():
+                self.send(403, "text/plain; charset=utf-8", b"a form here is accepted only from this server's own pages\n")
+                return
+            session = self.session()
+            if session is None:
+                self.privacy("Sign in with GitHub first: only the account that made something here can delete it.", 401)
+                return
+            fields = self.form()
+            if fields is None:
+                self.send(413, "text/plain; charset=utf-8", b"a form of up to 4 KiB, with a Content-Length\n")
+                return
+            if fields.get("confirm") != "yes":
+                self.privacy("Nothing was deleted: tick the box to say you understand that it cannot be undone.", 400)
+                return
+            owned = investigations.listing(data, session.owner)
+            held = []  # the move lock of each investigation that has a room: no move is made in it while it is deleted
+            try:
+                for meta in owned:
+                    room = rooms.get(meta["id"])
+                    if room is not None:
+                        if room.agent_running():  # it makes its next move between two of these locks
+                            self.privacy(f"Nothing was deleted: the agent is choosing moves in {meta['title']}. Stop it, "
+                                         "or wait for it to end, then delete everything.", 409)
+                            return
+                        if not room.move.acquire(blocking=False):
+                            self.privacy(f"Nothing was deleted: a move is being made in {meta['title']}. Delete everything "
+                                         "when it is done.", 409)
+                            return
+                        held.append(room)
+                for meta in owned:
+                    investigations.remove(data, session.owner, meta["id"])
+                    with rooms_lock:
+                        rooms.pop(meta["id"], None)
+            finally:
+                for room in held:
+                    room.move.release()
+            sign_in.forget(session.github_id)
+            print(f"{datetime.datetime.now():%H:%M:%S}  deleted an account's {len(owned)} investigations, its row and its sessions",
+                  flush=True)
+            body = (f"<p>Deleted: {len(owned)} investigation{'s' if len(owned) != 1 else ''} with everything in "
+                    f"{'their folders' if len(owned) != 1 else 'its folder'}, the row kept for your account, and every session "
+                    "you had open. You are signed out.</p>"
+                    "<p class=\"note\">GitHub keeps its own note that you let this site sign you in. You can revoke that on "
+                    f"GitHub, under <a href=\"{html.escape(sign_in.web)}/settings/applications\">Settings, Applications, "
+                    "Authorized OAuth Apps</a>.</p>")
+            self.reply(200, "text/html; charset=utf-8", plain_page("Everything you made here is deleted", body, account_bar(None)),
+                       [("Set-Cookie", users.cookie(users.SESSION_COOKIE, "", max_age=0, secure=self.secure()))])
 
         def from_here(self) -> bool:
             """A form sent by this server's own pages: same origin, as the browser says."""
@@ -518,7 +869,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             self.send(303, "text/plain; charset=utf-8", b"", Location=where)
 
         def act(self) -> None:
-            """POST /i (start an investigation), POST /i/<id>/follow (make one move) and POST /i/<id>/delete."""
+            """POST /i (start an investigation), POST /i/<id>/follow (make one move), POST /i/<id>/agent (let the agent
+            choose), POST /i/<id>/agent/stop and POST /i/<id>/delete."""
             if not self.from_here():
                 self.send(403, "text/plain; charset=utf-8", b"a form here is accepted only from this server's own pages\n")
                 return
@@ -536,17 +888,20 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                                                          token=self.token(), limit=limit)
                 except (investigations.Refused, github.Refused) as why:
                     self.send(409, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public, str(why),
-                                                                         typed=fields, token=bool(self.token())))
+                                                                         typed=fields, token=bool(self.token()), who=self.account()))
                     return
                 except Exception as error:  # GitHub did not answer as it should
                     self.send(502, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
                                                                          f"GitHub did not answer as it should ({type(error).__name__}: {error}). Nothing was started.",
-                                                                         typed=fields, token=bool(self.token())))
+                                                                         typed=fields, token=bool(self.token()), who=self.account()))
                     return
                 print(f"{datetime.datetime.now():%H:%M:%S}  started {meta['id']}: {meta['title']}", flush=True)
                 self.see_other(f"/i/{meta['id']}/")
                 return
-            parts = self.path.split("/")  # ['', 'i', '<id>', 'follow' or 'delete']
+            parts = self.path.split("/")  # ['', 'i', '<id>', 'follow', 'agent' or 'delete'], or ['', 'i', '<id>', 'agent', 'stop']
+            if parts[3:4] == ["agent"] and len(parts) in (4, 5):
+                self.agent(parts)
+                return
             if len(parts) == 4 and parts[3] == "follow":
                 found = investigations.get(data, self.owner(), parts[2])
                 if found is None:
@@ -555,8 +910,11 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 status, answer = room_of(found[1]["id"]).follow(*found, fields.get("frontier", ""), token=self.token())
                 self.send(status, "application/json; charset=utf-8", json.dumps(answer, ensure_ascii=False).encode("utf-8"))
                 return
-            if len(parts) == 4 and parts[3] == "delete" and parts[2] in rooms and rooms[parts[2]].move.locked():
-                self.send(409, "text/plain; charset=utf-8", b"a move is being made in this investigation: delete it when it is done\n")
+            room = rooms.get(parts[2]) if len(parts) == 4 and parts[3] == "delete" else None
+            if room is not None and (room.move.locked() or room.agent_running()) and investigations.get(data, self.owner(), parts[2]):
+                # the owner is checked first, so another account cannot tell that anything is under way here
+                self.send(409, "text/plain; charset=utf-8", b"a move is being made in this investigation, or the agent is choosing "
+                          b"them: delete it when it is done\n")
                 return
             if len(parts) == 4 and parts[3] == "delete" and investigations.remove(data, self.owner(), parts[2]):
                 with rooms_lock:
@@ -564,6 +922,42 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.see_other("/me")
             else:
                 self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
+
+        def agent(self, parts: list[str]) -> None:
+            """POST /i/<id>/agent starts the agent's run; POST /i/<id>/agent/stop asks it to stop before its next call."""
+            def answer(status: int, body: dict) -> None:
+                self.send(status, "application/json; charset=utf-8", json.dumps(body, ensure_ascii=False).encode("utf-8"))
+            found = investigations.get(data, self.owner(), parts[2])
+            if found is None:
+                answer(404, {"refused": "no such investigation here"})
+                return
+            room = room_of(found[1]["id"])
+            if len(parts) == 5:
+                if parts[4] != "stop":
+                    answer(404, {"refused": "not here"})
+                    return
+                room.stopping = True
+                answer(200, {"stopping": room.agent_running()})
+                return
+            if agent_model is None:
+                answer(409, {"refused": agent_off})
+                return
+            day = datetime.date.today().isoformat()
+            if public and agent_runs.get((self.owner(), day), 0) >= AGENT_PER_DAY:
+                answer(429, {"refused": f"The agent runs at most {AGENT_PER_DAY} times a day for each person here, on our key. "
+                                        "Follow still works, and the agent can run again tomorrow."})
+                return
+            if public and site_runs.get(day, 0) >= site_per_day:
+                answer(429, {"refused": "The agent has run as often today as this site allows, on our key. Follow still works."})
+                return
+            try:
+                room.start_agent(*found, agent_model(), self.token())
+            except Busy as why:
+                answer(409, {"refused": str(why)})
+                return
+            agent_runs[(self.owner(), day)] = agent_runs.get((self.owner(), day), 0) + 1
+            site_runs[day] = site_runs.get(day, 0) + 1
+            answer(202, {"started": True, "model": room.agent["model"]})
 
         def investigation(self, url) -> None:
             """GET /i/<id>/ (the page), /i/<id>/blast.json and /i/<id>/map.json (its data), /i/<id>/frontier.json."""
@@ -578,9 +972,10 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(301, "text/plain; charset=utf-8", b"", Location=f"/i/{meta['id']}/")
             elif rest in ("", "index.html"):
                 e = html.escape
-                said = f' (a constructed example), from {e(lead_words(meta))}' if meta.get("demo") else ""
+                said = '<span class="aside"> · constructed example</span>' if meta.get("demo") else ""
+                whole = f'{meta["title"]}, started from {lead_words(meta)}' + (" (a constructed example)" if meta.get("demo") else "")
                 self.send(200, "text/html; charset=utf-8", shell(
-                    crumb=f'<span class="crumb">· <b>{e(meta["title"])}</b>{said}</span>',
+                    crumb=f'<span class="crumb" title="{e(whole)}">· <b>{e(meta["title"])}</b>{said}</span>',
                     right='<a class="build" href="/me">Your investigations</a>', title=e(meta["title"]),
                     head=f'<meta name="investigation" content="{e(meta["title"])}">\n'))
             elif "/" + rest in feeds:
@@ -589,7 +984,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "application/json; charset=utf-8", answer.encode("utf-8"))
             elif rest == "frontier.json":
                 have = parse_qs(url.query).get("have", [None])[0]
-                self.send(200, "application/json; charset=utf-8", room_of(meta["id"]).frontier_answer(folder, meta, have).encode("utf-8"))
+                self.send(200, "application/json; charset=utf-8",
+                          room_of(meta["id"]).frontier_answer(folder, meta, have, None if agent_model else agent_off, agent_name).encode("utf-8"))
             elif rest == "favicon.ico":
                 self.send(204, "image/x-icon", b"")
             else:
@@ -615,7 +1011,13 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 self.send(200, "text/html; charset=utf-8", shell(right='<a class="build" href="/me">Build your own</a>'))
             elif data is not None and url.path == "/me":
                 self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
-                                                                   token=bool(self.token())))
+                                                                   token=bool(self.token()), who=self.account()))
+            elif sign_in is not None and data is not None and url.path == "/auth/github":
+                self.auth_begin()
+            elif sign_in is not None and data is not None and url.path == "/auth/github/callback":
+                self.auth_callback(url)
+            elif sign_in is not None and data is not None and url.path == "/privacy":
+                self.privacy()
             elif data is not None and url.path.startswith("/i/"):
                 self.investigation(url)
             elif url.path in pages:  # the template as it is (with no data baked in, the page asks for it), or an old address
@@ -646,21 +1048,37 @@ def main() -> None:
     ap.add_argument("--relate", metavar="URL",
                     help="forward Neo4j's Query API to this `relate serve --http` (for example http://127.0.0.1:7474)")
     ap.add_argument("--data", type=Path, nargs="?", const=HERE / "investigations", metavar="DIR",
-                    help="turn on investigations, each a folder under DIR (default: investigations/); this machine only, for now")
+                    help="turn on investigations, each a folder under DIR (default: investigations/); beyond this machine, "
+                         "only with sign-in with GitHub (GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, SESSION_KEY)")
+    ap.add_argument("--url", default=os.environ.get("PUBLIC_URL") or None, metavar="URL",
+                    help="with sign-in: the address the GitHub OAuth App's callback is on, such as https://stack.beverage.me "
+                         "(default: PUBLIC_URL, else http://localhost:PORT on this machine)")
+    ap.add_argument("--github", default=users.WEB, metavar="URL",
+                    help=f"where sign-in sends the browser and exchanges the code (default {users.WEB}); a test points it at a stand-in")
+    ap.add_argument("--github-api", default=users.API, metavar="URL",
+                    help=f"where sign-in asks who signed in (default {users.API}); a test points it at a stand-in")
+    ap.add_argument("--agent-model", default=agent.MODEL, help=f"the Mistral model that chooses moves (default {agent.MODEL}); "
+                    "MISTRAL_API_KEY in the shell turns the agent on, AGENT=off turns it off")
+    ap.add_argument("--agent-stand-in", type=Path, metavar="JOURNAL",
+                    help="no model: the agent replays a recorded run's moves in order, to try the page without a key (this machine only)")
     args = ap.parse_args()
     store = args.store or next((HERE / name for name in DEFAULTS if (HERE / name).exists()), HERE / DEFAULTS[-1])
     try:
         public = not ipaddress.ip_address(args.host).is_loopback
     except ValueError:  # a name, not an address
         public = args.host != "localhost"
-    if args.data is not None and public:
-        sys.exit("--data is for this machine only until sign-in with GitHub is built (docs/plans/hosted-accounts.md, B3): "
-                 "listen on 127.0.0.1, or leave --data out")
-    data = None
-    if args.data is not None:
-        data = args.data.resolve()
+    data = args.data.resolve() if args.data is not None else None
+    try:
+        sign_in = users.configure(os.environ, public, data, args.port, url=args.url, web=args.github, api=args.github_api)
+    except users.Unconfigured as why:
+        sys.exit(str(why))
+    if data is not None:
         data.mkdir(parents=True, exist_ok=True)
-    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data))
+    if args.agent_stand_in is not None and public:
+        sys.exit("--agent-stand-in is for this machine only")
+    model, off = agent_setup(public, args.agent_stand_in.resolve() if args.agent_stand_in else None, args.agent_model)
+    server = ThreadingHTTPServer((args.host, args.port), handler(store.resolve(), args.port, public, args.relate, data,
+                                                                  agent_model=model, agent_off=off, sign_in=sign_in))
     shown = "127.0.0.1" if not public else args.host
     print(f"following {store}" + ("" if store.exists() else " (not there yet)"))
     if public:
@@ -670,7 +1088,10 @@ def main() -> None:
     if args.relate:
         print(f"  Query API      http://{shown}:{args.port}/db/neo4j/query/v2, forwarded to {args.relate}", flush=True)
     if data is not None:
-        print(f"  investigations http://{shown}:{args.port}/me, kept in {data}", flush=True)
+        print(f"  investigations {sign_in.origin if sign_in else f'http://{shown}:{args.port}'}/me, kept in {data}", flush=True)
+        print(f"  the agent      {model().name if model else off}", flush=True)
+    if sign_in is not None:
+        print(f"  sign-in        with GitHub at {sign_in.web}, callback {sign_in.callback}; users kept in {sign_in.db}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

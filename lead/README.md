@@ -9,6 +9,7 @@ Cypher and never writes to the store directly.
     uv run python -m lead follow <frontier-id> [--store grown.live]
     uv run python -m lead trail <name> [--store grown.live]
     uv run python -m lead replay runs/<name>.jsonl --store <another store>
+    uv run python -m lead auto [--store grown.live] [--budget 12] [--model mistral-medium-latest] [--stand-in <journal>]
 
 `--store` defaults to `grown.live` everywhere except `replay`, where it is required. A store is a
 directory store (git-ignored) that `relate serve --read-only=live` can follow. `stack.rl`, `stack.live`
@@ -256,6 +257,26 @@ gateway, booking, billing and left `app:praxanto-assistant` unfollowed:
           evidence: praxanto-booking app/billing_client.py:5 (env PRAXANTO_BILLING_URL)
           evidence: fixtures/reference-stack/praxanto-billing/fly.toml:2 declares the Fly app praxanto-billing
 
+### auto
+
+Lets a Mistral model choose up to `--budget` moves (default 12), with four tools: `frontier()`,
+`follow(entry_id, reason)`, `trail(name)` and `read_cypher(statement)`. Code makes each move and its check,
+as for `follow`; the model only chooses. `read_cypher` is read-only, 5 seconds, 50 rows, 8,000 characters,
+with no `CALL`, `LOAD CSV` or `USE`. A look costs one of the run's model calls (three per move), so the run
+ends. Each move records who chose it, its reason and the tokens of that turn (see the journal, below).
+
+Needs `MISTRAL_API_KEY` in the shell; the key is sent to api.mistral.ai only. `--stand-in <journal>` uses no
+model: it follows a recorded run's moves in order, to try the loop without a key, and says so.
+
+    uv run python -m lead auto --store grown.live --stand-in runs/praxanto-domain.jsonl
+    the agent: stand-in replaying praxanto-domain.jsonl (not a model); up to 12 moves in grown.live. ...
+      m1 zone:praxanto.example
+          because: The recorded run made move 1 here.
+      ...
+    stopped: nothing is left on the frontier to follow. 11 moves, 0 tokens; the graph went from 138 to 246 nodes.
+
+The same loop runs behind "Let the agent choose" on an investigation's page (`serve.py --data`).
+
 ### replay
 
     uv run python -m lead replay runs/praxanto.jsonl --store runs/praxanto-replay.live
@@ -297,6 +318,14 @@ repository, the commit, when, and what was unpacked and left out. A token is nev
     {"op": "move", "id": "m2", "move": "resolve-host", "target": "ip-ranges.amazonaws.com", "snapshot": "ip-ranges.amazonaws.com.json",
      "read": "2026-12-09", "new_read": true, ...}
 
+A move records who chose it, when that is known: a person who clicked Follow on the page, or the agent
+(`python -m lead auto`, or "Let the agent choose" on the page), with the model, its one-sentence reason and the
+tokens that turn used. A move made with `lead follow` on the command line records nothing here.
+
+    {"op": "move", "id": "m3", ..., "chosen_by": {"by": "agent", "model": "mistral-medium-latest",
+     "reason": "The web app's repository is where its providers are named.", "tokens": 2817}}
+    {"op": "move", "id": "m4", ..., "chosen_by": {"by": "person", "how": "Follow on the page"}}
+
 A replay reads the downloaded files and saved reads where the run put them, and never touches the network. If a
 downloaded repository is gone, the replay is refused and says which commit it needs.
 
@@ -307,9 +336,11 @@ The memory's own lines (`open`, `fact`, `look`, `says`) are appended to the same
 Small on purpose. Everything a move brought in hangs off the move, and every move hangs off the one
 whose finding put it on the frontier, back to the lead:
 
-    (:Move {id, n, kind, target, frontier, why, evidence, on, found, nothing, journal})
+    (:Move {id, n, kind, target, frontier, why, evidence, on, found, nothing, journal,
+            chosen_by, chosen_reason, chosen_tokens})
         kind: 'lead' for m0 (then lead_kind, lead_value), else scan-repo | find-app | read-zone | read-account | resolve-host
         nothing: true when the move searched and found nothing
+        chosen_by: the model that chose the move, or 'person'; null when not recorded
         m0 of a run with a folder: folder, live; of a github owner lead: listed, listed_pushed, listed_kb (the listing)
         a download from GitHub: github (owner/name), commit
     (:Repo {url, commit, downloaded})                set from the journal for a repository downloaded from GitHub
