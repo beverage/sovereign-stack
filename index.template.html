@@ -2361,6 +2361,8 @@ function nameTarget(org) {
            place: o.offices.head && o.offices.head.place, country: nameCountry(org), role: 'names' };
 }
 const zonesSaid = n => [...new Set(n.zones.map(z => z.zone))].join(', ');
+// The regions another record of the same zone names the same service in: a record that names none says where the pin is.
+const zonePinned = z => [...new Set((D.zones || []).filter(o => o.zone === z.zone && o.service === z.service && o.code).map(o => o.code))];
 // What a connected account holds in a region it names (map.py, HELD): a bucket, an inference profile, an app's machines.
 // Drawn where the account says, beside what the code says; joined to a project only where the read joins it.
 const both = xs => xs.length > 1 ? xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1] : xs[0] || '';
@@ -2384,11 +2386,12 @@ function build() {
     if (!by.has(id)) by.set(id, { id, service: a.service, code: a.code, label: a.label, place: a.place, regionSource: a.region_source, assets: [], repos: [] });
     const n = by.get(id); n.assets.push(a); if (!n.repos.includes(a.repo)) n.repos.push(a.repo);
   }
-  // what a zone's own records name (mail, certificates): a zone belongs to a workspace, not to a project
+  // what a zone's own records name (mail, certificates): a zone belongs to a workspace, not to a project. A record is
+  // placed only where a hostname it names carries a region code (map.py, ZONE_PLACED); any other sits on the shelf
   for (const z of D.zones || []) {
     if (state.repo || (state.ws && (WS.of.Zone || {})[z.zone] !== state.ws)) continue;
-    const id = z.service + '|';
-    if (!by.has(id)) by.set(id, { id, service: z.service, code: null, label: null, place: null, regionSource: null, assets: [], repos: [] });
+    const id = z.service + '|' + (z.code ? z.cloud + ':' + z.code : '');
+    if (!by.has(id)) by.set(id, { id, service: z.service, code: z.code || null, label: z.label || null, place: z.place || null, regionSource: z.region_source || null, assets: [], repos: [] });
     (by.get(id).zones ||= []).push(z);
   }
   // what a connected account holds, where it says: an account belongs to a workspace; a project sees only what the read joins to it
@@ -2405,8 +2408,9 @@ function build() {
     n.zones ||= []; n.held ||= [];
     const chains = D.services[n.service] || [];
     n.located = !!(n.place && D.places[n.place]);
-    n.sure = n.assets.some(a => a.confidence === 'high') || n.held.length > 0;  // an account read says where it is
-    n.onlyHeld = !n.assets.length && n.held.length > 0;
+    const read = n.held.length > 0 || n.zones.some(z => z.code);  // an account read says where it is: what it holds, or a zone's record
+    n.sure = n.assets.some(a => a.confidence === 'high') || read;
+    n.onlyHeld = !n.assets.length && read;
     n.ran = [...new Set(n.held.flatMap(h => h.repos))].filter(r => !n.repos.includes(r) && (!state.repo || r === state.repo) && inWs(r)).sort();
     n.direct = chains.find(c => c.hops === 0) || null;
     n.through = chains.filter(c => c.hops > 0);
@@ -2662,7 +2666,8 @@ function render(animate) {
   $('#w-dock').innerHTML = dock;
 
   // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
-  const tail = n => ` · ${n.code}` + (n.repos.length || n.ran.length || !n.held.length ? ` · ${projectsSaid(n)}` : '') +
+  const zoned = n => n.zones.length && !n.repos.length && !n.ran.length && !n.held.length;  // only a zone's record puts it here
+  const tail = n => ` · ${n.code}` + (zoned(n) ? ' · in a zone' : n.repos.length || n.ran.length || !n.held.length ? ` · ${projectsSaid(n)}` : '') +
       (n.held.length && !n.ran.length ? ' · in an account' : '') + `${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`,
     taken = shelf.length ? [{ x0: -1e9, x1: 1e9, y0: shelfTop(), y1: 1e9 }] : [];
   const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
@@ -2829,7 +2834,7 @@ function detail() {
     for (const pinned of pinnedBehind)
       h += `<p class="hint">Behind ${esc(n.service)}, the region of ${esc(pinned.service)} is not written down. The ${esc(pinned.code)} on the map is for the route where the code calls ${esc(pinned.service)} directly.</p>`;
     if (n.zones.length) h += '<h3>Named in a zone</h3><ul>' + n.zones.map(z => `<li>The zone <b>${esc(z.zone)}</b> ${({ RECEIVES_MAIL_AT: 'receives its mail at', SENDS_MAIL_VIA: 'may send its mail through', CERTIFICATES_FROM: 'may have its certificates issued by' })[z.rel] || esc(z.rel)} ${esc((z.names || []).join(', '))}` +
-      `<div class="ev">${esc(z.evidence || '')}</div></li>`).join('') + '</ul><p class="hint">Not in the code: the zone\'s own records, as an account read found them on that day.</p>';
+      `<div class="ev">${esc(z.evidence || '')}</div>${z.code ? '<div class="hint">The region is written in that hostname.</div>' : zonePinned(z).length ? `<div class="hint">Another record of this zone names it in ${esc(both(zonePinned(z)))}, where it is pinned. This one names no region.</div>` : ''}</li>`).join('') + '</ul><p class="hint">Not in the code: the zone\'s own records, as an account read found them on that day.</p>';
     if (n.held.length) h += '<h3>Held in a connected account</h3><ul>' + n.held.map(x => `<li><b>${esc(x.name)}</b>, ${esc(HELD_KIND[x.kind] || x.kind)}` +
       `${x.model ? ' (' + esc(x.model) + ')' : ''} in the ${esc(x.provider)} account ${esc(x.org)}: ${esc(heldHere(x))}. ${esc(heldJoin(x))}` +
       (x.basis ? `<div class="hint">${esc(x.basis)}</div>` : '') + `<div class="ev">${esc(x.evidence || '')}</div></li>`).join('') +
@@ -2837,8 +2842,15 @@ function detail() {
       (n.held.some(x => x.kind === 'bucket') ? ' What a bucket holds was not read.' : '') + '</p>';
     if (n.repos.length) h += '<h3>In these projects</h3><ul>';
     for (const repo of n.repos) {
-      const mine = n.assets.filter(x => x.repo === repo), use = D.uses[repo + '|' + n.service];
-      h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` +
+      const mine = n.assets.filter(x => x.repo === repo), used = D.uses[repo + '|' + n.service];
+      // On the shelf, a project that is here only as a deployment: its files' calls, where the address they call carries a
+      // region, are on that region's pin, so what is shown here is the line that says it is deployed, not one of those calls.
+      const deployed = !n.code && mine.length > 0 && mine.every(x => x.kind === 'deploy') && (D.deploys || {})[repo + '|' + n.service];
+      const pinned = deployed ? [...new Set(D.assets.filter(x => x.repo === repo && x.service === n.service && x.kind === 'use' && x.code).map(x => x.code))] : [];
+      const use = deployed && (pinned.length || !used) ? null : used;
+      if (!use && deployed) h += `<li><b>${esc(repo)}</b>: deployed on it<div class="ev">${esc(deployed.join('; '))}</div>` +
+        (pinned.length ? `<div class="hint">Its code also calls an address on ${esc(n.service)}, pinned in ${esc(both(pinned))}. Where this deployment runs is not written down.</div>` : '');
+      else h += `<li><b>${esc(repo)}</b>` + (use ? `: ${use.files} ${use.files === 1 ? 'file reaches' : 'files reach'} it` +
         (use.calling === 0 ? ', only to fetch files (models, data), not to call it' : use.calling < use.files ? `, ${use.files - use.calling} only to fetch files` : '') +
         (use.confirmed === undefined || use.confirmed === use.files ? '' : `, ${use.confirmed === 0 ? (use.files === 1 ? 'only' : 'all only') : use.files - use.confirmed + ' only'} through a candidate` +
           (use.candidate ? `<div class="ev">a candidate, ${esc(use.candidate)}</div>` : '')) : '');
