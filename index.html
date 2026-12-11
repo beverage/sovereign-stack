@@ -147,6 +147,10 @@
   .next .tag { font-weight: 400; font-size: 11px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
   .next .ok { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
   .next .plugs li { padding: 7px 0; }
+  .next .plug-off { margin-top: 3px; font-size: 12px; color: var(--text-2); }
+  .next .plug-off .link { font-weight: 500; color: var(--text-2); }
+  .next .plug-off.asking { margin-top: 6px; color: var(--text); line-height: 1.45; }
+  .next .plug-off.asking button:not(.link) { margin: 6px 8px 0 0; }
   .next .link { all: unset; cursor: pointer; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line); }
   .next .link:hover { text-decoration-color: var(--text-2); }
   .next .link:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
@@ -1041,6 +1045,7 @@ let entries = null, version = '', busy = false, following = '', said = null, tro
 let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
 let bring = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), and whether its field is open
 let shelf = null, connecting = '';  // a simulated workspace's connectors, and the one being connected
+let unplug = '', unplugging = '';  // the connector whose disconnecting is being asked about, and the one being disconnected
 let told = false;  // whether the chat has heard of the agent's run here yet
 const open = { moves: true, questions: false, agent: true, connectors: true };  // which folds are open, kept across each drawing
 const target = e => e.id.slice(e.id.indexOf(':') + 1);
@@ -1106,10 +1111,18 @@ function draw(focus) {
       (run.key_refused && bring && !keyOpen ? ' <button type="button" class="link" data-key-open>Paste another key</button>'
         : window.ACTIVITY ? ' <button type="button" class="link" data-activity>Its reasons in Activity</button>' : '') + '</div>' : '';
   // A simulated workspace grows from its connectors: each one connected adds a starting point to the moves
+  // ...and one connected can be disconnected, which undoes the moves that grew from it, asked first when there are any
+  const undoes = n => n === 1 ? 'the 1 move made from it' : `the ${n} moves made from it`;
+  const off = c => unplugging === c.provider ? '<div class="plug-off">Disconnecting…</div>'
+    : unplug === c.provider ? `<div class="plug-off asking">Disconnecting ${esc(c.title)} undoes ${undoes(c.moves)}, and everything they found leaves the graph. ` +
+      `Anything another connector also leads to goes back on the list.<br><button type="button" data-unplug-yes="${esc(c.provider)}"${stop ? ' disabled' : ''}>Disconnect and undo</button>` +
+      `<button type="button" class="link" data-unplug-no>Keep it</button></div>`
+    : `<div class="plug-off"><button type="button" class="link" data-unplug="${esc(c.provider)}"${stop || connecting || unplugging ? ' disabled' : ''}>Disconnect</button>` +
+      (c.moves ? ` · ${c.moves} ${c.moves === 1 ? 'move' : 'moves'} made from it` : '') + '</div>';
   const plug = c => `<li><div class="step"><span><b>${esc(c.title)}</b> <span class="tag">${c.how === 'saved' ? 'saved read' : 'simulated'}</span></span>` +
     (c.attached ? `<span class="ok" title="${esc(c.said)}">✓ ${esc(c.who || 'connected')}</span>` :
-    `<button type="button" data-connect="${esc(c.provider)}"${stop || connecting ? ' disabled' : ''}>${connecting === c.provider ? 'Connecting…' : 'Connect'}</button>`) +
-    '</div></li>';
+    `<button type="button" data-connect="${esc(c.provider)}"${stop || connecting || unplugging ? ' disabled' : ''}>${connecting === c.provider ? 'Connecting…' : 'Connect'}</button>`) +
+    '</div>' + (c.attached ? off(c) : '') + '</li>';
   const plugs = shelf ? `<details data-part="connectors"${open.connectors ? ' open' : ''}><summary>Connectors <span class="n">${shelf.filter(c => c.attached).length} of ${shelf.length}</span></summary><div class="fold">` +
     `<ul class="plugs">${shelf.map(plug).join('')}</ul></div></details>` : '';
   boxes.forEach(box => {
@@ -1182,6 +1195,21 @@ async function connect(provider) {
   SHELL.say(SHELL.view, said.text);
   version = ''; await load(); draw(true);
 }
+async function disconnect(provider) {
+  const c = (shelf || []).find(x => x.provider === provider); if (!c || unplugging) return;
+  unplug = ''; unplugging = provider; said = { text: `Disconnecting ${c.title}.` }; draw(false);
+  let r = null;
+  try {
+    const res = await fetch('disconnect', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ provider }) });
+    r = await res.json();
+  } catch (err) { r = { refused: 'The server did not answer. Whether it disconnected is not known: the list is read again.' }; }
+  unplugging = '';
+  const n = r.undone ? r.undone.moves.length : 0;
+  said = r.refused ? { refused: true, text: r.refused } : { text: `Disconnected ${c.title}` + (n ? `, and undid ${n === 1 ? 'the 1 move' : `the ${n} moves`} made from it.` : '.') + ' It can be connected again.', logged: true };
+  SHELL.say(SHELL.view, said.text);
+  version = ''; await load(); draw(true);
+  dispatchEvent(new Event('shell:poke'));  // the views read the store again: what it found has left the graph
+}
 async function agent(what) {
   let r = null;
   try { r = await (await fetch(what === 'stop' ? 'agent/stop' : 'agent', { method: 'POST', headers: what === 'stop' ? {} : VISITOR.headers() })).json(); }
@@ -1205,6 +1233,12 @@ boxes.forEach(box => {
     if (ev.target.closest('[data-activity]') && window.ACTIVITY) window.ACTIVITY.open();
     const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent);
     const c = ev.target.closest('button[data-connect]'); if (c && !c.disabled) connect(c.dataset.connect);
+    const u = ev.target.closest('button[data-unplug]');
+    if (u && !u.disabled) { const x = (shelf || []).find(y => y.provider === u.dataset.unplug);
+      if (x && x.moves) { unplug = x.provider; draw(false); const yes = box.querySelector('[data-unplug-yes]'); if (yes) yes.focus(); }
+      else if (x) disconnect(x.provider); }
+    const y = ev.target.closest('button[data-unplug-yes]'); if (y && !y.disabled) disconnect(y.dataset.unplugYes);
+    if (ev.target.closest('[data-unplug-no]')) { unplug = ''; draw(false); }
     if (ev.target.closest('[data-key-forget]')) { VISITOR.forget(); said = { text: 'Your key is forgotten in this tab.' }; SHELL.say(SHELL.view, said.text); draw(false); }
     if (ev.target.closest('[data-key-open]')) { keyOpen = true; draw(false); const f = box.querySelector('input[data-key]'); if (f) f.focus(); }
     if (ev.target.closest('[data-key-close]')) { keyOpen = false; draw(false); } });

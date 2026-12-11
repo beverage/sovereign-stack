@@ -1136,8 +1136,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             if parts[3:4] == ["agent"] and len(parts) in (4, 5):
                 self.agent(parts)
                 return
-            if len(parts) == 4 and parts[3] == "connect":
-                self.connect(parts[2], fields.get("provider", ""))
+            if len(parts) == 4 and parts[3] in ("connect", "disconnect"):
+                self.connect(parts[2], fields.get("provider", ""), parts[3] == "disconnect")
                 return
             if len(parts) == 4 and parts[3] == "follow":
                 found = investigations.get(data, self.owner(), parts[2])
@@ -1160,9 +1160,10 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             else:
                 self.send(404, "text/plain; charset=utf-8", b"no such investigation here\n")
 
-        def connect(self, iid: str, provider: str) -> None:
+        def connect(self, iid: str, provider: str, off: bool = False) -> None:
             """POST /i/<id>/connect: attach one connector to a simulated workspace. It asks the simulated provider who
-            its token is, over HTTP, as a real connector would. Not while a move is being made."""
+            its token is, over HTTP, as a real connector would. POST /i/<id>/disconnect: detach one, and undo the moves
+            that grew from it (investigations.detach). Neither while a move is being made, nor while the agent chooses."""
             def answer(status: int, body: dict) -> None:
                 self.send(status, "application/json; charset=utf-8", json.dumps(body, ensure_ascii=False).encode("utf-8"))
             found = investigations.get(data, self.owner(), iid)
@@ -1170,18 +1171,29 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 answer(404, {"refused": "no such investigation here"})
                 return
             room = room_of(iid)
+            if off and room.agent_running():
+                answer(409, {"refused": "The agent is choosing moves in this workspace. Stop it, then disconnect."})
+                return
             if not room.move.acquire(blocking=False):
-                answer(409, {"refused": "A move is being made in this workspace. Connect when it is done."})
+                answer(409, {"refused": f"A move is being made in this workspace. {'Disconnect' if off else 'Connect'} when it is done."})
                 return
             try:
-                record = investigations.attach(data, self.owner(), iid, provider)
+                if off:  # the store is rebuilt: its readers wait, and are told it is finished, as after a move
+                    with room.read, room.feeds["/blast.json"].lock, room.feeds["/map.json"].lock, room.feeds["/graph.json"].lock:
+                        record = investigations.detach(data, self.owner(), iid, provider)
+                        now = fingerprint(investigations.store_of(*found))
+                        for feed in room.feeds.values():
+                            feed.settled = now
+                        room.frontier = None
+                else:
+                    record = investigations.attach(data, self.owner(), iid, provider)
             except investigations.Refused as why:
                 answer(409, {"refused": str(why)})
                 return
             finally:
                 room.move.release()
-            print(f"{datetime.datetime.now():%H:%M:%S}  {iid}: attached {provider}", flush=True)
-            answer(200, {"connector": record, "connectors": investigations.connectors(data, self.owner(), iid)})
+            print(f"{datetime.datetime.now():%H:%M:%S}  {iid}: {'detached' if off else 'attached'} {provider}", flush=True)
+            answer(200, {("undone" if off else "connector"): record, "connectors": investigations.connectors(data, self.owner(), iid)})
 
         def asker(self) -> str:
             """Whom a question counts against, hosted: the account signed in, or else the visitor's address, as Fly's
