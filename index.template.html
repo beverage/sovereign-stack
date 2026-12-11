@@ -1082,6 +1082,7 @@ const DID = { 'read-zone': 'read the zone', 'read-account': 'read the account', 
 const EVERY = 3000;
 let entries = null, version = '', busy = false, following = '', said = null, trouble = '';
 let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
+let watching = false;  // a run started from this page: when it ends, why is brought into view
 let bring = null, bringAll = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), for each kind of key, and whether its field is open
 let shelf = null, connecting = '';  // a simulated workspace's connectors, and the one being connected
 let unplug = '', unplugging = '';  // the connector whose disconnecting is being asked about, and the one being disconnected
@@ -1147,9 +1148,12 @@ function draw(focus) {
     (run.ended ? `<div class="said">Stopped: ${esc(run.ended)}. ${run.moves} ${run.moves === 1 ? 'move' : 'moves'}` +
       (run.tokens ? `, ${Number(run.tokens).toLocaleString()} tokens` : '') + '.</div>' : '') +
     `<ol>${run.turns.map(step).join('')}</ol>` + (running ? '<p class="hint">Choosing the next move.</p>' : '') +
-    '</div></details>' : run && run.ended ? `<div class="said">The agent stopped: ${esc(run.ended)}. ${run.moves} ${run.moves === 1 ? 'move' : 'moves'}.` +
+    '</div></details>' : '';
+  // why the last run ended, over the button that started it: a refused key ends a run within a second, and said
+  // anywhere else it is out of sight, so the click looks as if it did nothing
+  const stopped = run && !running && run.ended ? `<div class="said${run.key_refused ? ' refused' : ''}">The agent stopped: ${esc(run.ended)}.${run.key_refused && !run.moves ? '' : ` ${run.moves} ${run.moves === 1 ? 'move' : 'moves'}.`}` +
       (run.key_refused && bring && !keyOpen ? ' <button type="button" class="link" data-key-open>Paste another key</button>'
-        : window.ACTIVITY ? ' <button type="button" class="link" data-activity>Its reasons in Activity</button>' : '') + '</div>' : '';
+        : run.moves && window.ACTIVITY ? ' <button type="button" class="link" data-activity>Its reasons in Activity</button>' : '') + '</div>' : '';
   // A simulated workspace grows from its connectors: each one connected adds a starting point to the moves
   // ...and one connected can be disconnected, which undoes the moves that grew from it, asked first when there are any
   const undoes = n => n === 1 ? 'the 1 move made from it' : `the ${n} moves made from it`;
@@ -1168,7 +1172,7 @@ function draw(focus) {
   boxes.forEach(box => {
     const typed = box.querySelector('input[data-key]'), value = typed ? typed.value : '', typing = !!typed && document.activeElement === typed;
     box.innerHTML = '<h2 class="sr-only">Grow this investigation</h2>' + head + plugs +
-      `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${control}${list}${later}</div></details>` + log + qs;
+      `<details data-part="moves"${open.moves ? ' open' : ''}><summary>Next moves <span class="n">${entries === null ? '' : moves.length}</span></summary><div class="fold">${stopped}${control}${list}${later}</div></details>` + log + qs;
     box.hidden = false;
     const field = box.querySelector('input[data-key]');
     if (field && value) field.value = value;
@@ -1190,7 +1194,9 @@ async function load() {
     const heard = JSON.stringify(run && [run.running, run.turns.length, run.ended]), changed = heard !== heardRun; heardRun = heard;
     if (r.entries) { const moved = !!version; entries = r.entries; version = r.version; draw(false); if (moved) dispatchEvent(new Event('shell:poke')); }
     else if (busy !== was || changed || plugged || (trouble && entries === null)) draw(false);
-    if (changed && run && !run.running && run.ended) SHELL.say(SHELL.view, `The agent stopped: ${run.ended}.`);
+    if (changed && run && !run.running && run.ended) { SHELL.say(SHELL.view, `The agent stopped: ${run.ended}.`);
+      const why = watching && document.querySelector(`#v-${SHELL.view} .next .said`); watching = false;
+      if (why) why.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
     if (changed || !told) { told = true; dispatchEvent(new CustomEvent('grow:run', { detail: run })); }
   } else if (entries === null) draw(false);
 }
@@ -1255,7 +1261,7 @@ async function agent(what) {
   try { r = await (await fetch(what === 'stop' ? 'agent/stop' : 'agent', { method: 'POST', headers: what === 'stop' ? {} : VISITOR.headers() })).json(); }
   catch (e) { r = { refused: 'The local server did not answer.' }; }
   if (r.refused) { said = { refused: true, text: r.refused }; SHELL.say(SHELL.view, r.refused); }
-  else if (what === 'start') { said = null; open.agent = true; SHELL.say(SHELL.view, `The agent, ${r.model}, is choosing the moves${r.yours ? ', on your key' : ''}.`); }
+  else if (what === 'start') { said = null; open.agent = true; watching = true; SHELL.say(SHELL.view, `The agent, ${r.model}, is choosing the moves${r.yours ? ', on your key' : ''}.`); }
   else SHELL.say(SHELL.view, 'The agent stops before its next choice.');
   await load(); draw(false);
   return r;

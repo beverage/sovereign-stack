@@ -138,6 +138,7 @@ class FakeMistral(BaseHTTPRequestHandler):
     status = 200
     stall = 0  # how many calls to leave without an answer for a second
     no_tier = False  # an account without the priority tier: a call that asks for a service tier is answered 400
+    error = None  # the body of an error answer, when it should be the provider's own and not a bare "no"
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -149,7 +150,7 @@ class FakeMistral(BaseHTTPRequestHandler):
         if FakeMistral.no_tier and "service_tier" in body:
             out, code = {"error": {"message": "This account cannot use that service tier."}}, 400
         elif FakeMistral.status != 200:
-            out, code = {"object": "error", "message": "no"}, FakeMistral.status
+            out, code = FakeMistral.error or {"object": "error", "message": "no"}, FakeMistral.status
         elif self.path.endswith("/responses") and len(FakeMistral.seen) == 1:  # as the docs say OpenAI's Responses API does
             out, code = {"id": "resp_x", "object": "response", "status": "completed", "service_tier": "priority", "output": [
                 {"type": "reasoning", "id": "rs_1", "summary": []},
@@ -182,7 +183,7 @@ class FakeMistral(BaseHTTPRequestHandler):
 class Wire(Investigation):
     def setUp(self) -> None:
         super().setUp()
-        FakeMistral.seen, FakeMistral.status, FakeMistral.stall, FakeMistral.no_tier = [], 200, 0, False
+        FakeMistral.seen, FakeMistral.status, FakeMistral.stall, FakeMistral.no_tier, FakeMistral.error = [], 200, 0, False, None
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeMistral)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1/chat/completions"
@@ -291,6 +292,14 @@ class Wire(Investigation):
         ours = agent.run(self.store, agent.Claude("sk-ant-test-key-123", url=self.url), self.world)  # a key of this server's
         self.assertFalse(ours["key_refused"])
         self.assertIn("check CLAUDE_API_KEY", ours["ended"])
+        # OpenAI's reason is told, and no part of the key it quotes
+        FakeMistral.error = {"error": {"message": "Incorrect API key provided: sk-proj-****wxyz. You can find your API key at "
+                                                  "https://platform.openai.com/account/api-keys.", "type": "invalid_request_error"}}
+        said = agent.run(self.store, agent.OpenAI("sk-proj-test-key-wxyz", url=self.responses), self.world)["ended"]
+        self.assertEqual(said, "OpenAI refused your key (401), saying \u201cIncorrect API key provided: your key\u201d: paste another, or forget it")
+        FakeMistral.error = {"error": {"message": "You have insufficient permissions for this operation. Missing scopes: api.responses.write."}}
+        self.assertIn("Missing scopes: api.responses.write", agent.run(self.store, agent.OpenAI("sk-test-key-123", url=self.responses), self.world)["ended"])
+        FakeMistral.error = None
         FakeMistral.status = 429
         self.assertIn("OpenAI's limit was reached", agent.run(self.store, agent.OpenAI("sk-test-key-123", url=self.responses), self.world)["ended"])
 

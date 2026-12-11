@@ -272,6 +272,13 @@ class OpenAI:
     send = Mistral.send  # one call, sent again once if it has not answered in time
 
     @staticmethod
+    def why(said: str) -> str:
+        """OpenAI's reason for a refusal, as words for the page and the log. OpenAI's message can quote the key's
+        start and end ("sk-proj-****abcd"): anything that looks like a key becomes "your key", so no part of it is shown or kept."""
+        said = re.sub(r"\s*You can find your API key at \S+", "", re.sub(r"\bsk-[\w*.\-]+", "your key", said)).strip().rstrip(".")
+        return f", saying “{_short(said, 200)}”" if said else ""
+
+    @staticmethod
     def translate(messages: list[dict]) -> list[dict]:
         """Chat-completions messages as the Responses API's input items: a tool call and its result are items of
         their own, joined by the call's id."""
@@ -315,14 +322,15 @@ class OpenAI:
                 del body["service_tier"]
                 answer = post()
         except urllib.error.HTTPError as error:
-            said = error.read().decode("utf-8", "replace")
+            said, why = error.read().decode("utf-8", "replace"), ""
             try:
-                said = str((json.loads(said).get("error") or {}).get("message") or said)
+                why = str((json.loads(said).get("error") or {}).get("message") or "")
+                said = why or said
             except (ValueError, AttributeError):
                 pass
             if error.code == 401:
-                if self.theirs:
-                    raise KeyRefused("OpenAI refused your key (401): paste another, or forget it") from None
+                if self.theirs:  # OpenAI's reason told: a wrong key, or a restricted one without the Responses API's scope
+                    raise KeyRefused(f"OpenAI refused your key (401){self.why(why)}: paste another, or forget it") from None
                 raise Refused("OpenAI refused the key (401)") from None
             if error.code == 429:
                 raise Refused("OpenAI's limit was reached (429): the key is over its rate, or out of credit") from None
