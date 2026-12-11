@@ -658,8 +658,13 @@
   .ask-form { flex: none; padding: 10px 14px 14px 20px; margin: 0; }
   #ask[data-open="true"] .ask-form { border-top: 1px solid var(--line); }
   .ask-context { display: flex; align-items: baseline; gap: 10px; margin: 0 0 7px; }
-  .ask-scope { flex: 1; min-width: 0; margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .ask-scope b { color: var(--text); font-weight: 600; }
+  /* "Ask sees" and a chip for each thing it reads; at most two rows */
+  .ask-scope { flex: 1; min-width: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-height: calc(2 * 22px + 4px); overflow: hidden;
+               font-size: 11.5px; line-height: 1.4; color: var(--text-2); }
+  .ask-sees { margin-right: 1px; }
+  .ask-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-radius: 6px; color: var(--text);
+              background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .ask-chip i { font-style: normal; color: var(--text-2); }
   .ask-open { flex: none; font-size: 11.5px; }
   .ask-open[hidden] { display: none; }
   .ask-field { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
@@ -3574,9 +3579,21 @@ const scopeParts = (h = read()) => { const v = viewOf(h), p = [VIEW[v]];
   if (h.get('repo')) p.push(h.get('repo'));
   return p; };
 const pinned = () => (SHELL.pinned && SHELL.pinned[viewOf(read())]) || '';
-const scopeLine = () => { const p = scopeParts(), lens = viewOf(read()) === 'graph' ? '' : LENS[read().get('lens')] || LENS.controls, open = pinned();
-  scopeEl.innerHTML = 'Asks about ' + p.map(x => `<b>${esc(x)}</b>`).join(' · ') + (lens ? ' · ' + esc(lens) : '') + (open ? ' · open: <b>' + esc(open) + '</b>' : '');
-  scopeEl.title = scopeEl.textContent; };
+// what Ask will read, as chips after "Ask sees": the view (or the provider going dark), the workspace, the colouring, what is open.
+// Hidden commas between them, so a screen reader says a list and not one run-on phrase.
+const BY = { runs: 'where it runs', signs: 'who you sign with', controls: 'who controls it', names: 'who runs its names' };
+const upper = t => t.charAt(0).toUpperCase() + t.slice(1);
+const scopeLine = () => { const h = read(), v = viewOf(h), org = (v === 'breaks' || v === 'graph') && h.get('org'), open = pinned(), chips = [];
+  const chip = (text, lead) => chips.push(`<span class="ask-chip">${lead ? `<i>${esc(lead)}</i> ` : ''}${esc(text)}</span>`);
+  if (v === 'breaks') chip(org ? `If ${org} goes dark` : 'What breaks');
+  else if (v === 'graph') { chip('The graph'); if (org) chip(org, 'around'); }
+  else chip('Where it runs');
+  chip(upper(h.get("ws") ? wsName(h.get("ws")) : WHOLE));
+  if (h.get('repo')) chip(h.get('repo'));
+  if (v !== 'graph') chip(BY[h.get('lens')] || BY.controls, 'by');
+  if (open) chip(open, 'open');
+  scopeEl.innerHTML = '<span class="ask-sees">Ask sees</span>' + chips.join('<span class="sr-only">, </span>');
+  scopeEl.title = [...scopeEl.querySelectorAll('.ask-chip')].map(c => c.textContent).join(' · '); };
 // the link an answer set, as a path: what changed in the text colour, what was kept in the secondary one
 const path = (before, after) => { const b = read(before), a = read(after), v = viewOf(a), out = [];
   const part = (key, text) => out.push(b.get(key) !== a.get(key) || (key === 'view' && viewOf(b) !== v) ? `<b>${esc(text)}</b>` : `<span>${esc(text)}</span>`);
