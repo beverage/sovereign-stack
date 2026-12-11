@@ -245,8 +245,30 @@ def connectors(data: Path, owner: str, iid: str) -> list[dict]:
     offered = [("github", "GitHub", "simulated"), ("cloudflare", "Cloudflare", "simulated")] + \
               ([("aws", "AWS", "simulated")] if "aws" in s else []) + \
               [(k, v["title"], "saved") for k, v in s.get("saved", {}).items()]
-    return [{"provider": k, "title": title, "how": how, "label": s["label"], "attached": k in attached, **attached.get(k, {})}
+    entries = lead.read_journal(folder / "journal.jsonl") if (folder / "journal.jsonl").is_file() else []
+    grown = {k: len(_grown_from(entries, c)) for k, c in attached.items()}
+    return [{"provider": k, "title": title, "how": how, "label": s["label"], "attached": k in attached, **attached.get(k, {}),
+             **({"moves": grown[k]} if k in attached else {})}
             for k, title, how in offered]
+
+
+def _start_of(c: dict) -> str:
+    """The frontier entry an attached connector puts on the frontier (lead._frontier, step 0)."""
+    if c["provider"] == "github":
+        return f"owner:{c['who']}"
+    if c["provider"] in ("cloudflare", "aws"):
+        return f"account:{c['provider']}:{c['org']}"
+    return f"account:{c['cloud']}:{c['org']}"
+
+
+def _grown_from(entries: list[dict], c: dict) -> set[str]:
+    """The moves that grew from a connector: the one that followed its starting point, and every move made from one of
+    those, in journal order (a move names the move it was found by, `from`)."""
+    start, gone = _start_of(c), set()
+    for m in lead.moves_of(entries):
+        if (m.get("from") == "m0" and m.get("frontier") == start) or m.get("from") in gone:
+            gone.add(m["id"])
+    return gone
 
 
 def attach(data: Path, owner: str, iid: str, provider: str) -> dict:
@@ -305,6 +327,55 @@ def attach(data: Path, owner: str, iid: str, provider: str) -> dict:
     record["attached"] = now
     (folder / "connectors.json").write_text(json.dumps(current + [record], indent=1) + "\n", encoding="utf-8")
     return record
+
+
+def detach(data: Path, owner: str, iid: str, provider: str) -> dict:
+    """Disconnect one connector from a simulated workspace, and undo what grew from it.
+
+    The moves that grew from it (_grown_from) are taken out of the journal, with the questions the scan raised and
+    nobody has answered (the rebuild raises again those the graph still raises), and the store is rebuilt from what
+    is left, as if those moves had never been made. Something another connector also leads to goes back on the
+    frontier. What those moves saved in the workspace's folder (a download, a read) is deleted, unless a move that
+    stays reads it too. Afterwards the connector can be connected again. Returns {"title", "moves": [undone moves]}.
+    """
+    folder, meta = _workspace(data, owner, iid)
+    path, journal, store = folder / "connectors.json", folder / "journal.jsonl", store_of(folder, meta)
+    current = lead.connectors_of(world(folder))
+    c = next((x for x in current if x["provider"] == provider), None)
+    if c is None:
+        raise Refused(f"no {provider} connector is attached here")
+    entries = lead.read_journal(journal)
+    gone = _grown_from(entries, c)
+    answered = {e.get("question") for e in entries if e["op"] in ("fact", "look")}
+    kept = [e for e in entries if e.get("id") not in gone and not
+            (e["op"] == "open" and e.get("by") == "scan" and e["id"] not in answered)]
+    undone = [m for m in lead.moves_of(entries) if m["id"] in gone]
+    stays = lead.moves_of(kept)
+    was_journal, was_path = journal.read_text(encoding="utf-8"), path.read_text(encoding="utf-8")
+    try:
+        journal.write_text("".join(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n" for e in kept), encoding="utf-8")
+        path.write_text(json.dumps([x for x in current if x is not c], indent=1) + "\n", encoding="utf-8")
+        lead.build(store, lead.read_journal(journal), journal, world=world(folder))
+    except Exception:
+        # as it was: the journal and the connectors, and the store rebuilt from them
+        journal.write_text(was_journal, encoding="utf-8")
+        path.write_text(was_path, encoding="utf-8")
+        lead.build(store, lead.read_journal(journal), journal, world=world(folder))
+        raise
+    # what the undone moves saved in the folder, unless a move that stays reads it too
+    used = {m.get("snapshot") for m in stays} | {m.get("path") for m in stays}
+    for m in undone:
+        if m.get("github") and m.get("path") and m["path"] not in used:
+            target = (lead.ROOT / m["path"]).resolve()
+            if target.is_relative_to((folder / "repos").resolve()):
+                shutil.rmtree(target, ignore_errors=True)
+        if m.get("new_read") and m.get("snapshot") and m["snapshot"] not in used:
+            (folder / "reads" / "accounts" / m["snapshot"]).unlink(missing_ok=True)
+    if c.get("how") == "saved" and c.get("file") and c["file"] not in used:
+        (folder / "reads" / "accounts" / c["file"]).unlink(missing_ok=True)
+    note(folder, "disconnect", provider=provider, title=c.get("title"), who=c.get("who"),
+         moves=[f"{m['id']}: {DID.get(m.get('move'), m.get('move'))} {m.get('target')}" for m in undone])
+    return {"title": c.get("title"), "moves": [m["id"] for m in undone]}
 
 
 def _workspace(data: Path, owner: str, iid: str) -> tuple[Path, dict]:
@@ -396,6 +467,12 @@ def activity(folder: Path, meta: dict) -> list[dict]:
             out.append({"at": a["at"], "kind": "agent", "who": a.get("model", ""), "text": "The agent stopped",
                         "result": _plural(a.get("moves") or 0, "move", "moves") + (f", {int(a['tokens']):,} tokens" if a.get("tokens") else ""),
                         "detail": [f"Why it stopped: {a.get('ended')}"] if a.get("ended") else []})
+        elif a.get("kind") == "disconnect":
+            n = len(a.get("moves") or [])
+            out.append({"at": a["at"], "kind": "connect", "who": "You", "text": f"Disconnected {a.get('title')}",
+                        "result": f"undid {_plural(n, 'move', 'moves')}" if n else "no moves to undo",
+                        "detail": ([f"Was connected as {a['who']}"] if a.get("who") else []) +
+                                  [f"Undone: {x}" for x in a.get("moves") or []]})
         elif a.get("kind") == "export":
             out.append({"at": a["at"], "kind": "export", "who": "You", "text": "Exported the workspace",
                         "result": f"{int(a.get('bytes') or 0) // 1024:,} KB", "detail": [a["file"]] if a.get("file") else []})

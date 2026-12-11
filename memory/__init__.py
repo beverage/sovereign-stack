@@ -82,7 +82,10 @@ def append(entry: dict, path: Path = JOURNAL) -> dict:
 
 
 def _next_id(entries: list[dict], op: str, prefix: str) -> str:
-    return f"{prefix}{1 + sum(1 for e in entries if e['op'] == op)}"
+    """One past the highest of its kind: a journal with entries taken out (a connector disconnected) has gaps."""
+    used = [int(e["id"][len(prefix):]) for e in entries
+            if e["op"] == op and str(e.get("id", "")).startswith(prefix) and e["id"][len(prefix):].isdigit()]
+    return f"{prefix}{1 + max(used, default=0)}"
 
 
 # ---- opening questions

@@ -292,5 +292,91 @@ class Workspace(unittest.TestCase):
         self.assertEqual((a["nodes"], a["relationships"]), (b["nodes"], b["relationships"]))
 
 
+def grow(data: Path, iid: str) -> list[dict]:
+    """Follow everything a workspace can follow, first come first served. Returns the moves made."""
+    folder, made = data / iid, []
+    meta = json.loads((folder / "meta.json").read_text())
+    for _ in range(30):
+        todo = [e for e in lead.frontier(inv.store_of(folder, meta), world=inv.world(folder)) if e["follow"] and not e["searched"]]
+        if not todo:
+            return made
+        made.append(inv.follow(data, "judge", iid, todo[0]["id"]))
+    raise AssertionError("still growing after 30 moves")
+
+
+class Disconnect(unittest.TestCase):
+    """A connector disconnected takes back the moves that grew from it: the graph is as if they were never made."""
+
+    def setUp(self) -> None:
+        self.data = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.data, True)
+
+    def start(self, *providers: str) -> tuple[str, Path, Path]:
+        meta = inv.start_sim(self.data, "judge", "praxanto")
+        for p in providers:
+            inv.attach(self.data, "judge", meta["id"], p)
+        folder = self.data / meta["id"]
+        return meta["id"], folder, inv.store_of(folder, meta)
+
+    def found(self, store: Path) -> dict:
+        conn = relate.connect(str(store), read_only=True)
+        try:
+            q = lambda c: sorted(r["k"] for r in conn.execute(c))
+            return {"repos": q("MATCH (r:Repo) RETURN r.name AS k"), "accounts": q("MATCH (a:Account) RETURN a.key AS k"),
+                    "zones": q("MATCH (z:Zone) RETURN z.name AS k")}
+        finally:
+            conn.close()
+
+    def test_disconnecting_undoes_what_grew_from_it(self) -> None:
+        iid, folder, store = self.start("cloudflare", "github")
+        grow(self.data, iid)
+        shelf = {c["provider"]: c for c in inv.connectors(self.data, "judge", iid)}
+        self.assertGreater(shelf["github"]["moves"], 1, "the listing, and the scans made from it")
+        journal = lead.read_journal(folder / "journal.jsonl")
+        listing = next(m for m in journal if m.get("move") == "list-repos")
+
+        undone = inv.detach(self.data, "judge", iid, "github")
+        self.assertEqual(undone["title"], "GitHub")
+        self.assertIn(listing["id"], undone["moves"])
+        self.assertEqual(len(undone["moves"]), shelf["github"]["moves"])
+        left = lead.read_journal(folder / "journal.jsonl")
+        self.assertFalse({m["id"] for m in lead.moves_of(left)} & set(undone["moves"]))
+        self.assertFalse(any(m.get("from") in undone["moves"] for m in lead.moves_of(left)), "no move stays whose finder went")
+        self.assertFalse(next(c for c in inv.connectors(self.data, "judge", iid) if c["provider"] == "github")["attached"])
+        ids = [e["id"] for e in lead.frontier(store, world=inv.world(folder))]
+        self.assertNotIn("owner:praxanto", ids, "its starting point leaves with it")
+        self.assertEqual([p.name for p in (folder / "repos").iterdir() if not any(m.get("path", "").endswith("/" + p.name) for m in lead.moves_of(left))], [],
+                         "its downloads are deleted, unless a move that stays reads them")
+        self.assertEqual(inv.activity(folder, json.loads((folder / "meta.json").read_text()))[0]["text"], "Disconnected GitHub")
+
+        # what stays, grown to the end, is what Cloudflare alone grows to
+        grow(self.data, iid)
+        only, ofolder, ostore = self.start("cloudflare")
+        grow(self.data, only)
+        self.assertEqual(self.found(store), self.found(ostore))
+
+        # and it can be connected again, with new moves numbered past the old ones
+        inv.attach(self.data, "judge", iid, "github")
+        self.assertIn("owner:praxanto", [e["id"] for e in lead.frontier(store, world=inv.world(folder))])
+        grow(self.data, iid)
+        ids = [m["id"] for m in lead.moves_of(lead.read_journal(folder / "journal.jsonl"))]
+        self.assertEqual(len(ids), len(set(ids)), "no two moves share an id")
+        opened = [e["id"] for e in lead.read_journal(folder / "journal.jsonl") if e["op"] == "open"]
+        self.assertEqual(len(opened), len(set(opened)), "no two questions share an id")
+        both, bfolder, bstore = self.start("cloudflare", "github")
+        grow(self.data, both)
+        self.assertEqual(self.found(store), self.found(bstore))
+
+    def test_a_connector_with_no_moves_is_simply_detached(self) -> None:
+        iid, folder, store = self.start("aws", "vercel")
+        self.assertEqual(inv.detach(self.data, "judge", iid, "vercel")["moves"], [])
+        self.assertEqual([c["provider"] for c in json.loads((folder / "connectors.json").read_text())], ["aws"])
+        self.assertEqual(list((folder / "reads" / "accounts").glob("vercel*")), [], "its saved read is taken back")
+        with self.assertRaises(inv.Refused):
+            inv.detach(self.data, "judge", iid, "vercel")
+        with self.assertRaises(inv.Refused):
+            inv.detach(self.data, "someone-else", iid, "aws")
+
+
 if __name__ == "__main__":
     unittest.main()

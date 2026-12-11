@@ -41,6 +41,36 @@
   #theme { align-self: center; flex: none; font: inherit; font-size: 12.5px; color: var(--text-2); background: transparent;
            border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
   #theme[aria-pressed="true"] { color: var(--text); }
+  #tour-again { align-self: center; flex: none; font: inherit; font-size: 12.5px; color: var(--text); background: transparent;
+                border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  #tour-again[hidden] { display: none; }
+  #tour-again:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
+  /* The tour: a ring round one control, and a bubble beside it. Neither blocks the page. Blue stays "in the EU". */
+  .tour-ring { position: fixed; z-index: 30; pointer-events: none; border: 2px solid var(--text); border-radius: 9px;
+               box-shadow: 0 0 0 3px rgb(0 0 0 / .28); }
+  .tour-ring[hidden] { display: none; }
+  .tour { position: fixed; z-index: 31; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 16px 12px;
+          background: var(--raised); color: var(--text); border: 1px solid var(--raised-line); border-radius: 12px;
+          font-size: 13.5px; line-height: 1.5; box-shadow: 0 14px 36px -8px rgb(0 0 0 / .7), 0 2px 8px rgb(0 0 0 / .45); }
+  :root[data-theme="light"] .tour { box-shadow: 0 14px 36px -10px rgb(0 0 0 / .22), 0 2px 6px rgb(0 0 0 / .08); }
+  :root[data-theme="light"] .tour-ring { box-shadow: 0 0 0 3px rgb(255 255 255 / .7); }
+  .tour::before { content: ''; position: absolute; width: 11px; height: 11px; background: var(--raised);
+                  border: solid var(--raised-line); border-width: 1px 0 0 1px; display: none; }
+  .tour[data-side="below"]::before { display: block; top: -7px; left: var(--tip, 30px); transform: rotate(45deg); }
+  .tour[data-side="above"]::before { display: block; bottom: -7px; left: var(--tip, 30px); transform: rotate(225deg); }
+  .tour[data-side="left"]::before { display: block; right: -7px; top: var(--tip, 30px); transform: rotate(135deg); }
+  .tour[data-side="right"]::before { display: block; left: -7px; top: var(--tip, 30px); transform: rotate(-45deg); }
+  .tour .tour-of { margin: 0 0 4px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .tour h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  .tour .tour-b { margin: 0 0 12px; text-wrap: pretty; }
+  .tour .tour-row { display: flex; align-items: center; gap: 8px; }
+  .tour .tour-skip { all: unset; cursor: pointer; margin-right: auto; font-size: 12.5px; color: var(--text-2);
+                     text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line); }
+  .tour .tour-row button:not(.tour-skip) { font: inherit; font-size: 13px; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  .tour .tour-row button:not(.tour-skip):first-child { margin-left: auto; }
+  .tour .tour-back { color: var(--text); background: transparent; border: 1px solid var(--raised-line); }
+  .tour .tour-next { color: var(--surface); background: var(--text); border: 1px solid var(--text); font-weight: 600; }
+  .tour button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
   #top nav a:focus-visible, #theme:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
   .view[inert] { visibility: hidden; }
   /* read out, not shown */
@@ -147,6 +177,10 @@
   .next .tag { font-weight: 400; font-size: 11px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
   .next .ok { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
   .next .plugs li { padding: 7px 0; }
+  .next .plug-off { margin-top: 3px; font-size: 12px; color: var(--text-2); }
+  .next .plug-off .link { font-weight: 500; color: var(--text-2); }
+  .next .plug-off.asking { margin-top: 6px; color: var(--text); line-height: 1.45; }
+  .next .plug-off.asking button:not(.link) { margin: 6px 8px 0 0; }
   .next .link { all: unset; cursor: pointer; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line); }
   .next .link:hover { text-decoration-color: var(--text-2); }
   .next .link:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; border-radius: 2px; }
@@ -453,7 +487,7 @@
     #top { position: sticky; height: auto; flex-wrap: wrap; gap: 0 12px; padding: 0 14px; }
     #top nav a { min-height: 44px; padding: 0 8px; }
     #top .live { order: 9; flex-basis: 100%; margin: 2px 0 8px; white-space: normal; line-height: 1.35; }
-    #theme { min-height: 34px; }
+    #theme, #tour-again { min-height: 34px; }
     .view[inert] { display: none; }
     .view { display: flex; flex-direction: column; }
     .view .lede, .view .sheet, #v-breaks #b-wrap, #v-where #w-map, #v-graph #g-canvas, .view .legend { position: static; }
@@ -679,6 +713,7 @@
   <p class="live" id="live-breaks" hidden></p>
   <p class="live" id="live-where" hidden></p>
   <p class="live" id="live-graph" hidden></p>
+  <button id="tour-again" type="button" title="A step-by-step look at this page" hidden>Tour</button>
   <button id="theme" aria-pressed="true">Dark theme</button>
   <p class="sr-only" id="said" aria-live="polite"></p>
 </header>
@@ -828,9 +863,9 @@
     <button class="ask-fold" type="button" aria-expanded="true" aria-controls="ask-log" title="Fold the conversation (Escape)"><span class="sr-only">Fold the conversation</span></button>
   </header>
   <form class="ask-keyrow" id="ask-keyrow" autocomplete="off" hidden>
-    <div class="ask-keyfield"><input type="password" spellcheck="false" autocapitalize="off" required pattern="[A-Za-z0-9_\-]{16,200}"
-      title="A Mistral API key: letters and digits" placeholder="Your Mistral key" aria-label="Your Mistral key"><button type="submit">Use it</button></div>
-    <p class="ask-keynote">Kept in this tab until it closes. Sent to this site only with a question or a run of the agent, and from here only to Mistral.</p>
+    <div class="ask-keyfield"><input type="password" spellcheck="false" autocapitalize="off" required pattern="[A-Za-z0-9_\-]{16,256}"
+      title="A Mistral, Anthropic or OpenAI API key" placeholder="Your Mistral, Anthropic or OpenAI key" aria-label="Your Mistral, Anthropic or OpenAI key"><button type="submit">Use it</button></div>
+    <p class="ask-keynote">Kept in this tab until it closes. Sent to this site only with a question or a run of the agent, and from here only to the provider whose key it is.</p>
     <div class="ask-keyacts"><button type="button" class="ask-clear" data-key-drop hidden>Forget your key</button><button type="button" class="ask-clear" data-key-cancel>Cancel</button></div>
   </form>
   <div class="ask-log" id="ask-log" role="log" aria-label="Questions and answers"></div>
@@ -849,14 +884,17 @@
 </aside>
 
 <script>
-// A visitor's own Mistral key, pasted on the setup screen (/new) or under Next moves. It is kept in this tab only
-// (sessionStorage, gone when the tab closes) and sent only with a request to start the agent or ask a question.
+// A visitor's own key (Mistral's, Anthropic's or OpenAI's), pasted on the setup screen (/new) or under Next moves. It
+// is kept in this tab only (sessionStorage, gone when the tab closes) and sent only with a request to start the agent
+// or ask a question. Its names here ('mistral-key', X-Mistral-Key) are from when it was Mistral's only.
 const VISITOR = {
   taken: !!document.querySelector('meta[name="bring-key"]'),  // this server takes one
   get() { if (!VISITOR.taken) return ''; try { return sessionStorage.getItem('mistral-key') || ''; } catch (e) { return ''; } },
   set(v) { try { sessionStorage.setItem('mistral-key', v); } catch (e) {} dispatchEvent(new Event('key:changed')); },
   forget() { try { sessionStorage.removeItem('mistral-key'); } catch (e) {} dispatchEvent(new Event('key:changed')); },
   headers() { const k = VISITOR.get(); return k ? { 'X-Mistral-Key': k } : {}; },
+  // whose key it is, told as the server tells it (lead/agent.py, provider): Anthropic's start sk-ant-, OpenAI's sk-
+  kind() { const k = VISITOR.get(); return !k ? '' : k.startsWith('sk-ant-') ? 'claude' : k.startsWith('sk-') ? 'openai' : 'mistral'; },
 };
 // The shell. Both views are drawn and kept up to date all the time; only one is shown. What the reader has
 // chosen lives in one link (#view=…&ws=…&repo=…&org=…), so it survives a switch between the views and can be
@@ -1039,8 +1077,9 @@ const DID = { 'read-zone': 'read the zone', 'read-account': 'read the account', 
 const EVERY = 3000;
 let entries = null, version = '', busy = false, following = '', said = null, trouble = '';
 let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
-let bring = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), and whether its field is open
+let bring = null, bringAll = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), for each kind of key, and whether its field is open
 let shelf = null, connecting = '';  // a simulated workspace's connectors, and the one being connected
+let unplug = '', unplugging = '';  // the connector whose disconnecting is being asked about, and the one being disconnected
 let told = false;  // whether the chat has heard of the agent's run here yet
 const open = { moves: true, questions: false, agent: true, connectors: true };  // which folds are open, kept across each drawing
 const target = e => e.id.slice(e.id.indexOf(':') + 1);
@@ -1074,11 +1113,12 @@ function draw(focus) {
   // Let the agent choose: offered while there is something to follow, or while it runs. On a visitor's own key when
   // one is kept in this tab; without one, and with no key on this server, a field for it.
   const mine = bring ? VISITOR.get() : '';
+  const mineRuns = mine ? (bringAll || {})[VISITOR.kind()] || bring : '';  // the model the kept key runs: by whose key it is
   const keyForm = `<form class="key-row" data-key-form><input type="password" data-key autocomplete="off" spellcheck="false" autocapitalize="off" ` +
-      `required pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="${mine ? 'Paste another Mistral key' : 'Your Mistral key'}" aria-label="Your Mistral key">` +
+      `required pattern="[A-Za-z0-9_\\-]{16,256}" title="A Mistral, Anthropic or OpenAI API key" placeholder="${mine ? 'Paste another key' : 'Your Mistral, Anthropic or OpenAI key'}" aria-label="Your Mistral, Anthropic or OpenAI key">` +
       `<button type="submit">Use it</button>${keyOpen ? '<button type="button" class="quiet" data-key-close>Cancel</button>' : ''}</form>` +
       '<p class="hint" style="margin:0 0 12px">It stays in this tab until the tab is closed. It goes to this site only with a request to start the ' +
-      'agent or ask a question, and from here only to Mistral. Nothing writes it down.</p>';
+      'agent or ask a question, and from here only to the provider whose key it is. Nothing writes it down.</p>';
   const keyButtons = !bring ? '' : mine ? '<button type="button" class="quiet" data-key-open>Replace your key</button>' +
       '<button type="button" class="quiet" data-key-forget>Forget your key</button>' : '<button type="button" class="quiet" data-key-open>Use your own key</button>';
   const control = running ? `<div class="agent-row"><button type="button" data-agent="stop">Stop the agent</button>` +
@@ -1086,10 +1126,10 @@ function draw(focus) {
     : keyOpen ? keyForm
     // nothing to follow: the key can still be pasted, replaced or forgotten, for Ask
     : !moves.length ? (bring ? `<div class="agent-row"><span class="hint">${mine ? 'Ask runs on your key.' : ''}</span>${keyButtons}</div>` : '')
-    : agentOff && !mine ? (bring ? `<p class="hint" style="margin:0 0 6px">The agent chooses with a Mistral model (${esc(bring)}), and this site has ` +
-        'no key of its own. Paste yours to let it choose.</p>' + keyForm : `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`)
+    : agentOff && !mine ? (bring ? `<p class="hint" style="margin:0 0 6px">The agent chooses with a model, and this site has no key of its own. ` +
+        'Paste a Mistral, Anthropic or OpenAI key to let it choose.</p>' + keyForm : `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`)
     : `<div class="agent-row"><button type="button" data-agent="start"${stop ? ' disabled' : ''}>Let the agent choose</button>` +
-      `<span class="hint">Up to ${budget} moves, by ${esc(mine ? bring : agentName)}${mine ? ' on your key' : ''}</span>` + keyButtons + '</div>';
+      `<span class="hint">Up to ${budget} moves, by ${esc(mine ? mineRuns : agentName)}${mine ? ' on your key' : ''}</span>` + keyButtons + '</div>';
   const step = t => {
     const used = t.tokens ? `<span class="ev">${Number(t.tokens).toLocaleString()} tokens</span>` : '';
     if (t.tool === 'follow' && t.move) return `<li><div class="step"><span><b>${esc(t.move)}</b> ${esc(t.entry)}</span>${used}</div>` +
@@ -1106,10 +1146,18 @@ function draw(focus) {
       (run.key_refused && bring && !keyOpen ? ' <button type="button" class="link" data-key-open>Paste another key</button>'
         : window.ACTIVITY ? ' <button type="button" class="link" data-activity>Its reasons in Activity</button>' : '') + '</div>' : '';
   // A simulated workspace grows from its connectors: each one connected adds a starting point to the moves
+  // ...and one connected can be disconnected, which undoes the moves that grew from it, asked first when there are any
+  const undoes = n => n === 1 ? 'the 1 move made from it' : `the ${n} moves made from it`;
+  const off = c => unplugging === c.provider ? '<div class="plug-off">Disconnecting…</div>'
+    : unplug === c.provider ? `<div class="plug-off asking">Disconnecting ${esc(c.title)} undoes ${undoes(c.moves)}, and everything they found leaves the graph. ` +
+      `Anything another connector also leads to goes back on the list.<br><button type="button" data-unplug-yes="${esc(c.provider)}"${stop ? ' disabled' : ''}>Disconnect and undo</button>` +
+      `<button type="button" class="link" data-unplug-no>Keep it</button></div>`
+    : `<div class="plug-off"><button type="button" class="link" data-unplug="${esc(c.provider)}"${stop || connecting || unplugging ? ' disabled' : ''}>Disconnect</button>` +
+      (c.moves ? ` · ${c.moves} ${c.moves === 1 ? 'move' : 'moves'} made from it` : '') + '</div>';
   const plug = c => `<li><div class="step"><span><b>${esc(c.title)}</b> <span class="tag">${c.how === 'saved' ? 'saved read' : 'simulated'}</span></span>` +
     (c.attached ? `<span class="ok" title="${esc(c.said)}">✓ ${esc(c.who || 'connected')}</span>` :
-    `<button type="button" data-connect="${esc(c.provider)}"${stop || connecting ? ' disabled' : ''}>${connecting === c.provider ? 'Connecting…' : 'Connect'}</button>`) +
-    '</div></li>';
+    `<button type="button" data-connect="${esc(c.provider)}"${stop || connecting || unplugging ? ' disabled' : ''}>${connecting === c.provider ? 'Connecting…' : 'Connect'}</button>`) +
+    '</div>' + (c.attached ? off(c) : '') + '</li>';
   const plugs = shelf ? `<details data-part="connectors"${open.connectors ? ' open' : ''}><summary>Connectors <span class="n">${shelf.filter(c => c.attached).length} of ${shelf.length}</span></summary><div class="fold">` +
     `<ul class="plugs">${shelf.map(plug).join('')}</ul></div></details>` : '';
   boxes.forEach(box => {
@@ -1132,7 +1180,7 @@ async function load() {
   if (r) {
     trouble = r.trouble || '';
     const was = busy; busy = !!r.busy;
-    run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12; bring = r.bring_key || null;
+    run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12; bring = r.bring_key || null; bringAll = r.bring_keys || null;
     const plugged = JSON.stringify(r.connectors || null) !== JSON.stringify(shelf); shelf = r.connectors || null;
     const heard = JSON.stringify(run && [run.running, run.turns.length, run.ended]), changed = heard !== heardRun; heardRun = heard;
     if (r.entries) { const moved = !!version; entries = r.entries; version = r.version; draw(false); if (moved) dispatchEvent(new Event('shell:poke')); }
@@ -1182,6 +1230,21 @@ async function connect(provider) {
   SHELL.say(SHELL.view, said.text);
   version = ''; await load(); draw(true);
 }
+async function disconnect(provider) {
+  const c = (shelf || []).find(x => x.provider === provider); if (!c || unplugging) return;
+  unplug = ''; unplugging = provider; said = { text: `Disconnecting ${c.title}.` }; draw(false);
+  let r = null;
+  try {
+    const res = await fetch('disconnect', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ provider }) });
+    r = await res.json();
+  } catch (err) { r = { refused: 'The server did not answer. Whether it disconnected is not known: the list is read again.' }; }
+  unplugging = '';
+  const n = r.undone ? r.undone.moves.length : 0;
+  said = r.refused ? { refused: true, text: r.refused } : { text: `Disconnected ${c.title}` + (n ? `, and undid ${n === 1 ? 'the 1 move' : `the ${n} moves`} made from it.` : '.') + ' It can be connected again.', logged: true };
+  SHELL.say(SHELL.view, said.text);
+  version = ''; await load(); draw(true);
+  dispatchEvent(new Event('shell:poke'));  // the views read the store again: what it found has left the graph
+}
 async function agent(what) {
   let r = null;
   try { r = await (await fetch(what === 'stop' ? 'agent/stop' : 'agent', { method: 'POST', headers: what === 'stop' ? {} : VISITOR.headers() })).json(); }
@@ -1205,6 +1268,12 @@ boxes.forEach(box => {
     if (ev.target.closest('[data-activity]') && window.ACTIVITY) window.ACTIVITY.open();
     const a = ev.target.closest('button[data-agent]'); if (a && !a.disabled) agent(a.dataset.agent);
     const c = ev.target.closest('button[data-connect]'); if (c && !c.disabled) connect(c.dataset.connect);
+    const u = ev.target.closest('button[data-unplug]');
+    if (u && !u.disabled) { const x = (shelf || []).find(y => y.provider === u.dataset.unplug);
+      if (x && x.moves) { unplug = x.provider; draw(false); const yes = box.querySelector('[data-unplug-yes]'); if (yes) yes.focus(); }
+      else if (x) disconnect(x.provider); }
+    const y = ev.target.closest('button[data-unplug-yes]'); if (y && !y.disabled) disconnect(y.dataset.unplugYes);
+    if (ev.target.closest('[data-unplug-no]')) { unplug = ''; draw(false); }
     if (ev.target.closest('[data-key-forget]')) { VISITOR.forget(); said = { text: 'Your key is forgotten in this tab.' }; SHELL.say(SHELL.view, said.text); draw(false); }
     if (ev.target.closest('[data-key-open]')) { keyOpen = true; draw(false); const f = box.querySelector('input[data-key]'); if (f) f.focus(); }
     if (ev.target.closest('[data-key-close]')) { keyOpen = false; draw(false); } });
@@ -3506,7 +3575,10 @@ const log = $('#ask-log'), form = $('.ask-form'), q = $('#ask-q'), send = $('.as
       fold = $('.ask-fold'), openBtn = $('.ask-open'), clear = $('.ask-clear');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const VIEW = { breaks: 'What breaks', where: 'Where it runs', graph: 'The graph itself' }, LENS = { runs: 'Runs in', signs: 'Sign with', controls: 'Controlled by' };
-const NAME = { mistral: 'Mistral', claude: 'Claude' }, first = meta ? meta.content.toLowerCase() : 'mistral';
+const NAME = { mistral: 'Mistral', claude: 'Claude', openai: 'OpenAI' }, COMPANY = { mistral: 'Mistral AI', claude: 'Anthropic', openai: 'OpenAI' };
+const first = meta ? meta.content.toLowerCase() : 'mistral';
+// who answers when `model` is asked: a key kept in this tab answers in Mistral's place, whoever's key it is
+const who = model => model === 'mistral' && VISITOR.kind() ? VISITOR.kind() : model;
 const read = (h = location.hash) => new URLSearchParams(String(h).replace(/^#/, ''));
 const same = (a, b) => { const x = read(a), y = read(b); x.delete('dep'); y.delete('dep'); x.sort(); y.sort(); return x.toString() === y.toString(); };
 const viewOf = h => ['breaks', 'graph'].includes(h.get('view')) ? h.get('view') : 'where';
@@ -3536,7 +3608,7 @@ const path = (before, after) => { const b = read(before), a = read(after), v = v
 const viewSays = v => { const el = document.getElementById({ breaks: 'b-answer', graph: 'g-answer' }[v] || 'w-sub'); if (!el) return '';
   const c = el.cloneNode(true); c.querySelectorAll('.also').forEach(x => x.remove()); return c.textContent.trim(); };
 const suggestions = () => { const h = read(), here = h.get('repo') || (h.get('ws') ? wsName(h.get('ws')) : 'these projects');
-  return [...(GROW && GROW.moves().length ? ['run'] : []), 'What if Amazon goes dark?', 'What if every US company cut us off?', `Why does ${here} reach Google?`, "What don't we know yet?"]; };
+  return [...(GROW && GROW.moves().length ? ['run'] : []), 'What if Amazon goes dark?', 'What if every US company cut us off?', `Why ${h.get('repo') || h.get('ws') ? 'does' : 'do'} ${here} reach Google?`, "What don't we know yet?"]; };
 
 // "run", "keep going", "stop" and "follow X" are orders, not questions: in a workspace they go to the panel's own
 // buttons (window.GROW), and code makes every move. Anything else is a question for Ask, which makes none.
@@ -3568,7 +3640,7 @@ const draw = () => {
   openBtn.textContent = turns.length === 1 ? '1 answer' : turns.length + ' answers';
   if (!turns.length) { log.innerHTML = `<div class="ask-start">${GROW ? '<p>Type <b>run</b> to let the agent grow the graph, or <b>follow</b> and a name to make one move.</p>' : ''}<p>Ask about what is on screen: what breaks, where it runs, who controls it, why, and what is not known yet. The answer can change the view.</p><ul>${
     suggestions().map(s => `<li><button type="button" data-ask="${esc(s)}">${esc(s)}</button></li>`).join('')}</ul>` +
-    `<p class="ask-note">Your question and what is on screen are sent to ${esc(NAME[first] === 'Claude' ? 'Anthropic' : 'Mistral AI')} to answer. Nothing is kept on this server.</p></div>`; return; }
+    `<p class="ask-note">Your question and what is on screen are sent to ${esc(COMPANY[who(first)])} to answer. Nothing is kept on this server.</p></div>`; return; }
   log.innerHTML = turns.map((t, i) => {
     let body = '';
     const choices = t.choices && t.choices.length ? `<div class="ask-choices">${t.choices.map(c => `<button type="button" data-ask="follow ${esc(c)}">follow ${esc(c)}</button>`).join('')}</div>` : '';
@@ -3585,11 +3657,11 @@ const draw = () => {
     }
     else if (t.state === 'failed' && t.key === 'refused') body = `<div class="ask-fail"><p>${esc(t.failed)}</p>` +
       `<form class="ask-keyfix" data-key-fix="${i}" autocomplete="off"><input type="password" spellcheck="false" autocapitalize="off" required ` +
-      `pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="Paste another Mistral key" aria-label="Another Mistral key">` +
+      `pattern="[A-Za-z0-9_\\-]{16,256}" title="A Mistral, Anthropic or OpenAI API key" placeholder="Paste another key" aria-label="Another Mistral, Anthropic or OpenAI key">` +
       `<button type="submit"${busy ? ' disabled' : ''}>Ask again on it</button></form>` +
       `<button type="button" class="ask-act" data-key-off="${i}"${busy ? ' disabled' : ''}>${meta ? "Forget your key and ask on this site's" : 'Forget your key'}</button></div>`;
     else if (t.state === 'failed') body = `<div class="ask-fail"><p>${esc(t.failed)} Nothing on screen changed.</p>` +
-      (t.retry ? `<button type="button" class="ask-act" data-retry="${i}"${busy ? ' disabled' : ''}>Ask ${esc(NAME[t.retry])} instead</button>` : '') + '</div>';
+      (t.retry ? `<button type="button" class="ask-act" data-retry="${i}"${busy ? ' disabled' : ''}>Ask ${esc(NAME[who(t.retry)])} instead</button>` : '') + '</div>';
     else {
       body = `<p class="ask-a">${esc(t.text)}</p>`;
       if (t.href) { const on = same(t.href, location.hash);
@@ -3642,7 +3714,7 @@ const apply = (t, patch) => {
 
 const run = async (t, model) => {
   busy = true; dock.classList.add('busy'); t.state = 'wait'; t.step = 'Reading what is on screen…'; draw(); bottom();
-  const step = setTimeout(() => { if (t.state === 'wait') { t.step = NAME[model] + ' is answering…'; draw(); } }, 600);
+  const step = setTimeout(() => { if (t.state === 'wait') { t.step = NAME[who(model)] + ' is answering…'; draw(); } }, 600);
   const history = turns.filter(x => x !== t && x.state === 'done' && x.kind !== 'order').slice(-6).map(x => ({ q: x.q, a: x.text }));
   let r = null, status = 0;
   try {
@@ -3656,7 +3728,7 @@ const run = async (t, model) => {
     if (r.patch) apply(t, r.patch);
   } else {
     Object.assign(t, { state: 'failed', failed: !r ? 'The server did not answer.' : r.failed || r.refused || 'The question could not be answered.',
-                       retry: r && r.retry_with ? r.retry_with : null, tried: model, key: r && r.key === 'refused' ? 'refused' : null });
+                       retry: r && r.retry_with ? r.retry_with : null, tried: who(model), key: r && r.key === 'refused' ? 'refused' : null });
   }
   keep(); draw(); bottom();
 };
@@ -3748,7 +3820,7 @@ log.addEventListener('click', e => {
   if (off && !busy) { const t = turns[+off.dataset.keyOff]; VISITOR.forget(); t.key = null;
     if (meta) run(t, 'mistral'); else { t.failed = 'Your key is forgotten in this tab.'; keep(); draw(); } }
 });
-// another key, pasted where Mistral refused one: kept, and the same question asked again on it
+// another key, pasted where its provider refused one: kept, and the same question asked again on it
 log.addEventListener('submit', e => {
   const fix = e.target.closest('form[data-key-fix]'); if (!fix) return;
   e.preventDefault(); if (busy) return;
@@ -3760,7 +3832,7 @@ const keyBtn = $('.ask-key'), keyRow = $('#ask-keyrow'), keyIn = keyRow.querySel
 const keyShow = on => { keyRow.hidden = !on; keyBtn.setAttribute('aria-expanded', on); if (on) { keyIn.value = ''; keyIn.focus(); } };
 const keyLabel = () => { const mine = !!VISITOR.get(); keyBtn.hidden = !VISITOR.taken;
   keyBtn.textContent = mine ? 'Your key' : 'Use your key';
-  keyIn.placeholder = mine ? 'Paste another Mistral key' : 'Your Mistral key'; keyDrop.hidden = !mine; };
+  keyIn.placeholder = mine ? 'Paste another key' : 'Your Mistral, Anthropic or OpenAI key'; keyDrop.hidden = !mine; };
 keyBtn.addEventListener('click', () => keyShow(keyRow.hidden));
 keyRow.querySelector('[data-key-cancel]').addEventListener('click', () => { keyShow(false); keyBtn.focus(); });
 keyDrop.addEventListener('click', () => { VISITOR.forget(); keyShow(false); SHELL.say(SHELL.view, 'Your key is forgotten in this tab.'); if (!dock.hidden) keyBtn.focus(); });
@@ -3782,7 +3854,7 @@ document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' '
 // shown while there is a key to answer on: this server's, or one kept in this tab
 const show = () => {
   const on = !!meta || !!VISITOR.get();
-  $('#ask-by').textContent = 'Answers by ' + NAME[first];  // on whose key: the key button beside it says
+  $('#ask-by').textContent = 'Answers by ' + NAME[who(first)];  // on whose key: the key button beside it says
   if (on === !dock.hidden) return;
   dock.hidden = !on; document.body.classList.toggle('asking', on);
   if (on) { scopeLine(); setOpen(false); measure(); }
@@ -3794,8 +3866,162 @@ const hint = () => { const can = !!(GROW && GROW.moves().length);
   if (q.placeholder !== h) { q.placeholder = h; q.setAttribute('aria-label', can ? 'Ask about what is on screen, or type run to start the agent' : h); } };
 show(); keyLabel(); hint();
 if (GROW) { addEventListener('grow:run', hint); addEventListener('shell:poke', hint); }
-addEventListener('key:changed', () => { show(); keyLabel(); });
+addEventListener('key:changed', () => { show(); keyLabel(); if (!turns.length) draw(); });  // the empty panel says where a question goes
 addEventListener('load', () => { scopeLine(); measure(); });
+})();
+</script>
+<script>
+// ==== The tour: a first look at the page, one control at a time
+// Offered once per browser: on the main page, and on a workspace's own page (a shorter one, of its own controls). Each
+// step rings a control and says what it is for, with Next, Back and Skip tour. It has no timer, does not cover or
+// block the page, and never takes the focus on its own: only when asked for with the Tour button. Closing it in any
+// way remembers it. ?tour shows it again, ?tour=off hides it (a presenter's links); the Tour button replays it.
+(function () {
+const WORKSPACE = !!window.GROW;
+const SEEN = WORKSPACE ? 'tour-seen-workspace' : 'tour-seen';
+const params = new URLSearchParams(location.search);
+const mode = !params.has('tour') ? 'auto' : params.get('tour') === 'off' ? 'off' : 'show';
+const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch (e) { return true; } };
+const remember = () => { try { localStorage.setItem(SEEN, '1'); } catch (e) {} };
+// an element's box; one laid out as display: contents (a narrow screen's panels and ledes) has none, so its children's
+const box = el => { if (el.getClientRects().length) return el.getBoundingClientRect();
+  const rs = [...el.children].map(box).filter(Boolean); if (!rs.length) return null;
+  return new DOMRect(Math.min(...rs.map(r => r.left)), Math.min(...rs.map(r => r.top)),
+    Math.max(...rs.map(r => r.right)) - Math.min(...rs.map(r => r.left)), Math.max(...rs.map(r => r.bottom)) - Math.min(...rs.map(r => r.top))); };
+const shown = el => !!el && !el.closest('[hidden], [inert]') && !!box(el) && box(el).width > 0;
+const first = (...sels) => { for (const s of sels) for (const el of document.querySelectorAll(s)) if (shown(el)) return el; return null; };
+const v = () => (document.body.dataset.view || 'where')[0];  // w, b or g: the view on screen
+const again = 'The Tour button, top right, shows this again.';
+
+const MAIN = [
+  { at: () => first(`#${v()}-lede`), title: 'What this page shows',
+    body: 'Every dependency these projects reach, read from their code and their accounts: where it runs, whom you sign with, and which company controls it. Where nothing says, the page says so: nothing is placed by guess.' },
+  { at: () => first('#top nav'), prefer: 'below', title: 'Three ways to look at the same graph',
+    body: 'Where it runs puts each provider on the map. What breaks shows what stops working if one goes dark. Graph is the graph itself, the same nodes Export gives you.' },
+  { at: () => first(`#${v()}-panel .seg[aria-label="Colour by"]`), prefer: 'left', title: 'One question at a time',
+    body: () => { const say = { runs: 'Runs in: the region the code writes down.', signs: 'Sign with: the company a customer has the contract with.',
+        controls: 'Controlled by: the group parent behind it, and where it is incorporated.', names: 'Named under: who runs the hostname’s ending.' };
+      return [...document.querySelectorAll(`#${v()}-panel .seg[aria-label="Colour by"] [data-lens]`)].map(b => say[b.dataset.lens]).filter(Boolean).join(' '); } },
+  { at: () => first(v() === 'w' ? '#w-map' : v() === 'b' ? '#b-wrap' : '#g-canvas'), inset: true, title: 'Point at anything',
+    body: 'Point at a pin, a company or a node: the panel shows the evidence behind it, down to the file and line. Click to keep it open; the arrow keys move from one to the next.' },
+  { at: () => first(`#${v()}-legend .fold button`), prefer: 'above', title: 'The key to the marks',
+    body: 'What each colour, shape and line means in this view. It opens over the foot of the picture, and nothing under it moves.' },
+  { at: () => first('#ask'), prefer: 'above', title: 'Ask about what is on screen',
+    body: 'Type a question, such as “What if Amazon goes dark?”. Mistral answers from the same graph and can move the view to show you. It only reads: it changes nothing.' },
+  { at: () => [first('#top a.build[href="/me"]'), first('#top a.build[href$="export"]')].filter(Boolean), prefer: 'below', title: 'Build your own',
+    body: () => (first('#top a.build[href="/me"]') ? 'Build your own grows a new graph from simulated GitHub, Cloudflare and AWS accounts, one move at a time, or lets an agent choose. ' : '') +
+      (first('#top a.build[href$="export"]') ? 'Export downloads this graph, to load into Neo4j or Aura. ' : '') + again },
+];
+const WS = [
+  { at: () => first(`#${v()}-next details[data-part="connectors"]`), prefer: 'left', title: 'Start from its accounts',
+    body: 'This workspace grows from simulated accounts. Connect one: it is asked who its token is, as a real connector would, and gives a place to start. Disconnect takes back what grew from it.' },
+  { at: () => first(`#${v()}-next details[data-part="moves"]`), prefer: 'left', title: 'Follow, or let the agent choose',
+    body: 'Each move reads one thing more, a repository, an account or a zone, and code checks what it finds. Follow makes one yourself; Let the agent choose hands the choosing to an agent, one move at a time.' },
+  { at: () => first('#ask'), prefer: 'above', title: 'Ask, or type run',
+    body: 'Ask about what the workspace has found so far. Typing run starts the agent from here too, and its moves appear in the conversation.' },
+  { at: () => first('#activity-open'), prefer: 'below', title: 'Every move, and who made it',
+    body: 'Activity lists each connection and move: who made it, you or the agent with its reason, and the evidence. ' + again },
+];
+
+let steps = [], at = 0, bubble = null, ring = null, live = null, frame = 0, last = '';
+const narrow = () => matchMedia('(max-width: 899px)').matches;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
+
+function place() {
+  if (!bubble) return;
+  const step = steps[at], W = innerWidth, H = innerHeight, m = 16, gap = 12, r = rectOf(step);
+  const key = r ? [r.left, r.top, r.right, r.bottom, W, H].map(Math.round).join() : 'none';
+  frame = requestAnimationFrame(place);
+  if (key === last) return; last = key;
+  const pad = step.inset ? -6 : 5;  // a big picture is ringed inside its edge, a control around it
+  ring.hidden = !r || r.bottom < 0 || r.top > H;
+  if (r) { const x0 = Math.max(2, r.left - pad), y0 = Math.max(2, r.top - pad), x1 = Math.min(W - 2, r.right + pad), y1 = Math.min(H - 2, r.bottom + pad);
+    Object.assign(ring.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' }); }
+  const b = { w: bubble.offsetWidth, h: bubble.offsetHeight };
+  const dock = document.body.classList.contains('asking') && narrow() ? (document.getElementById('ask').offsetHeight || 0) : 0;
+  const floor = H - m - dock;
+  let side = 'docked', top = floor - b.h, left = (W - b.w) / 2;
+  if (r && !narrow() && !(r.bottom < 0 || r.top > H)) {
+    // a big picture: the bubble sits inside it, at its top right corner, where the map is open sea
+    const inside = step.inset ? { side: 'inside', top: Math.max(r.top, 0) + 16, left: r.right - 16 - b.w } : null;
+    const sides = {
+      below: () => r.bottom + gap + b.h <= floor && { side: 'below', top: r.bottom + gap, left: clamp(r.left + r.width / 2 - b.w / 2, m, W - m - b.w) },
+      above: () => r.top - gap - b.h >= m && { side: 'above', top: r.top - gap - b.h, left: clamp(r.left + r.width / 2 - b.w / 2, m, W - m - b.w) },
+      left: () => r.left - gap - b.w >= m && { side: 'left', left: r.left - gap - b.w, top: clamp(r.top + r.height / 2 - b.h / 2, m, floor - b.h) },
+      right: () => r.right + gap + b.w <= W - m && { side: 'right', left: r.right + gap, top: clamp(r.top + r.height / 2 - b.h / 2, m, floor - b.h) },
+    };
+    const got = inside || [step.prefer, 'below', 'above', 'left', 'right'].map(s => s && sides[s]()).find(Boolean);
+    if (got) ({ side, top, left } = got);
+  }
+  left = clamp(left, m, W - m - b.w);
+  bubble.dataset.side = side;
+  Object.assign(bubble.style, { left: left + 'px', top: Math.max(m, top) + 'px' });
+  // the point of the arrow, towards the middle of the control
+  if (r && (side === 'below' || side === 'above')) bubble.style.setProperty('--tip', clamp(r.left + r.width / 2 - left - 6, 14, b.w - 26) + 'px');
+  if (r && (side === 'left' || side === 'right')) bubble.style.setProperty('--tip', clamp(r.top + r.height / 2 - Math.max(m, top) - 6, 14, b.h - 26) + 'px');
+}
+
+// the box of a step's control, or of its controls together; a picture only as far as the side panel lets it be seen
+function rectOf(step) {
+  const els = [].concat(step.at() || []).filter(Boolean); if (!els.length) return null;
+  const rs = els.map(box).filter(Boolean); if (!rs.length) return null;
+  const r = { left: Math.min(...rs.map(x => x.left)), top: Math.min(...rs.map(x => x.top)), right: Math.max(...rs.map(x => x.right)), bottom: Math.max(...rs.map(x => x.bottom)) };
+  const panel = step.inset && !narrow() ? first(`#${v()}-panel`) : null;
+  if (panel) r.right = Math.min(r.right, panel.getBoundingClientRect().left);
+  r.width = r.right - r.left; r.height = r.bottom - r.top;
+  return r;
+}
+
+function show(focus) {
+  const step = steps[at], el = [].concat(step.at() || [])[0], last_ = at === steps.length - 1;
+  const into = el && (el.getClientRects().length ? el : el.firstElementChild);
+  if (into) into.scrollIntoView({ block: 'center', inline: 'nearest' });  // the middle: the foot of a column is under Ask
+  const body = typeof step.body === 'function' ? step.body() : step.body;
+  bubble.innerHTML = `<p class="tour-of">${at + 1} of ${steps.length}</p><h2 id="tour-h">${step.title}</h2><p class="tour-b">${body}</p>` +
+    `<div class="tour-row">${last_ ? '' : '<button type="button" class="tour-skip" data-tour="skip">Skip tour</button>'}` +
+    `${at ? '<button type="button" class="tour-back" data-tour="back">Back</button>' : ''}` +
+    `<button type="button" class="tour-next" data-tour="next">${last_ ? 'Done' : 'Next'}</button></div>`;
+  live.textContent = `Tour, step ${at + 1} of ${steps.length}: ${step.title}. ${body}`;
+  last = ''; cancelAnimationFrame(frame); place();
+  if (focus) bubble.querySelector('.tour-next').focus();
+}
+
+function close() {
+  if (!bubble) return;
+  remember(); cancelAnimationFrame(frame);
+  const had = bubble.contains(document.activeElement);
+  bubble.remove(); ring.remove(); bubble = ring = null; live.textContent = 'Tour closed.';
+  if (had) document.getElementById('tour-again').focus();
+}
+
+function start(focus) {
+  if (bubble) close();
+  steps = (WORKSPACE ? WS : MAIN).filter(s => [].concat(s.at() || []).length); at = 0;
+  if (!steps.length) return;
+  ring = document.createElement('div'); ring.className = 'tour-ring'; ring.setAttribute('aria-hidden', 'true');
+  bubble = document.createElement('div'); bubble.className = 'tour'; bubble.setAttribute('role', 'dialog'); bubble.setAttribute('aria-labelledby', 'tour-h');
+  document.body.prepend(bubble);  // first in the page, so it is the first stop of the Tab key
+  document.body.append(ring);
+  show(focus);
+}
+
+live = document.createElement('p'); live.className = 'sr-only'; live.setAttribute('aria-live', 'polite'); document.body.append(live);
+document.addEventListener('click', e => {
+  if (e.target.closest('#tour-again')) { start(true); return; }
+  const b = e.target.closest('.tour [data-tour]'); if (!b) return;
+  const what = b.dataset.tour, focus = bubble.contains(document.activeElement) || e.detail === 0;
+  if (what === 'skip' || (what === 'next' && at === steps.length - 1)) close();
+  else { at += what === 'next' ? 1 : -1; show(focus); }
+});
+// Escape closes it from the bubble, or from nowhere in particular: in the Ask box or a key it stays theirs
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && bubble && (bubble.contains(e.target) || e.target === document.body)) close(); });
+addEventListener('hashchange', () => { if (bubble) { last = ''; } });
+const again_ = document.getElementById('tour-again'); if (again_) again_.hidden = false;
+if (mode === 'show' || (mode === 'auto' && !seen())) {
+  // when the page has drawn: the map and the panel are read from the store a moment after it opens
+  const go = () => setTimeout(() => start(false), 900);
+  document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true });
+}
 })();
 </script>
 </body>

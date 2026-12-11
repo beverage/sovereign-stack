@@ -813,7 +813,8 @@ def follow(frontier_id: str, store: Path, today: str | None = None, world: World
         raise Refused(f"{frontier_id}: {entry['why']}")
     if entry["searched"]:
         raise Refused(f"{frontier_id} was already searched and no repository on disk declares it: {entry['why']}")
-    move = {"op": "move", "id": f"m{len(moves_of(entries))}", "move": entry["move"], "target": frontier_id.split(":", 1)[1],
+    # one past the highest: a journal whose connector was disconnected has gaps (investigations.detach)
+    move = {"op": "move", "id": f"m{1 + max(int(m['id'][1:]) for m in moves_of(entries))}", "move": entry["move"], "target": frontier_id.split(":", 1)[1],
             "frontier": frontier_id, "from": entry["from"], "why": entry["why"], "evidence": entry["evidence"],
             "on": today or date.today().isoformat(), **({"chosen_by": chosen_by} if chosen_by else {}),
             **({} if today else {"at": datetime.now(timezone.utc).isoformat(timespec="seconds")})}
