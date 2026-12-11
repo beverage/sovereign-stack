@@ -15,6 +15,53 @@ project; the same store holds 15 real repositories.)*
 Built on [Relate](https://relatedb.ai), embedded, for the AI Tinkerers × Neo4j Builders Day (Paris,
 8 December 2026) and the Relate global hackathon.
 
+## Try it in five minutes
+
+Two commands in a terminal, then everything is on the page. You need [`uv`](https://docs.astral.sh/uv/)
+and, for the agent and Ask, a Mistral key: both use Mistral's `mistral-medium-latest`. Without a key the
+same path works, with you choosing each move.
+
+```bash
+git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
+```
+
+```bash
+uv run python serve.py --store stack.rl --data
+```
+
+Then open `http://127.0.0.1:8765/me`.
+
+1. Under **Praxanto, from its connectors**, choose **New workspace**. Paste your Mistral key in the
+   field, then choose **Start the workspace**. Your browser keeps the key for that tab only. The server
+   on your machine sends it to `api.mistral.ai` and nowhere else, and never writes it down. (Leave the
+   field empty if `MISTRAL_API_KEY` is set in the shell that started the server.)
+2. In the side panel, **Connect** each of the five. Each one asks its provider who the token is, as a
+   real connector would, shows the account it connected as, and adds a place to start.
+3. Type **run** in the box at the bottom right. The agent chooses up to 12 moves; each one appears in
+   the conversation as a card with the model's reason, and both views grow as it goes. On
+   `mistral-medium-latest` it took 29 seconds and reached all six repositories (211 to 328 nodes).
+4. Ask **What if Amazon goes dark?** The answer names the four projects that reach Amazon and the
+   route each one takes (Amazon Bedrock, Payflows, Supabase, Matomo Cloud), and the page switches to
+   What breaks with Amazon chosen.
+5. Choose **Activity**, at the top: every step so far, newest first, with who took it (you, or the
+   agent and its model) and, under **Evidence**, why and on what. Then choose **Export**. The zip holds
+   the workspace's journal, its Relate store in one `.rl` file, and `graph.cypher`, with a README.
+
+**Without a key.** Leave the field empty in step 1. In place of step 3, choose **Follow** on each entry
+under **Next moves**: thirteen moves reach all six repositories (330 nodes). Step 4 needs the key; the
+rest is the same.
+
+**What is simulated.** Praxanto is a constructed example: a booking platform for clinics. Its GitHub,
+Cloudflare and AWS are simulated. This server answers for them the way the real ones do, and the readers
+reach them over HTTP as they would the real providers. Its Fly.io and Vercel are saved reads. No such
+company, account, zone or repository exists. The store the server opens on, `stack.rl`, also holds 15
+real repositories.
+
+We run this path from a fresh clone before each release. Two optional checks in a terminal, a Cypher
+query on the store and the export loaded into Neo4j, are under
+[Why a graph, and why Relate](#why-a-graph-and-why-relate). Other ways in, such as your own code or your
+own accounts, are under [More ways to try it](#more-ways-to-try-it).
+
 ## An agent grows the graph from one lead
 
 The agent starts with a store that knows about providers and nothing about you. The graph's own open
@@ -143,7 +190,49 @@ pattern in the same query, not a join between two systems.
 - **Read-only over MCP.** The agent reads the graph through `relate serve --mcp`. No write tool is
   exposed, so it cannot change the graph except through the checked commands.
 
-## Try it
+### Two optional checks, in a terminal
+
+**The path, as one pattern.** A file uses a service. That service may rest on up to three more: one it
+routes requests to, one whose model it serves, one it is hosted on. The last is operated by an
+organisation, and that organisation is Amazon or was acquired by it. Asked of the constructed Praxanto
+example in the committed store:
+
+```cypher
+MATCH p = (f:File)-[:USES]->(:Service)
+          -[:ROUTES_TO|SERVES|HOSTED_ON]->{0,3}(:Service)
+          -[:OPERATED_BY]->(:Org)
+          -[:ACQUIRED_BY]->{0,3}(:Org {name: 'Amazon'})
+WHERE f.repo STARTS WITH 'praxanto' AND NOT f.test
+RETURN f.repo AS repo, [n IN nodes(p)[1..] | n.name] AS chain, count(DISTINCT f) AS files
+ORDER BY repo, size(chain)
+```
+
+```
++----------------------+---------------------------------------------------+-------+
+| repo                 | chain                                             | files |
++----------------------+---------------------------------------------------+-------+
+| "praxanto-assistant" | ["Amazon Bedrock", "Amazon"]                      | 1     |
+| "praxanto-assistant" | ["Qovery AI gateway", "Amazon Bedrock", "Amazon"] | 1     |
+| "praxanto-billing"   | ["Payflows", "Amazon Cognito", "Amazon"]          | 1     |
+| "praxanto-booking"   | ["Supabase", "AWS", "Amazon"]                     | 1     |
+| "praxanto-web"       | ["Matomo Cloud", "AWS", "Amazon"]                 | 2     |
++----------------------+---------------------------------------------------+-------+
+```
+
+This is a shortened form of the query behind What breaks (`WHAT_IF` in [`queries.py`](queries.py)),
+which also dates each acquisition and returns the evidence. `uv sync` installs the `relate` command, so
+it runs from the clone, beside a running server:
+
+```bash
+uv run relate -d stack.rl --read-only "MATCH p = (f:File)-[:USES]->(:Service)-[:ROUTES_TO|SERVES|HOSTED_ON]->{0,3}(:Service)-[:OPERATED_BY]->(:Org)-[:ACQUIRED_BY]->{0,3}(:Org {name: 'Amazon'}) WHERE f.repo STARTS WITH 'praxanto' AND NOT f.test RETURN f.repo AS repo, [n IN nodes(p)[1..] | n.name] AS chain, count(DISTINCT f) AS files ORDER BY repo, size(chain)"
+```
+
+**The export, in Neo4j.** Load the `graph.cypher` from the zip of the five-minute path into an empty
+Neo4j or Aura database: `cypher-shell -f graph.cypher`, or paste it into Neo4j Browser. It holds the
+same nodes as the copy to Aura below: every node but packages, and a file only when it reaches a service
+or another repository (314 of the 328 in the run timed in that path). Checked on Neo4j 5.26.
+
+## More ways to try it
 
 Discovery needs the world: accounts, DNS, a model. The evidence does not. Every read a move folds in
 is a dated file in this repository. So the constructed example grows on your machine with no network,
@@ -156,13 +245,13 @@ and the one key anything here asks for is a Mistral key, for the agent.
 | A network connection | A public GitHub owner or repository, or a domain of your own, as the lead. Repositories are downloaded from GitHub, and names are read from public DNS, as you follow them. No key. |
 | Your own accounts | New read-only reads of your Fly.io, Cloudflare and Vercel accounts, for the moves to follow |
 
-```bash
-git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
-```
+Everything below starts from the clone and the server of
+[the five-minute path](#try-it-in-five-minutes).
 
-**The key.** The agent and Ask use Mistral's chat completions API, with `mistral-medium-latest`
-unless you name another. The key goes in `MISTRAL_API_KEY`, in the shell that starts the server. To
-keep it off the screen and out of your shell's history, run this, paste the key and press Enter:
+**The key, in the shell.** The agent and Ask use Mistral's chat completions API, with
+`mistral-medium-latest` unless you name another. Besides the field on the page, the key can go in
+`MISTRAL_API_KEY`, in the shell that starts the server. To keep it off the screen and out of your
+shell's history, run this, paste the key and press Enter:
 
 ```bash
 read -s MISTRAL_API_KEY && export MISTRAL_API_KEY
@@ -172,45 +261,16 @@ The hosted copy runs `mistral-large-latest`, which gives fuller answers; to do t
 `export MISTRAL_MODEL=mistral-large-latest`. With no key, everything below still works except the
 agent and Ask.
 
-**The page.** Start the server:
-
-```bash
-uv run python serve.py --store stack.rl --data
-```
-
-`http://127.0.0.1:8765/` shows the committed store in three views: What breaks, Where it runs, and
+**The page.** `http://127.0.0.1:8765/` shows the committed store in three views: What breaks, Where it runs, and
 Graph, every node and relationship drawn as a network (the same nodes as `graph.cypher`; click one for
 its properties). **Export**, at the top, downloads the store and `graph.cypher`. (`index.html`, opened
 from disk, is the same page, baked from `stack.rl`, without the Graph view.) **Build your own**, at the
 top right, leads to `http://127.0.0.1:8765/me`, where you grow a graph of your own. Each one is kept
 in a folder under `investigations/`, which git ignores.
 
-**From connectors to an exported graph, in five minutes.** We run this path from a fresh clone before
-each release. The providers are simulated: a GitHub, a Cloudflare and an AWS that answer the way the
-real ones do, served by this server for the constructed Praxanto example, plus saved reads of Fly.io and
-Vercel. No such company, account, zone or repository exists.
-
-1. On `/me`, under **Praxanto, from its connectors**, choose **New workspace**, then **Start the
-   workspace**. The key field there is optional: leave it empty to use the key in your shell.
-2. In the side panel, **Connect** each of the five. Each one asks its provider who the token is, as a
-   real connector would, shows the account it connected as, and adds a place to start.
-3. Type **run** in the box at the bottom right. The agent chooses up to 12 moves; each one appears in
-   the conversation as a card with the model's reason, and both views grow as it goes. On
-   `mistral-medium-latest` it took 29 seconds and reached all six repositories (211 to 328 nodes).
-4. Ask **What if Amazon goes dark?** The answer names the four projects that reach Amazon and the
-   route each one takes (Amazon Bedrock, Payflows, Supabase, Matomo Cloud), and the page switches to
-   What breaks with Amazon chosen.
-5. Choose **Activity**, at the top: every step so far, newest first, with who took it (you, or the
-   agent and its model) and, under **Evidence**, why and on what. Then choose **Export**. The zip holds the workspace's journal, its Relate store in one
-   `.rl` file, and `graph.cypher`, with a README.
-6. Load `graph.cypher` into an empty Neo4j or Aura database: `cypher-shell -f graph.cypher`, or paste it
-   into Neo4j Browser. It holds the same nodes as the copy to Aura below: every node but packages, and
-   a file only when it reaches a service or another repository (314 of the 328 in that run). Checked on
-   Neo4j 5.26.
-
-The box takes four orders, besides questions: **run**, **keep going**, **stop** and **follow X**, where
-X names an entry of the panel's next moves. Ask itself never makes a move: it reads the graph, and
-changes only what the page shows.
+**The box at the bottom right.** In a workspace it takes four orders, besides questions: **run**,
+**keep going**, **stop** and **follow X**, where X names an entry of the panel's next moves. Ask itself
+never makes a move: it reads the graph, and changes only what the page shows.
 
 **Grow a graph, with no key.** On `/me`, choose **Start from praxanto.example**. Praxanto is a
 constructed example: a booking platform for clinics, with six repositories and accounts on Cloudflare,
@@ -328,7 +388,8 @@ These reads are of real accounts, so they stay on your machine: do not commit th
 ## The hosted version
 
 A copy of ours runs at **https://sovereign-stack.fly.dev**, behind one shared key: it is for us, not a
-public demo. To try it yourself, run it on your own machine ([Try it](#try-it)).
+public demo. To try it yourself, run it on your own machine
+([Try it in five minutes](#try-it-in-five-minutes)).
 
 - **The page,** with its three views and Ask, drawn from the committed `stack.rl`, and Export.
 - **Workspaces:** investigations, the simulated providers' among them (Praxanto's GitHub, Cloudflare and
