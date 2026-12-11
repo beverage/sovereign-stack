@@ -58,6 +58,8 @@
       "runtimeExecutable": "uv",
       "runtimeArgs": [
         "run",
+        "--directory",
+        ".claude/worktrees/hosted-accounts",
         "python",
         "serve.py",
         "--store",
@@ -69,24 +71,21 @@
       "port": 8770
     },
     {
-      "name": "github-standin",
+      "name": "investigations-agent-stand-in",
       "runtimeExecutable": "uv",
       "runtimeArgs": [
         "run",
+        "--directory",
+        ".claude/worktrees/hosted-accounts",
         "python",
-        "-m",
-        "tests.github_standin",
+        "serve.py",
+        "--store",
+        "stack.rl",
+        "--data",
+        "--agent-stand-in",
+        "runs/praxanto-domain.jsonl",
         "--port",
-        "9876"
-      ],
-      "port": 9876
-    },
-    {
-      "name": "investigations-signin-standin",
-      "runtimeExecutable": "sh",
-      "runtimeArgs": [
-        "-c",
-        "GITHUB_CLIENT_ID=standin-client GITHUB_CLIENT_SECRET=standin-secret SESSION_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))') exec uv run python serve.py --store stack.rl --data --port 8771 --github http://127.0.0.1:9876 --github-api http://127.0.0.1:9876"
+        "8771"
       ],
       "port": 8771
     },
@@ -101,6 +100,22 @@
         "127.0.0.1"
       ],
       "port": 8769
+    },
+    {
+      "name": "investigations-ask",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "python",
+        "serve.py",
+        "--store",
+        "stack.rl",
+        "--data",
+        ".claude/worktrees/hosted-accounts/investigations",
+        "--port",
+        "8772"
+      ],
+      "port": 8772
     }
   ]
 }
