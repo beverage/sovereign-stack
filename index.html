@@ -3907,7 +3907,7 @@ const MAIN = [
   { at: () => first(`#${v()}-legend .fold button`), prefer: 'above', title: 'The key to the marks',
     body: 'What each colour, shape and line means in this view. It opens over the foot of the picture, and nothing under it moves.' },
   { at: () => first('#ask'), prefer: 'above', title: 'Ask about what is on screen',
-    body: 'Type a question, such as “What if Amazon goes dark?”. Mistral answers from the same graph and can move the view to show you. It only reads: it changes nothing.' },
+    body: 'Type a question, such as “What if Amazon goes dark?”. A model answers from the same graph and can move the view to show you. It only reads: it changes nothing.' },
   { at: () => [first('#top a.build[href="/me"]'), first('#top a.build[href$="export"]')].filter(Boolean), prefer: 'below', title: 'Build your own',
     body: () => (first('#top a.build[href="/me"]') ? 'Build your own grows a new graph from simulated GitHub, Cloudflare and AWS accounts, one move at a time, or lets an agent choose. ' : '') +
       (first('#top a.build[href$="export"]') ? 'Export downloads this graph, to load into Neo4j or Aura. ' : '') + again },
