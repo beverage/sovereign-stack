@@ -41,6 +41,36 @@
   #theme { align-self: center; flex: none; font: inherit; font-size: 12.5px; color: var(--text-2); background: transparent;
            border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
   #theme[aria-pressed="true"] { color: var(--text); }
+  #tour-again { align-self: center; flex: none; font: inherit; font-size: 12.5px; color: var(--text); background: transparent;
+                border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  #tour-again[hidden] { display: none; }
+  #tour-again:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
+  /* The tour: a ring round one control, and a bubble beside it. Neither blocks the page. Blue stays "in the EU". */
+  .tour-ring { position: fixed; z-index: 30; pointer-events: none; border: 2px solid var(--text); border-radius: 9px;
+               box-shadow: 0 0 0 3px rgb(0 0 0 / .28); }
+  .tour-ring[hidden] { display: none; }
+  .tour { position: fixed; z-index: 31; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 16px 12px;
+          background: var(--raised); color: var(--text); border: 1px solid var(--raised-line); border-radius: 12px;
+          font-size: 13.5px; line-height: 1.5; box-shadow: 0 14px 36px -8px rgb(0 0 0 / .7), 0 2px 8px rgb(0 0 0 / .45); }
+  :root[data-theme="light"] .tour { box-shadow: 0 14px 36px -10px rgb(0 0 0 / .22), 0 2px 6px rgb(0 0 0 / .08); }
+  :root[data-theme="light"] .tour-ring { box-shadow: 0 0 0 3px rgb(255 255 255 / .7); }
+  .tour::before { content: ''; position: absolute; width: 11px; height: 11px; background: var(--raised);
+                  border: solid var(--raised-line); border-width: 1px 0 0 1px; display: none; }
+  .tour[data-side="below"]::before { display: block; top: -7px; left: var(--tip, 30px); transform: rotate(45deg); }
+  .tour[data-side="above"]::before { display: block; bottom: -7px; left: var(--tip, 30px); transform: rotate(225deg); }
+  .tour[data-side="left"]::before { display: block; right: -7px; top: var(--tip, 30px); transform: rotate(135deg); }
+  .tour[data-side="right"]::before { display: block; left: -7px; top: var(--tip, 30px); transform: rotate(-45deg); }
+  .tour .tour-of { margin: 0 0 4px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .tour h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  .tour .tour-b { margin: 0 0 12px; text-wrap: pretty; }
+  .tour .tour-row { display: flex; align-items: center; gap: 8px; }
+  .tour .tour-skip { all: unset; cursor: pointer; margin-right: auto; font-size: 12.5px; color: var(--text-2);
+                     text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line); }
+  .tour .tour-row button:not(.tour-skip) { font: inherit; font-size: 13px; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  .tour .tour-row button:not(.tour-skip):first-child { margin-left: auto; }
+  .tour .tour-back { color: var(--text); background: transparent; border: 1px solid var(--raised-line); }
+  .tour .tour-next { color: var(--surface); background: var(--text); border: 1px solid var(--text); font-weight: 600; }
+  .tour button:focus-visible { outline: 2px solid var(--eu); outline-offset: 2px; }
   #top nav a:focus-visible, #theme:focus-visible { outline: 2px solid var(--eu); outline-offset: -2px; }
   .view[inert] { visibility: hidden; }
   /* read out, not shown */
@@ -457,7 +487,7 @@
     #top { position: sticky; height: auto; flex-wrap: wrap; gap: 0 12px; padding: 0 14px; }
     #top nav a { min-height: 44px; padding: 0 8px; }
     #top .live { order: 9; flex-basis: 100%; margin: 2px 0 8px; white-space: normal; line-height: 1.35; }
-    #theme { min-height: 34px; }
+    #theme, #tour-again { min-height: 34px; }
     .view[inert] { display: none; }
     .view { display: flex; flex-direction: column; }
     .view .lede, .view .sheet, #v-breaks #b-wrap, #v-where #w-map, #v-graph #g-canvas, .view .legend { position: static; }
@@ -683,6 +713,7 @@
   <p class="live" id="live-breaks" hidden></p>
   <p class="live" id="live-where" hidden></p>
   <p class="live" id="live-graph" hidden></p>
+  <button id="tour-again" type="button" title="A step-by-step look at this page" hidden>Tour</button>
   <button id="theme" aria-pressed="true">Dark theme</button>
   <p class="sr-only" id="said" aria-live="polite"></p>
 </header>
@@ -3818,6 +3849,160 @@ show(); keyLabel(); hint();
 if (GROW) { addEventListener('grow:run', hint); addEventListener('shell:poke', hint); }
 addEventListener('key:changed', () => { show(); keyLabel(); });
 addEventListener('load', () => { scopeLine(); measure(); });
+})();
+</script>
+<script>
+// ==== The tour: a first look at the page, one control at a time
+// Offered once per browser: on the main page, and on a workspace's own page (a shorter one, of its own controls). Each
+// step rings a control and says what it is for, with Next, Back and Skip tour. It has no timer, does not cover or
+// block the page, and never takes the focus on its own: only when asked for with the Tour button. Closing it in any
+// way remembers it. ?tour shows it again, ?tour=off hides it (a presenter's links); the Tour button replays it.
+(function () {
+const WORKSPACE = !!window.GROW;
+const SEEN = WORKSPACE ? 'tour-seen-workspace' : 'tour-seen';
+const params = new URLSearchParams(location.search);
+const mode = !params.has('tour') ? 'auto' : params.get('tour') === 'off' ? 'off' : 'show';
+const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch (e) { return true; } };
+const remember = () => { try { localStorage.setItem(SEEN, '1'); } catch (e) {} };
+// an element's box; one laid out as display: contents (a narrow screen's panels and ledes) has none, so its children's
+const box = el => { if (el.getClientRects().length) return el.getBoundingClientRect();
+  const rs = [...el.children].map(box).filter(Boolean); if (!rs.length) return null;
+  return new DOMRect(Math.min(...rs.map(r => r.left)), Math.min(...rs.map(r => r.top)),
+    Math.max(...rs.map(r => r.right)) - Math.min(...rs.map(r => r.left)), Math.max(...rs.map(r => r.bottom)) - Math.min(...rs.map(r => r.top))); };
+const shown = el => !!el && !el.closest('[hidden], [inert]') && !!box(el) && box(el).width > 0;
+const first = (...sels) => { for (const s of sels) for (const el of document.querySelectorAll(s)) if (shown(el)) return el; return null; };
+const v = () => (document.body.dataset.view || 'where')[0];  // w, b or g: the view on screen
+const again = 'The Tour button, top right, shows this again.';
+
+const MAIN = [
+  { at: () => first(`#${v()}-lede`), title: 'What this page shows',
+    body: 'Every dependency these projects reach, read from their code and their accounts: where it runs, whom you sign with, and which company controls it. Where nothing says, the page says so: nothing is placed by guess.' },
+  { at: () => first('#top nav'), prefer: 'below', title: 'Three ways to look at the same graph',
+    body: 'Where it runs puts each provider on the map. What breaks shows what stops working if one goes dark. Graph is the graph itself, the same nodes Export gives you.' },
+  { at: () => first(`#${v()}-panel .seg[aria-label="Colour by"]`), prefer: 'left', title: 'One question at a time',
+    body: () => { const say = { runs: 'Runs in: the region the code writes down.', signs: 'Sign with: the company a customer has the contract with.',
+        controls: 'Controlled by: the group parent behind it, and where it is incorporated.', names: 'Named under: who runs the hostname’s ending.' };
+      return [...document.querySelectorAll(`#${v()}-panel .seg[aria-label="Colour by"] [data-lens]`)].map(b => say[b.dataset.lens]).filter(Boolean).join(' '); } },
+  { at: () => first(v() === 'w' ? '#w-map' : v() === 'b' ? '#b-wrap' : '#g-canvas'), inset: true, title: 'Point at anything',
+    body: 'Point at a pin, a company or a node: the panel shows the evidence behind it, down to the file and line. Click to keep it open; the arrow keys move from one to the next.' },
+  { at: () => first(`#${v()}-legend .fold button`), prefer: 'above', title: 'The key to the marks',
+    body: 'What each colour, shape and line means in this view. It opens over the foot of the picture, and nothing under it moves.' },
+  { at: () => first('#ask'), prefer: 'above', title: 'Ask about what is on screen',
+    body: 'Type a question, such as “What if Amazon goes dark?”. Mistral answers from the same graph and can move the view to show you. It only reads: it changes nothing.' },
+  { at: () => [first('#top a.build[href="/me"]'), first('#top a.build[href$="export"]')].filter(Boolean), prefer: 'below', title: 'Build your own',
+    body: () => (first('#top a.build[href="/me"]') ? 'Build your own grows a new graph from simulated GitHub, Cloudflare and AWS accounts, one move at a time, or lets an agent choose. ' : '') +
+      (first('#top a.build[href$="export"]') ? 'Export downloads this graph, to load into Neo4j or Aura. ' : '') + again },
+];
+const WS = [
+  { at: () => first(`#${v()}-next details[data-part="connectors"]`), prefer: 'left', title: 'Start from its accounts',
+    body: 'This workspace grows from simulated accounts. Connect one: it is asked who its token is, as a real connector would, and gives a place to start. Disconnect takes back what grew from it.' },
+  { at: () => first(`#${v()}-next details[data-part="moves"]`), prefer: 'left', title: 'Follow, or let the agent choose',
+    body: 'Each move reads one thing more, a repository, an account or a zone, and code checks what it finds. Follow makes one yourself; Let the agent choose hands the choosing to an agent, one move at a time.' },
+  { at: () => first('#ask'), prefer: 'above', title: 'Ask, or type run',
+    body: 'Ask about what the workspace has found so far. Typing run starts the agent from here too, and its moves appear in the conversation.' },
+  { at: () => first('#activity-open'), prefer: 'below', title: 'Every move, and who made it',
+    body: 'Activity lists each connection and move: who made it, you or the agent with its reason, and the evidence. ' + again },
+];
+
+let steps = [], at = 0, bubble = null, ring = null, live = null, frame = 0, last = '';
+const narrow = () => matchMedia('(max-width: 899px)').matches;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
+
+function place() {
+  if (!bubble) return;
+  const step = steps[at], W = innerWidth, H = innerHeight, m = 16, gap = 12, r = rectOf(step);
+  const key = r ? [r.left, r.top, r.right, r.bottom, W, H].map(Math.round).join() : 'none';
+  frame = requestAnimationFrame(place);
+  if (key === last) return; last = key;
+  const pad = step.inset ? -6 : 5;  // a big picture is ringed inside its edge, a control around it
+  ring.hidden = !r || r.bottom < 0 || r.top > H;
+  if (r) { const x0 = Math.max(2, r.left - pad), y0 = Math.max(2, r.top - pad), x1 = Math.min(W - 2, r.right + pad), y1 = Math.min(H - 2, r.bottom + pad);
+    Object.assign(ring.style, { left: x0 + 'px', top: y0 + 'px', width: x1 - x0 + 'px', height: y1 - y0 + 'px' }); }
+  const b = { w: bubble.offsetWidth, h: bubble.offsetHeight };
+  const dock = document.body.classList.contains('asking') && narrow() ? (document.getElementById('ask').offsetHeight || 0) : 0;
+  const floor = H - m - dock;
+  let side = 'docked', top = floor - b.h, left = (W - b.w) / 2;
+  if (r && !narrow() && !(r.bottom < 0 || r.top > H)) {
+    // a big picture: the bubble sits inside it, at its top right corner, where the map is open sea
+    const inside = step.inset ? { side: 'inside', top: Math.max(r.top, 0) + 16, left: r.right - 16 - b.w } : null;
+    const sides = {
+      below: () => r.bottom + gap + b.h <= floor && { side: 'below', top: r.bottom + gap, left: clamp(r.left + r.width / 2 - b.w / 2, m, W - m - b.w) },
+      above: () => r.top - gap - b.h >= m && { side: 'above', top: r.top - gap - b.h, left: clamp(r.left + r.width / 2 - b.w / 2, m, W - m - b.w) },
+      left: () => r.left - gap - b.w >= m && { side: 'left', left: r.left - gap - b.w, top: clamp(r.top + r.height / 2 - b.h / 2, m, floor - b.h) },
+      right: () => r.right + gap + b.w <= W - m && { side: 'right', left: r.right + gap, top: clamp(r.top + r.height / 2 - b.h / 2, m, floor - b.h) },
+    };
+    const got = inside || [step.prefer, 'below', 'above', 'left', 'right'].map(s => s && sides[s]()).find(Boolean);
+    if (got) ({ side, top, left } = got);
+  }
+  left = clamp(left, m, W - m - b.w);
+  bubble.dataset.side = side;
+  Object.assign(bubble.style, { left: left + 'px', top: Math.max(m, top) + 'px' });
+  // the point of the arrow, towards the middle of the control
+  if (r && (side === 'below' || side === 'above')) bubble.style.setProperty('--tip', clamp(r.left + r.width / 2 - left - 6, 14, b.w - 26) + 'px');
+  if (r && (side === 'left' || side === 'right')) bubble.style.setProperty('--tip', clamp(r.top + r.height / 2 - Math.max(m, top) - 6, 14, b.h - 26) + 'px');
+}
+
+// the box of a step's control, or of its controls together; a picture only as far as the side panel lets it be seen
+function rectOf(step) {
+  const els = [].concat(step.at() || []).filter(Boolean); if (!els.length) return null;
+  const rs = els.map(box).filter(Boolean); if (!rs.length) return null;
+  const r = { left: Math.min(...rs.map(x => x.left)), top: Math.min(...rs.map(x => x.top)), right: Math.max(...rs.map(x => x.right)), bottom: Math.max(...rs.map(x => x.bottom)) };
+  const panel = step.inset && !narrow() ? first(`#${v()}-panel`) : null;
+  if (panel) r.right = Math.min(r.right, panel.getBoundingClientRect().left);
+  r.width = r.right - r.left; r.height = r.bottom - r.top;
+  return r;
+}
+
+function show(focus) {
+  const step = steps[at], el = [].concat(step.at() || [])[0], last_ = at === steps.length - 1;
+  const into = el && (el.getClientRects().length ? el : el.firstElementChild);
+  if (into) into.scrollIntoView({ block: 'center', inline: 'nearest' });  // the middle: the foot of a column is under Ask
+  const body = typeof step.body === 'function' ? step.body() : step.body;
+  bubble.innerHTML = `<p class="tour-of">${at + 1} of ${steps.length}</p><h2 id="tour-h">${step.title}</h2><p class="tour-b">${body}</p>` +
+    `<div class="tour-row">${last_ ? '' : '<button type="button" class="tour-skip" data-tour="skip">Skip tour</button>'}` +
+    `${at ? '<button type="button" class="tour-back" data-tour="back">Back</button>' : ''}` +
+    `<button type="button" class="tour-next" data-tour="next">${last_ ? 'Done' : 'Next'}</button></div>`;
+  live.textContent = `Tour, step ${at + 1} of ${steps.length}: ${step.title}. ${body}`;
+  last = ''; cancelAnimationFrame(frame); place();
+  if (focus) bubble.querySelector('.tour-next').focus();
+}
+
+function close() {
+  if (!bubble) return;
+  remember(); cancelAnimationFrame(frame);
+  const had = bubble.contains(document.activeElement);
+  bubble.remove(); ring.remove(); bubble = ring = null; live.textContent = 'Tour closed.';
+  if (had) document.getElementById('tour-again').focus();
+}
+
+function start(focus) {
+  if (bubble) close();
+  steps = (WORKSPACE ? WS : MAIN).filter(s => [].concat(s.at() || []).length); at = 0;
+  if (!steps.length) return;
+  ring = document.createElement('div'); ring.className = 'tour-ring'; ring.setAttribute('aria-hidden', 'true');
+  bubble = document.createElement('div'); bubble.className = 'tour'; bubble.setAttribute('role', 'dialog'); bubble.setAttribute('aria-labelledby', 'tour-h');
+  document.body.prepend(bubble);  // first in the page, so it is the first stop of the Tab key
+  document.body.append(ring);
+  show(focus);
+}
+
+live = document.createElement('p'); live.className = 'sr-only'; live.setAttribute('aria-live', 'polite'); document.body.append(live);
+document.addEventListener('click', e => {
+  if (e.target.closest('#tour-again')) { start(true); return; }
+  const b = e.target.closest('.tour [data-tour]'); if (!b) return;
+  const what = b.dataset.tour, focus = bubble.contains(document.activeElement) || e.detail === 0;
+  if (what === 'skip' || (what === 'next' && at === steps.length - 1)) close();
+  else { at += what === 'next' ? 1 : -1; show(focus); }
+});
+// Escape closes it from the bubble, or from nowhere in particular: in the Ask box or a key it stays theirs
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && bubble && (bubble.contains(e.target) || e.target === document.body)) close(); });
+addEventListener('hashchange', () => { if (bubble) { last = ''; } });
+const again_ = document.getElementById('tour-again'); if (again_) again_.hidden = false;
+if (mode === 'show' || (mode === 'auto' && !seen())) {
+  // when the page has drawn: the map and the panel are read from the store a moment after it opens
+  const go = () => setTimeout(() => start(false), 900);
+  document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true });
+}
 })();
 </script>
 </body>
