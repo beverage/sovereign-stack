@@ -10,6 +10,7 @@
   :root {
     color-scheme: dark; --top: 44px;
     --surface: #191919; --panel: rgba(30, 30, 30, .92); --line: #3a3a3a;
+    --raised: #242424; --raised-line: #474747;  /* a surface over the others: Ask */
     --text: #efefef; --text-2: #9c9c9c;
     --land: #363636; --land-eu: #27405f; --coast: #191919;
     --eu: #338ced; --out: #e76624; --unk: #8d8d8d;
@@ -17,6 +18,7 @@
   :root[data-theme="light"] {
     color-scheme: light;
     --surface: #ffffff; --panel: rgba(250, 250, 250, .94); --line: #d9d9d9;
+    --raised: #ffffff; --raised-line: #d2d2d2;
     --text: #191919; --text-2: #666666;
     --land: #e8e8e8; --land-eu: #d3e4f8; --coast: #ffffff;
     --eu: #257de0; --out: #f47230; --unk: #8c8c8c;
@@ -516,7 +518,21 @@
   #ask.moving .ask-head, #ask.moving .ask-form { flex-shrink: 0; }
   #ask.folding .ask-head { display: flex; }
   #ask.folding .ask-log { display: block; }
-  body.asking #b-panel, body.asking #w-panel, body.asking #g-panel { padding-bottom: calc(var(--ask-h, 0px) + 16px); }
+  body.asking #v-breaks #b-panel, body.asking #v-where #w-panel, body.asking #v-graph #g-panel { padding-bottom: calc(var(--ask-h, 0px) + 16px); }
+  /* A wide screen: a panel of its own, raised over the picture and the side column. Wider than the column, so it does
+     not read as the column's foot, and wide enough to read an answer; inset from the edges, so its shadow shows it is
+     above both. It leaves the middle of the picture clear, where an answer changes what is drawn. */
+  @media (min-width: 900px) {
+    #ask { right: 16px; bottom: 16px; width: clamp(380px, 36vw, 440px); border: 1px solid var(--raised-line); border-radius: 12px; background: var(--raised); }
+    #ask, #ask[data-open="true"] { box-shadow: 0 14px 36px -8px rgb(0 0 0 / .7), 0 2px 8px rgb(0 0 0 / .45); }
+    :root[data-theme="light"] #ask, :root[data-theme="light"] #ask[data-open="true"] { box-shadow: 0 14px 36px -10px rgb(0 0 0 / .2), 0 2px 6px rgb(0 0 0 / .07); }
+    #ask[data-open="true"] { max-height: min(74vh, 640px, calc(100vh - var(--top) - 32px)); }
+    #ask .ask-log { font-size: 13.5px; line-height: 1.55; }
+    #ask .ask-field textarea { font-size: 14px; }
+    #ask .ask-sweep { left: 12px; right: 12px; }
+    /* the side column's last lines scroll clear of the folded panel */
+    body.asking #v-breaks #b-panel, body.asking #v-where #w-panel, body.asking #v-graph #g-panel { padding-bottom: calc(var(--ask-h, 0px) + 32px); }
+  }
   .ask-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px 20px; border-bottom: 1px solid var(--line); }
   .ask-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
   .ask-by { color: var(--text-2); font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -637,7 +653,7 @@
     #ask { left: 0; width: auto; border-left: 0; box-shadow: 0 -8px 20px -14px rgb(0 0 0 / .5); }
     #ask[data-open="true"] { max-height: 82vh; border-radius: 14px 14px 0 0; }
     body.asking { padding-bottom: var(--ask-h, 0px); }
-    body.asking #b-panel, body.asking #w-panel, body.asking #g-panel { padding-bottom: 0; }
+    body.asking #v-breaks #b-panel, body.asking #v-where #w-panel, body.asking #v-graph #g-panel { padding-bottom: 0; }
     .ask-head { padding: 14px 12px 10px 16px; position: relative; }
     .ask-head::before { content: ""; position: absolute; top: 5px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
     .ask-log { padding: 4px 16px 8px; }
