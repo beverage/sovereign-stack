@@ -280,10 +280,11 @@ class Room:
         return bool(self.agent and self.agent["running"])
 
     def frontier_answer(self, folder: Path, meta: dict, have: str | None, agent_off: str | None = None,
-                        agent_name: str | None = None, bring_key: str | None = None) -> str:
+                        agent_name: str | None = None, bring_key: str | None = None, bring_keys: dict | None = None) -> str:
         """The frontier, read again only when the store has changed; while a move is being made, the list as it was.
         Always with the agent's run, and why the agent cannot be started here, if it cannot. `bring_key` names the
-        model a visitor's own Mistral key would run, when this server takes one."""
+        model a visitor's own Mistral key would run, when this server takes one, and `bring_keys` the model for each
+        kind of key it takes: {"mistral": name, "claude": name, "openai": name}."""
         busy = self.move.locked()
         if busy:
             version, body = self.frontier or (None, "null")
@@ -303,7 +304,8 @@ class Room:
         agent = dict(self.agent, turns=self.agent["turns"][-60:]) if self.agent else None
         shelf = investigations.connectors(folder.parent, meta["owner"], meta["id"]) if meta.get("sim") else None
         head = json.dumps({"version": version, "busy": busy or self.agent_running(), "trouble": None, "agent": agent,
-                           "agent_off": agent_off, "agent_name": agent_name, "bring_key": bring_key, "budget": BUDGET,
+                           "agent_off": agent_off, "agent_name": agent_name, "bring_key": bring_key, "bring_keys": bring_keys,
+                           "budget": BUDGET,
                            "connectors": shelf}, ensure_ascii=False)[:-1]
         return head + ',"entries":' + (body if have != version else "null") + "}"
 
@@ -572,31 +574,37 @@ def plain_page(title: str, body: str, who: str = "") -> bytes:
 """.encode("utf-8")
 
 
-def setup_page(name: str, ours: bool, model: str | None, who: str = "") -> bytes:
-    """GET /new?sim=<name>: the screen before a simulated workspace starts, with a field for the visitor's own Mistral
-    key. The field has no name, so the form never sends it: a script keeps it in the tab's session storage, and the
-    workspace's page sends it only with a request to start the agent or ask a question. `ours`: this server has a key
-    of its own. `model`: what a visitor's key runs, or None when this server takes none."""
+def setup_page(name: str, ours: bool, models: dict | None, who: str = "", tier: str | None = None) -> bytes:
+    """GET /new?sim=<name>: the screen before a simulated workspace starts, with a field for the visitor's own key:
+    Mistral's, Anthropic's or OpenAI's. The field has no name, so the form never sends it: a script keeps it in the
+    tab's session storage, and the workspace's page sends it only with a request to start the agent or ask a question.
+    `ours`: this server has a key of its own. `models`: the model each kind of key runs ({"mistral": name, "claude":
+    name, "openai": name}), or None when this server takes none. `tier`: the service tier asked of OpenAI, if not the
+    standard one."""
     e = html.escape
     scene = sim.scenario(name)
-    if model is None:
+    if models is None:
         key = ("<p>The agent chooses the moves, and Ask answers questions, on this site's own Mistral key.</p>" if ours else
                "<p>This site runs no model. You can connect each provider and follow every move by hand.</p>")
     else:
         why = ("Optional: this site lends its own a few times a day." if ours else
                "Without one, you can still connect each provider and follow every move by hand.")
-        key = f"""<h2>Your Mistral key</h2>
-<p>It runs the agent and Ask ({e(model)}). {why}</p>"""
-    field = "" if model is None else (
+        key = f"""<h2>Your API key</h2>
+<p>A key from Mistral, Anthropic or OpenAI runs the agent and Ask. {why}</p>"""
+    field = "" if models is None else (
         '<input id="mistral-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" '
-        'pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" '
-        'placeholder="Your Mistral key (optional)" aria-label="Your Mistral key, optional" aria-describedby="key-note">')
-    note = "" if model is None else """<details class="note" id="key-note"><summary>Where your key goes</summary><p>Your browser keeps it
-for this tab only, until the tab is closed, and sends it to this site with each request to start the agent or ask a
-question. This site sends it on to Mistral's API (api.mistral.ai), and nowhere else. It holds the key in memory for
-that one question or that one run of the agent, and never writes it to disk, a log or a cookie. Mistral AI is a French
-company; a key is made in your Mistral account, under API keys.</p></details>
-<p class="note" id="key-kept" hidden>A key is kept in this tab already. Leave the field empty to use it, or paste another.</p>
+        'pattern="[A-Za-z0-9_\\-]{16,256}" title="A Mistral, Anthropic or OpenAI API key" '
+        'placeholder="Your Mistral, Anthropic or OpenAI key (optional)" aria-label="Your Mistral, Anthropic or OpenAI key, optional" '
+        'aria-describedby="key-note">')
+    note = "" if models is None else f"""<details class="note" id="key-note"><summary>Where your key goes, and the model it runs</summary><p>Your
+browser keeps it for this tab only, until the tab is closed, and sends it to this site with each request to start the
+agent or ask a question. This site tells whose key it is from how it starts, and sends it on to that provider's API
+and nowhere else: an Anthropic key (it starts sk-ant-) to api.anthropic.com, where it runs {e(models["claude"])}; an
+OpenAI key (it starts sk-) to api.openai.com, where it runs {e(models["openai"])}{f" on OpenAI's {e(tier)} tier, which is faster and which OpenAI bills at a higher rate" if tier else ""}; any other key to Mistral at
+api.mistral.ai, where it runs {e(models["mistral"])}. This site holds the key in memory for that one question or that
+one run of the agent, and never writes it to disk, a log or a cookie. Anthropic and OpenAI are companies in the
+United States, and Mistral AI is a French company.</p></details>
+""" + """<p class="note" id="key-kept" hidden>A key is kept in this tab already. Leave the field empty to use it, or paste another.</p>
 <script>
 (() => {
   const form = document.getElementById('new'), field = document.getElementById('mistral-key'), kept = document.getElementById('key-kept');
@@ -659,11 +667,13 @@ you have open, then signs you out. It cannot be undone.</p>
 <a href="{e(settings)}">Settings, Applications, Authorized OAuth Apps</a>.</p>"""
     else:
         delete = '<p>Sign in with GitHub to see what is kept for you and delete it.</p>'
-    key_section = "" if not bring else """<h2>A Mistral key, if you paste one</h2>
-<p>Your browser keeps it in this tab's session storage until the tab is closed, and sends it to this site with each
-request to start the agent or ask a question. This site uses it only to call Mistral's API (api.mistral.ai) for that
+    key_section = "" if not bring else """<h2>A key of your own, if you paste one</h2>
+<p>The key can be Mistral's, Anthropic's or OpenAI's. Your browser keeps it in this tab's session storage until the
+tab is closed, and sends it to this site with each request to start the agent or ask a question. This site uses it
+only to call the API of the provider whose key it is (api.mistral.ai, api.anthropic.com or api.openai.com) for that
 question or that run of the agent, and holds it in memory only while that lasts. It is never written to disk, a log or
-a cookie. The question, and what the workspace's graph holds, go to Mistral with it.</p>
+a cookie. The question, and what the workspace's graph holds, go to that provider with it: Mistral AI is a French
+company, and Anthropic and OpenAI are companies in the United States.</p>
 """
     body = f"""{f'<p class="refused" role="alert">{e(refused)}</p>' if refused else ''}
 <p class="lede">This site keeps as little as it can about you, and you can delete all of it.</p>
@@ -718,17 +728,20 @@ def agent_setup(public: bool, stand_in: Path | None = None, model: str = agent.M
 
 ASK_PER_DAY = 40    # hosted: questions one person may ask in a day, on our key
 ASK_BODY = 16384    # a question, the link, and the last few questions and answers
-KEY_HEADER = "X-Mistral-Key"                   # a visitor's own Mistral key, sent by the page with a request that needs it
-KEY_SHAPE = re.compile(r"[A-Za-z0-9_-]{16,200}")
+KEY_HEADER = "X-Mistral-Key"                   # a visitor's own key (Mistral's, Anthropic's or OpenAI's: the header's name is
+KEY_SHAPE = re.compile(r"[A-Za-z0-9_-]{16,256}")  # from when it was Mistral's only), sent by the page with a request that needs it
+NOT_A_KEY = "That is not the shape of an API key: paste another, or forget it."
+KEY_KINDS = {"mistral": "0" * 32, "claude": "sk-ant-" + "0" * 32, "openai": "sk-" + "0" * 32}  # a key of each kind, for its model's name
 
 
 def visitor_setup(model: str = agent.MODEL):
-    """What a visitor's own Mistral key runs: a function from the key to the model, or None when this server takes no
-    visitor's key (BRING_KEY=off, or the agent or Ask turned off). The key is used for the request it came with, or
-    the run it started, and is never printed, logged or written."""
+    """What a visitor's own key runs: a function from the key to the model (Mistral, Claude or OpenAI, told from how
+    the key starts: see agent.provider), or None when this server takes no visitor's key (BRING_KEY=off, or the agent
+    or Ask turned off). The key is used for the request it came with, or the run it started, and is never printed,
+    logged or written."""
     if any(os.environ.get(name, "").strip().lower() == "off" for name in ("BRING_KEY", "AGENT", "ASK")):
         return None
-    return lambda key: agent.mistral_with(key, os.environ, model, theirs=True)
+    return lambda key: agent.visitor_model(key, os.environ, model)
 
 
 def ask_setup(public: bool, model: str = agent.MODEL) -> dict:
@@ -761,9 +774,11 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
     asked_site: dict[str, int] = {}            # hosted: day -> questions asked on the whole site
     ask_per_site = int(os.environ.get("ASK_DAILY") or 400)
     ask_meta = f'<meta name="ask" content="{askers["default"].title()}">\n' if askers.get("default") else ""  # the page shows Ask
-    # visitor_model: a function from a visitor's own Mistral key to the model it runs, or None. The page keeps the key
-    # in the tab and sends it with each request to start the agent or ask a question.
-    bring_name = visitor_model("0" * 32).name if visitor_model else None  # made only for its name: no call is made
+    # visitor_model: a function from a visitor's own key to the model it runs, or None. The page keeps the key in the
+    # tab and sends it with each request to start the agent or ask a question.
+    bring_names = {kind: visitor_model(key).name for kind, key in KEY_KINDS.items()} if visitor_model else None  # for their names: no call is made
+    bring_name = bring_names["mistral"] if bring_names else None
+    bring_tier = getattr(visitor_model(KEY_KINDS["openai"]), "tier", None) if visitor_model else None  # asked of OpenAI, if not the standard one
     ask_meta += f'<meta name="bring-key" content="{html.escape(bring_name)}">\n' if bring_name else ""
     rooms_lock = threading.Lock()
 
@@ -1072,7 +1087,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                        [("Set-Cookie", users.cookie(users.SESSION_COOKIE, "", max_age=0, secure=self.secure()))])
 
         def their_key(self) -> str | None:
-            """The visitor's own Mistral key, from the header the page sends: None when there is none or this server takes
+            """The visitor's own key, from the header the page sends: None when there is none or this server takes
             none, "" when it is not the shape of a key. Used for this request only, and never printed or kept."""
             given = (self.headers.get(KEY_HEADER) or "").strip()
             if not given or visitor_model is None:
@@ -1218,8 +1233,9 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             key = self.their_key()
             if key == "":
-                answer(400, {"refused": "That is not the shape of a Mistral key: paste another, or forget it.", "key": "refused"})
+                answer(400, {"refused": NOT_A_KEY, "key": "refused"})
                 return
+            # a visitor's key answers in Mistral's place, whoever's key it is: the page asks "mistral" and sends the key
             makers = dict(askers, mistral=(lambda: visitor_model(key)) if key else askers["mistral"])
             choice = body.get("model") if body.get("model") in ("mistral", "claude") else "mistral" if key else askers["default"]
             other = next((k for k in ("mistral", "claude") if k != choice and makers.get(k)), None)
@@ -1291,7 +1307,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             key = self.their_key()
             if key == "":
-                answer(400, {"refused": "That is not the shape of a Mistral key: paste another, or forget it.", "key": "refused"})
+                answer(400, {"refused": NOT_A_KEY, "key": "refused"})
                 return
             if agent_model is None and not key:
                 answer(409, {"refused": agent_off})
@@ -1350,7 +1366,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 have = parse_qs(url.query).get("have", [None])[0]
                 self.send(200, "application/json; charset=utf-8",
                           room_of(meta["id"]).frontier_answer(folder, meta, have, None if agent_model else agent_off, agent_name,
-                                                              bring_name).encode("utf-8"))
+                                                              bring_name, bring_names).encode("utf-8"))
             elif rest == "export":
                 self.export(folder, meta)
             elif rest == "activity.json":  # read without waiting for a move: a line half written is asked for again
@@ -1424,7 +1440,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 if name not in sim.names():
                     self.send(303, "text/plain; charset=utf-8", b"", Location="/me")
                 else:
-                    self.send(200, "text/html; charset=utf-8", setup_page(name, agent_model is not None, bring_name, self.account()))
+                    self.send(200, "text/html; charset=utf-8", setup_page(name, agent_model is not None, bring_names, self.account(), bring_tier))
             elif data is not None and url.path == "/me":
                 self.send(200, "text/html; charset=utf-8", me_page(investigations.listing(data, self.owner()), data, not public,
                                                                    token=bool(self.token()), who=self.account()))
@@ -1522,7 +1538,9 @@ def main() -> None:
         print(f"  the agent      {agent.label(model()) if model else off}", flush=True)
         print(f"  Ask            " + (", ".join(f"{k}{' (the default)' if k == askers['default'] else ''}" for k in ("mistral", "claude")
                                                   if askers[k]) or "off: no key for Mistral or Claude"), flush=True)
-        print(f"  a visitor's key " + (f"taken: it runs Mistral {visitor('0' * 32).name}, for one request or one run" if visitor
+        print(f"  a visitor's key " + ("taken, for one request or one run: " + ", ".join(
+                                           agent.label(visitor(key)).replace(" · ", " ") + (f" ({visitor(key).tier} tier)" if getattr(visitor(key), "tier", None) else "")
+                                           for key in KEY_KINDS.values()) if visitor
                                       else "not taken (BRING_KEY, AGENT or ASK is off)"), flush=True)
     if sign_in is not None:
         print(f"  sign-in        with GitHub at {sign_in.web}, callback {sign_in.callback}; users kept in {sign_in.db}", flush=True)

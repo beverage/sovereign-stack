@@ -828,9 +828,9 @@
     <button class="ask-fold" type="button" aria-expanded="true" aria-controls="ask-log" title="Fold the conversation (Escape)"><span class="sr-only">Fold the conversation</span></button>
   </header>
   <form class="ask-keyrow" id="ask-keyrow" autocomplete="off" hidden>
-    <div class="ask-keyfield"><input type="password" spellcheck="false" autocapitalize="off" required pattern="[A-Za-z0-9_\-]{16,200}"
-      title="A Mistral API key: letters and digits" placeholder="Your Mistral key" aria-label="Your Mistral key"><button type="submit">Use it</button></div>
-    <p class="ask-keynote">Kept in this tab until it closes. Sent to this site only with a question or a run of the agent, and from here only to Mistral.</p>
+    <div class="ask-keyfield"><input type="password" spellcheck="false" autocapitalize="off" required pattern="[A-Za-z0-9_\-]{16,256}"
+      title="A Mistral, Anthropic or OpenAI API key" placeholder="Your Mistral, Anthropic or OpenAI key" aria-label="Your Mistral, Anthropic or OpenAI key"><button type="submit">Use it</button></div>
+    <p class="ask-keynote">Kept in this tab until it closes. Sent to this site only with a question or a run of the agent, and from here only to the provider whose key it is.</p>
     <div class="ask-keyacts"><button type="button" class="ask-clear" data-key-drop hidden>Forget your key</button><button type="button" class="ask-clear" data-key-cancel>Cancel</button></div>
   </form>
   <div class="ask-log" id="ask-log" role="log" aria-label="Questions and answers"></div>
@@ -849,14 +849,17 @@
 </aside>
 
 <script>
-// A visitor's own Mistral key, pasted on the setup screen (/new) or under Next moves. It is kept in this tab only
-// (sessionStorage, gone when the tab closes) and sent only with a request to start the agent or ask a question.
+// A visitor's own key (Mistral's, Anthropic's or OpenAI's), pasted on the setup screen (/new) or under Next moves. It
+// is kept in this tab only (sessionStorage, gone when the tab closes) and sent only with a request to start the agent
+// or ask a question. Its names here ('mistral-key', X-Mistral-Key) are from when it was Mistral's only.
 const VISITOR = {
   taken: !!document.querySelector('meta[name="bring-key"]'),  // this server takes one
   get() { if (!VISITOR.taken) return ''; try { return sessionStorage.getItem('mistral-key') || ''; } catch (e) { return ''; } },
   set(v) { try { sessionStorage.setItem('mistral-key', v); } catch (e) {} dispatchEvent(new Event('key:changed')); },
   forget() { try { sessionStorage.removeItem('mistral-key'); } catch (e) {} dispatchEvent(new Event('key:changed')); },
   headers() { const k = VISITOR.get(); return k ? { 'X-Mistral-Key': k } : {}; },
+  // whose key it is, told as the server tells it (lead/agent.py, provider): Anthropic's start sk-ant-, OpenAI's sk-
+  kind() { const k = VISITOR.get(); return !k ? '' : k.startsWith('sk-ant-') ? 'claude' : k.startsWith('sk-') ? 'openai' : 'mistral'; },
 };
 // The shell. Both views are drawn and kept up to date all the time; only one is shown. What the reader has
 // chosen lives in one link (#view=…&ws=…&repo=…&org=…), so it survives a switch between the views and can be
@@ -1039,7 +1042,7 @@ const DID = { 'read-zone': 'read the zone', 'read-account': 'read the account', 
 const EVERY = 3000;
 let entries = null, version = '', busy = false, following = '', said = null, trouble = '';
 let run = null, agentOff = null, agentName = '', budget = 12, heardRun = '';  // the agent's run here, and whether it can start
-let bring = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), and whether its field is open
+let bring = null, bringAll = null, keyOpen = false;  // the model a visitor's own key runs here (null: no key is taken), for each kind of key, and whether its field is open
 let shelf = null, connecting = '';  // a simulated workspace's connectors, and the one being connected
 let told = false;  // whether the chat has heard of the agent's run here yet
 const open = { moves: true, questions: false, agent: true, connectors: true };  // which folds are open, kept across each drawing
@@ -1074,11 +1077,12 @@ function draw(focus) {
   // Let the agent choose: offered while there is something to follow, or while it runs. On a visitor's own key when
   // one is kept in this tab; without one, and with no key on this server, a field for it.
   const mine = bring ? VISITOR.get() : '';
+  const mineRuns = mine ? (bringAll || {})[VISITOR.kind()] || bring : '';  // the model the kept key runs: by whose key it is
   const keyForm = `<form class="key-row" data-key-form><input type="password" data-key autocomplete="off" spellcheck="false" autocapitalize="off" ` +
-      `required pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="${mine ? 'Paste another Mistral key' : 'Your Mistral key'}" aria-label="Your Mistral key">` +
+      `required pattern="[A-Za-z0-9_\\-]{16,256}" title="A Mistral, Anthropic or OpenAI API key" placeholder="${mine ? 'Paste another key' : 'Your Mistral, Anthropic or OpenAI key'}" aria-label="Your Mistral, Anthropic or OpenAI key">` +
       `<button type="submit">Use it</button>${keyOpen ? '<button type="button" class="quiet" data-key-close>Cancel</button>' : ''}</form>` +
       '<p class="hint" style="margin:0 0 12px">It stays in this tab until the tab is closed. It goes to this site only with a request to start the ' +
-      'agent or ask a question, and from here only to Mistral. Nothing writes it down.</p>';
+      'agent or ask a question, and from here only to the provider whose key it is. Nothing writes it down.</p>';
   const keyButtons = !bring ? '' : mine ? '<button type="button" class="quiet" data-key-open>Replace your key</button>' +
       '<button type="button" class="quiet" data-key-forget>Forget your key</button>' : '<button type="button" class="quiet" data-key-open>Use your own key</button>';
   const control = running ? `<div class="agent-row"><button type="button" data-agent="stop">Stop the agent</button>` +
@@ -1086,10 +1090,10 @@ function draw(focus) {
     : keyOpen ? keyForm
     // nothing to follow: the key can still be pasted, replaced or forgotten, for Ask
     : !moves.length ? (bring ? `<div class="agent-row"><span class="hint">${mine ? 'Ask runs on your key.' : ''}</span>${keyButtons}</div>` : '')
-    : agentOff && !mine ? (bring ? `<p class="hint" style="margin:0 0 6px">The agent chooses with a Mistral model (${esc(bring)}), and this site has ` +
-        'no key of its own. Paste yours to let it choose.</p>' + keyForm : `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`)
+    : agentOff && !mine ? (bring ? `<p class="hint" style="margin:0 0 6px">The agent chooses with a model, and this site has no key of its own. ` +
+        'Paste a Mistral, Anthropic or OpenAI key to let it choose.</p>' + keyForm : `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`)
     : `<div class="agent-row"><button type="button" data-agent="start"${stop ? ' disabled' : ''}>Let the agent choose</button>` +
-      `<span class="hint">Up to ${budget} moves, by ${esc(mine ? bring : agentName)}${mine ? ' on your key' : ''}</span>` + keyButtons + '</div>';
+      `<span class="hint">Up to ${budget} moves, by ${esc(mine ? mineRuns : agentName)}${mine ? ' on your key' : ''}</span>` + keyButtons + '</div>';
   const step = t => {
     const used = t.tokens ? `<span class="ev">${Number(t.tokens).toLocaleString()} tokens</span>` : '';
     if (t.tool === 'follow' && t.move) return `<li><div class="step"><span><b>${esc(t.move)}</b> ${esc(t.entry)}</span>${used}</div>` +
@@ -1132,7 +1136,7 @@ async function load() {
   if (r) {
     trouble = r.trouble || '';
     const was = busy; busy = !!r.busy;
-    run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12; bring = r.bring_key || null;
+    run = r.agent || null; agentOff = r.agent_off || null; agentName = r.agent_name || ''; budget = r.budget || 12; bring = r.bring_key || null; bringAll = r.bring_keys || null;
     const plugged = JSON.stringify(r.connectors || null) !== JSON.stringify(shelf); shelf = r.connectors || null;
     const heard = JSON.stringify(run && [run.running, run.turns.length, run.ended]), changed = heard !== heardRun; heardRun = heard;
     if (r.entries) { const moved = !!version; entries = r.entries; version = r.version; draw(false); if (moved) dispatchEvent(new Event('shell:poke')); }
@@ -3506,7 +3510,10 @@ const log = $('#ask-log'), form = $('.ask-form'), q = $('#ask-q'), send = $('.as
       fold = $('.ask-fold'), openBtn = $('.ask-open'), clear = $('.ask-clear');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const VIEW = { breaks: 'What breaks', where: 'Where it runs', graph: 'The graph itself' }, LENS = { runs: 'Runs in', signs: 'Sign with', controls: 'Controlled by' };
-const NAME = { mistral: 'Mistral', claude: 'Claude' }, first = meta ? meta.content.toLowerCase() : 'mistral';
+const NAME = { mistral: 'Mistral', claude: 'Claude', openai: 'OpenAI' }, COMPANY = { mistral: 'Mistral AI', claude: 'Anthropic', openai: 'OpenAI' };
+const first = meta ? meta.content.toLowerCase() : 'mistral';
+// who answers when `model` is asked: a key kept in this tab answers in Mistral's place, whoever's key it is
+const who = model => model === 'mistral' && VISITOR.kind() ? VISITOR.kind() : model;
 const read = (h = location.hash) => new URLSearchParams(String(h).replace(/^#/, ''));
 const same = (a, b) => { const x = read(a), y = read(b); x.delete('dep'); y.delete('dep'); x.sort(); y.sort(); return x.toString() === y.toString(); };
 const viewOf = h => ['breaks', 'graph'].includes(h.get('view')) ? h.get('view') : 'where';
@@ -3536,7 +3543,7 @@ const path = (before, after) => { const b = read(before), a = read(after), v = v
 const viewSays = v => { const el = document.getElementById({ breaks: 'b-answer', graph: 'g-answer' }[v] || 'w-sub'); if (!el) return '';
   const c = el.cloneNode(true); c.querySelectorAll('.also').forEach(x => x.remove()); return c.textContent.trim(); };
 const suggestions = () => { const h = read(), here = h.get('repo') || (h.get('ws') ? wsName(h.get('ws')) : 'these projects');
-  return [...(GROW && GROW.moves().length ? ['run'] : []), 'What if Amazon goes dark?', 'What if every US company cut us off?', `Why does ${here} reach Google?`, "What don't we know yet?"]; };
+  return [...(GROW && GROW.moves().length ? ['run'] : []), 'What if Amazon goes dark?', 'What if every US company cut us off?', `Why ${h.get('repo') || h.get('ws') ? 'does' : 'do'} ${here} reach Google?`, "What don't we know yet?"]; };
 
 // "run", "keep going", "stop" and "follow X" are orders, not questions: in a workspace they go to the panel's own
 // buttons (window.GROW), and code makes every move. Anything else is a question for Ask, which makes none.
@@ -3568,7 +3575,7 @@ const draw = () => {
   openBtn.textContent = turns.length === 1 ? '1 answer' : turns.length + ' answers';
   if (!turns.length) { log.innerHTML = `<div class="ask-start">${GROW ? '<p>Type <b>run</b> to let the agent grow the graph, or <b>follow</b> and a name to make one move.</p>' : ''}<p>Ask about what is on screen: what breaks, where it runs, who controls it, why, and what is not known yet. The answer can change the view.</p><ul>${
     suggestions().map(s => `<li><button type="button" data-ask="${esc(s)}">${esc(s)}</button></li>`).join('')}</ul>` +
-    `<p class="ask-note">Your question and what is on screen are sent to ${esc(NAME[first] === 'Claude' ? 'Anthropic' : 'Mistral AI')} to answer. Nothing is kept on this server.</p></div>`; return; }
+    `<p class="ask-note">Your question and what is on screen are sent to ${esc(COMPANY[who(first)])} to answer. Nothing is kept on this server.</p></div>`; return; }
   log.innerHTML = turns.map((t, i) => {
     let body = '';
     const choices = t.choices && t.choices.length ? `<div class="ask-choices">${t.choices.map(c => `<button type="button" data-ask="follow ${esc(c)}">follow ${esc(c)}</button>`).join('')}</div>` : '';
@@ -3585,11 +3592,11 @@ const draw = () => {
     }
     else if (t.state === 'failed' && t.key === 'refused') body = `<div class="ask-fail"><p>${esc(t.failed)}</p>` +
       `<form class="ask-keyfix" data-key-fix="${i}" autocomplete="off"><input type="password" spellcheck="false" autocapitalize="off" required ` +
-      `pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="Paste another Mistral key" aria-label="Another Mistral key">` +
+      `pattern="[A-Za-z0-9_\\-]{16,256}" title="A Mistral, Anthropic or OpenAI API key" placeholder="Paste another key" aria-label="Another Mistral, Anthropic or OpenAI key">` +
       `<button type="submit"${busy ? ' disabled' : ''}>Ask again on it</button></form>` +
       `<button type="button" class="ask-act" data-key-off="${i}"${busy ? ' disabled' : ''}>${meta ? "Forget your key and ask on this site's" : 'Forget your key'}</button></div>`;
     else if (t.state === 'failed') body = `<div class="ask-fail"><p>${esc(t.failed)} Nothing on screen changed.</p>` +
-      (t.retry ? `<button type="button" class="ask-act" data-retry="${i}"${busy ? ' disabled' : ''}>Ask ${esc(NAME[t.retry])} instead</button>` : '') + '</div>';
+      (t.retry ? `<button type="button" class="ask-act" data-retry="${i}"${busy ? ' disabled' : ''}>Ask ${esc(NAME[who(t.retry)])} instead</button>` : '') + '</div>';
     else {
       body = `<p class="ask-a">${esc(t.text)}</p>`;
       if (t.href) { const on = same(t.href, location.hash);
@@ -3642,7 +3649,7 @@ const apply = (t, patch) => {
 
 const run = async (t, model) => {
   busy = true; dock.classList.add('busy'); t.state = 'wait'; t.step = 'Reading what is on screen…'; draw(); bottom();
-  const step = setTimeout(() => { if (t.state === 'wait') { t.step = NAME[model] + ' is answering…'; draw(); } }, 600);
+  const step = setTimeout(() => { if (t.state === 'wait') { t.step = NAME[who(model)] + ' is answering…'; draw(); } }, 600);
   const history = turns.filter(x => x !== t && x.state === 'done' && x.kind !== 'order').slice(-6).map(x => ({ q: x.q, a: x.text }));
   let r = null, status = 0;
   try {
@@ -3656,7 +3663,7 @@ const run = async (t, model) => {
     if (r.patch) apply(t, r.patch);
   } else {
     Object.assign(t, { state: 'failed', failed: !r ? 'The server did not answer.' : r.failed || r.refused || 'The question could not be answered.',
-                       retry: r && r.retry_with ? r.retry_with : null, tried: model, key: r && r.key === 'refused' ? 'refused' : null });
+                       retry: r && r.retry_with ? r.retry_with : null, tried: who(model), key: r && r.key === 'refused' ? 'refused' : null });
   }
   keep(); draw(); bottom();
 };
@@ -3748,7 +3755,7 @@ log.addEventListener('click', e => {
   if (off && !busy) { const t = turns[+off.dataset.keyOff]; VISITOR.forget(); t.key = null;
     if (meta) run(t, 'mistral'); else { t.failed = 'Your key is forgotten in this tab.'; keep(); draw(); } }
 });
-// another key, pasted where Mistral refused one: kept, and the same question asked again on it
+// another key, pasted where its provider refused one: kept, and the same question asked again on it
 log.addEventListener('submit', e => {
   const fix = e.target.closest('form[data-key-fix]'); if (!fix) return;
   e.preventDefault(); if (busy) return;
@@ -3760,7 +3767,7 @@ const keyBtn = $('.ask-key'), keyRow = $('#ask-keyrow'), keyIn = keyRow.querySel
 const keyShow = on => { keyRow.hidden = !on; keyBtn.setAttribute('aria-expanded', on); if (on) { keyIn.value = ''; keyIn.focus(); } };
 const keyLabel = () => { const mine = !!VISITOR.get(); keyBtn.hidden = !VISITOR.taken;
   keyBtn.textContent = mine ? 'Your key' : 'Use your key';
-  keyIn.placeholder = mine ? 'Paste another Mistral key' : 'Your Mistral key'; keyDrop.hidden = !mine; };
+  keyIn.placeholder = mine ? 'Paste another key' : 'Your Mistral, Anthropic or OpenAI key'; keyDrop.hidden = !mine; };
 keyBtn.addEventListener('click', () => keyShow(keyRow.hidden));
 keyRow.querySelector('[data-key-cancel]').addEventListener('click', () => { keyShow(false); keyBtn.focus(); });
 keyDrop.addEventListener('click', () => { VISITOR.forget(); keyShow(false); SHELL.say(SHELL.view, 'Your key is forgotten in this tab.'); if (!dock.hidden) keyBtn.focus(); });
@@ -3782,7 +3789,7 @@ document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' '
 // shown while there is a key to answer on: this server's, or one kept in this tab
 const show = () => {
   const on = !!meta || !!VISITOR.get();
-  $('#ask-by').textContent = 'Answers by ' + NAME[first];  // on whose key: the key button beside it says
+  $('#ask-by').textContent = 'Answers by ' + NAME[who(first)];  // on whose key: the key button beside it says
   if (on === !dock.hidden) return;
   dock.hidden = !on; document.body.classList.toggle('asking', on);
   if (on) { scopeLine(); setOpen(false); measure(); }
@@ -3794,7 +3801,7 @@ const hint = () => { const can = !!(GROW && GROW.moves().length);
   if (q.placeholder !== h) { q.placeholder = h; q.setAttribute('aria-label', can ? 'Ask about what is on screen, or type run to start the agent' : h); } };
 show(); keyLabel(); hint();
 if (GROW) { addEventListener('grow:run', hint); addEventListener('shell:poke', hint); }
-addEventListener('key:changed', () => { show(); keyLabel(); });
+addEventListener('key:changed', () => { show(); keyLabel(); if (!turns.length) draw(); });  // the empty panel says where a question goes
 addEventListener('load', () => { scopeLine(); measure(); });
 })();
 </script>

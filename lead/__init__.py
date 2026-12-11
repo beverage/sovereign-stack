@@ -61,7 +61,7 @@ class Refused(Exception):
 
 
 class KeyRefused(Refused):
-    """Mistral refused the key a visitor pasted: the page offers a field for another."""
+    """The provider (Mistral, Anthropic or OpenAI) refused the key a visitor pasted: the page offers a field for another."""
 
 
 # ---- what is on disk

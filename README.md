@@ -18,8 +18,8 @@ Built on [Relate](https://relatedb.ai), embedded, for the AI Tinkerers × Neo4j 
 ## Try it in five minutes
 
 Two commands in a terminal, then everything is on the page. You need [`uv`](https://docs.astral.sh/uv/)
-and, for the agent and Ask, a Mistral key: both use Mistral's `mistral-medium-latest`. Without a key the
-same path works, with you choosing each move.
+and, for the agent and Ask, one API key: Mistral's, Anthropic's or OpenAI's. Without a key the same path
+works, with you choosing each move.
 
 ```bash
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
@@ -31,15 +31,26 @@ uv run python serve.py --store stack.rl --data
 
 Then open `http://127.0.0.1:8765/me`.
 
-1. Under **Praxanto, from its connectors**, choose **New workspace**. Paste your Mistral key in the
-   field, then choose **Start the workspace**. Your browser keeps the key for that tab only. The server
-   on your machine sends it to `api.mistral.ai` and nowhere else, and never writes it down. (Leave the
-   field empty if `MISTRAL_API_KEY` is set in the shell that started the server.)
+1. Under **Praxanto, from its connectors**, choose **New workspace**. Paste your key in the field,
+   then choose **Start the workspace**. Your browser keeps the key for that tab only. The server on
+   your machine tells whose key it is from how it starts, sends it to that provider and nowhere else,
+   and never writes it down. (Leave the field empty if `MISTRAL_API_KEY` is set in the shell that
+   started the server.)
+
+   | Your key | It is sent to | The model it runs | Runs of the agent, on 11 December |
+   |---|---|---|---|
+   | Mistral | `api.mistral.ai` | `mistral-medium-latest` | 12 moves in 14 to 45 seconds |
+   | Anthropic (it starts `sk-ant-`) | `api.anthropic.com` | `claude-sonnet-5-5` | 12 moves in 19 to 20 seconds |
+   | OpenAI (it starts `sk-`) | `api.openai.com` | `gpt-6.2-sol`, on OpenAI's priority tier | 12 moves in 17 to 21 seconds |
+
+   The priority tier is faster, and OpenAI bills it at a higher rate: the same run took 27 seconds on
+   the standard tier. `OPENAI_TIER=default`, in the shell that starts the server, asks for the standard
+   one; so does the server, by itself, for an account that has no priority tier.
 2. In the side panel, **Connect** each of the five. Each one asks its provider who the token is, as a
    real connector would, shows the account it connected as, and adds a place to start.
 3. Type **run** in the box at the bottom right. The agent chooses up to 12 moves; each one appears in
-   the conversation as a card with the model's reason, and both views grow as it goes. On
-   `mistral-medium-latest` it took 29 seconds and reached all six repositories (211 to 328 nodes).
+   the conversation as a card with the model's reason, and both views grow as it goes. Each of the
+   three models in the table reached all six repositories (211 nodes to between 320 and 328).
 4. Ask **What if Amazon goes dark?** The answer names the four projects that reach Amazon and the
    route each one takes (Amazon Bedrock, Payflows, Supabase, Matomo Cloud), and the page switches to
    What breaks with Amazon chosen.
@@ -236,29 +247,35 @@ or another repository (314 of the 328 in the run timed in that path). Checked on
 
 Discovery needs the world: accounts, DNS, a model. The evidence does not. Every read a move folds in
 is a dated file in this repository. So the constructed example grows on your machine with no network,
-and the one key anything here asks for is a Mistral key, for the agent.
+and the one key anything here asks for is a model's key (Mistral's, Anthropic's or OpenAI's), for the
+agent and Ask.
 
 | You bring | You can run |
 |---|---|
 | A clone and [`uv`](https://docs.astral.sh/uv/) | The page and its three views. A graph of your own, grown from the constructed example one click at a time, and exported. The recorded run, replayed. The questions in the terminal. No key, no network. |
-| A Mistral key | The agent choosing the moves, on the page or in the terminal, and Ask, which answers questions about what is on screen. Only the calls to Mistral leave your machine. |
+| A Mistral, Anthropic or OpenAI key | The agent choosing the moves, and Ask, which answers questions about what is on screen. Only the calls to that provider leave your machine. In the terminal, the agent runs on a Mistral key. |
 | A network connection | A public GitHub owner or repository, or a domain of your own, as the lead. Repositories are downloaded from GitHub, and names are read from public DNS, as you follow them. No key. |
 | Your own accounts | New read-only reads of your Fly.io, Cloudflare and Vercel accounts, for the moves to follow |
 
 Everything below starts from the clone and the server of
 [the five-minute path](#try-it-in-five-minutes).
 
-**The key, in the shell.** The agent and Ask use Mistral's chat completions API, with
-`mistral-medium-latest` unless you name another. Besides the field on the page, the key can go in
-`MISTRAL_API_KEY`, in the shell that starts the server. To keep it off the screen and out of your
-shell's history, run this, paste the key and press Enter:
+**The key, in the shell.** The field on the page takes a Mistral, Anthropic or OpenAI key
+([which model each runs](#try-it-in-five-minutes)). A Mistral key can also go in `MISTRAL_API_KEY`, in
+the shell that starts the server; then the agent and Ask use Mistral's chat completions API, with
+`mistral-medium-latest` unless you name another. To keep it off the screen and out of your shell's
+history, run this, paste the key and press Enter:
 
 ```bash
 read -s MISTRAL_API_KEY && export MISTRAL_API_KEY
 ```
 
 The hosted copy runs `mistral-large-latest`, which gives fuller answers; to do the same, also run
-`export MISTRAL_MODEL=mistral-large-latest`. With no key, everything below still works except the
+`export MISTRAL_MODEL=mistral-large-latest`. `CLAUDE_MODEL` and `OPENAI_MODEL`, set the same way, name
+another model for a pasted Anthropic or OpenAI key. An OpenAI key is used on OpenAI's Responses API,
+with the model's reasoning at `low`; `OPENAI_REASONING` names another level. `gpt-6-luna` and `gpt-5.4`
+take `none`: on 11 December they made the same run in 14 to 21 seconds, and `gpt-6-luna` reached five
+of the six repositories in one run of three. With no key, everything below still works except the
 agent and Ask.
 
 **The page.** `http://127.0.0.1:8765/` shows the committed store in three views: What breaks, Where it runs, and
@@ -291,9 +308,9 @@ accounts and two public DNS reads. Every move reads files in this repository:
 The second example, Flanova, stops after one move. Its web app calls its API at a Scaleway address,
 and no move follows Scaleway yet.
 
-**With a Mistral key: let the agent choose.** With the key set as above, start Praxanto on `/me`
-from its domain, then choose **Let the agent choose**, or type **run**. `--agent-model <name>` on
-`serve.py` picks another Mistral model.
+**With a key: let the agent choose.** With a key pasted on the page, or a Mistral key set as above,
+start Praxanto on `/me` from its domain, then choose **Let the agent choose**, or type **run**.
+`--agent-model <name>` on `serve.py` picks another Mistral model.
 
 - **Each turn,** the model is shown the frontier and picks one entry, with a one-sentence reason. Code
   makes the move and its checks, as it does for Follow.
@@ -302,8 +319,9 @@ from its domain, then choose **Let the agent choose**, or type **run**. `--agent
   its reason and the tokens that turn used, and when the run started and stopped. **Stop the agent** stops it.
 - **The model has four tools and no shell:** the frontier, follow one entry, the trail to a name, and
   read-only Cypher on the graph.
-- **What reaches Mistral** is the frontier, evidence quoted from the files, and the graph's own
-  answers. The key is sent to `api.mistral.ai` only, and is never written down.
+- **What reaches the model's provider** (Mistral, Anthropic or OpenAI, whichever the key is from) is
+  the frontier, evidence quoted from the files, and the graph's own answers. The key is sent to that
+  provider only, and is never written down.
 
 The same loop runs in the terminal, on a store of its own:
 
@@ -419,7 +437,7 @@ wrong one is answered after a second, one at a time for the whole site) and `MIS
 |---|---|
 | [`docs/REFERENCE.md`](docs/REFERENCE.md) | The command line: every query, the graph's schema, the memory commands, how to rebuild the store |
 | [`lead/README.md`](lead/README.md) | Leads, the frontier and the moves |
-| [`lead/agent.py`](lead/agent.py) | The Mistral agent: its loop, its four tools and its budget |
+| [`lead/agent.py`](lead/agent.py) | The agent: its loop, its four tools and its budget, and the three providers a key can be from |
 | [`agent/stack-scout/SKILL.md`](agent/stack-scout/SKILL.md) | The instructions Claude Code followed in the recorded runs |
 | [`runs/`](runs/) | Three recorded runs: journal, log and write-up for each |
 | [`DEMO.md`](DEMO.md) | The three-minute run-through |
