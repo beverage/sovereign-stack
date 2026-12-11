@@ -327,6 +327,19 @@ class Disconnect(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_each_connector_says_what_it_found_and_not_only_how_many_moves(self) -> None:
+        iid, folder, store = self.start("github", "cloudflare", "aws", "fly", "vercel")
+        self.assertEqual({c["provider"]: c["found"] for c in inv.connectors(self.data, "judge", iid)},
+                         {p: "" for p in ("github", "cloudflare", "aws", "fly", "vercel")}, "nothing read yet")
+        grow(self.data, iid)
+        shelf = {c["provider"]: c for c in inv.connectors(self.data, "judge", iid)}
+        self.assertEqual(shelf["github"]["found"], "6 repositories scanned, 2 hostnames looked up")
+        self.assertEqual(shelf["cloudflare"]["found"], "1 zone, 13 DNS records")
+        self.assertEqual(shelf["aws"]["found"], "1 resource in us-east-1 and 1 global, 1 Bedrock inference profile in eu-west-3")
+        self.assertEqual(shelf["fly"]["found"], "5 apps on 8 machines in cdg, fra")
+        self.assertEqual(shelf["vercel"]["found"], "2 projects in cdg1")
+        self.assertEqual([shelf[p]["moves"] for p in ("aws", "fly", "vercel")], [1, 1, 1], "a whole account is one read")
+
     def test_disconnecting_undoes_what_grew_from_it(self) -> None:
         iid, folder, store = self.start("cloudflare", "github")
         grow(self.data, iid)

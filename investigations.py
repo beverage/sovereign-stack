@@ -246,10 +246,53 @@ def connectors(data: Path, owner: str, iid: str) -> list[dict]:
               ([("aws", "AWS", "simulated")] if "aws" in s else []) + \
               [(k, v["title"], "saved") for k, v in s.get("saved", {}).items()]
     entries = lead.read_journal(folder / "journal.jsonl") if (folder / "journal.jsonl").is_file() else []
-    grown = {k: len(_grown_from(entries, c)) for k, c in attached.items()}
+    grown = {k: _grown_from(entries, c) for k, c in attached.items()}
     return [{"provider": k, "title": title, "how": how, "label": s["label"], "attached": k in attached, **attached.get(k, {}),
-             **({"moves": grown[k]} if k in attached else {})}
+             **({"moves": len(grown[k]), "found": _found_by(folder, entries, grown[k])} if k in attached else {})}
             for k, title, how in offered]
+
+
+def _found_by(folder: Path, entries: list[dict], ids: set[str]) -> str:
+    """What a connector's moves added, in a few words: what its reads hold, and not how many moves it took, since a
+    whole account is one read and a GitHub owner is one move a repository. Empty when nothing has been read yet."""
+    moves = [m for m in lead.moves_of(entries) if m["id"] in ids]
+    out: list[str] = []
+    scanned = sum(1 for m in moves if m.get("move") == "scan-repo")
+    listed = sum(len(m.get("listed") or []) for m in moves if m.get("move") == "list-repos")
+    if listed and not scanned:
+        out.append(f"{_plural(listed, 'repository', 'repositories')} listed, none scanned yet")
+    elif scanned:
+        out.append(f"{_plural(scanned, 'repository', 'repositories')} scanned" + (f" of {listed}" if listed > scanned else ""))
+    hosts = sum(1 for m in moves if m.get("move") == "resolve-host")
+    if hosts:
+        out.append(f"{_plural(hosts, 'hostname', 'hostnames')} looked up")
+    for m in moves:
+        if m.get("move") != "read-account" or not m.get("snapshot"):
+            continue
+        try:
+            read = json.loads((folder / "reads" / "accounts" / m["snapshot"]).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        where = lambda regions: f" in {', '.join(sorted(regions))}" if regions else ""
+        if "zones" in read:  # Cloudflare
+            records = sum(len(z.get("records") or []) for z in read["zones"])
+            out.append(f"{_plural(len(read['zones']), 'zone', 'zones')}, {_plural(records, 'DNS record', 'DNS records')}" +
+                       (f", {_plural(len(read['pages']), 'Pages project', 'Pages projects')}" if read.get("pages") else ""))
+        if "resources" in read:  # AWS
+            glob = int(read.get("global_resources") or 0)
+            out.append(f"{_plural(len(read['resources']), 'resource', 'resources')}{where({r['region'] for r in read['resources'] if r.get('region')})}"
+                       + (f" and {glob} global" if glob else ""))
+            if read.get("profiles"):
+                out.append(f"{_plural(len(read['profiles']), 'Bedrock inference profile', 'Bedrock inference profiles')}"
+                           f"{where({p['region'] for p in read['profiles'] if p.get('region')})}")
+        if "apps" in read:  # Fly.io
+            machines = [x for a in read["apps"] for x in a.get("machines") or []]
+            out.append(f"{_plural(len(read['apps']), 'app', 'apps')} on {_plural(len(machines), 'machine', 'machines')}"
+                       f"{where({x['region'] for x in machines if x.get('region')})}")
+        if "projects" in read:  # Vercel: only the projects the move folded in
+            projects = [x for x in read["projects"] if "projects" not in m or x["name"] in m["projects"]]
+            out.append(f"{_plural(len(projects), 'project', 'projects')}{where({x['default_region'] for x in projects if x.get('default_region')})}")
+    return ", ".join(out)
 
 
 def _start_of(c: dict) -> str:

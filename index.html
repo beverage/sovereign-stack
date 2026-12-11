@@ -177,7 +177,7 @@
   .next .tag { font-weight: 400; font-size: 11px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
   .next .ok { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
   .next .plugs li { padding: 7px 0; }
-  .next .plug-off { margin-top: 3px; font-size: 12px; color: var(--text-2); }
+  .next .plug-off { margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--text-2); }
   .next .plug-off .link { font-weight: 500; color: var(--text-2); }
   .next .plug-off.asking { margin-top: 6px; color: var(--text); line-height: 1.45; }
   .next .plug-off.asking button:not(.link) { margin: 6px 8px 0 0; }
@@ -1161,8 +1161,9 @@ function draw(focus) {
     : unplug === c.provider ? `<div class="plug-off asking">Disconnecting ${esc(c.title)} undoes ${undoes(c.moves)}, and everything they found leaves the graph. ` +
       `Anything another connector also leads to goes back on the list.<br><button type="button" data-unplug-yes="${esc(c.provider)}"${stop ? ' disabled' : ''}>Disconnect and undo</button>` +
       `<button type="button" class="link" data-unplug-no>Keep it</button></div>`
-    : `<div class="plug-off"><button type="button" class="link" data-unplug="${esc(c.provider)}"${stop || connecting || unplugging ? ' disabled' : ''}>Disconnect</button>` +
-      (c.moves ? ` · ${c.moves} ${c.moves === 1 ? 'move' : 'moves'} made from it` : '') + '</div>';
+    // what it added, not how many moves: a whole account is one read, a GitHub owner one move a repository
+    : `<div class="plug-off"><span class="plug-found">${c.found ? esc(c.found) : 'Not read yet: its first move is in Next moves'}</span> · ` +
+      `<button type="button" class="link" data-unplug="${esc(c.provider)}"${stop || connecting || unplugging ? ' disabled' : ''}>Disconnect</button></div>`;
   const plug = c => `<li><div class="step"><span><b>${esc(c.title)}</b> <span class="tag">${c.how === 'saved' ? 'saved read' : 'simulated'}</span></span>` +
     (c.attached ? `<span class="ok" title="${esc(c.said)}">✓ ${esc(c.who || 'connected')}</span>` :
     `<button type="button" data-connect="${esc(c.provider)}"${stop || connecting || unplugging ? ' disabled' : ''}>${connecting === c.provider ? 'Connecting…' : 'Connect'}</button>`) +
