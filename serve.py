@@ -72,6 +72,7 @@ from lead import agent
 from lead.agent import BUDGET
 import map as map_page  # the data of Where it runs, not the built-in
 import sim
+import splash
 import users
 
 HERE = Path(__file__).resolve().parent
@@ -1436,6 +1437,15 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             else:
                 self.send(404, "text/plain; charset=utf-8", b"not here\n")
 
+        def welcome(self) -> None:
+            """GET /welcome: the splash page, drawn from the last good read of the store."""
+            where, facts = feeds["/map.json"].data(store), feeds["/blast.json"].data(store)
+            try:
+                totals = splash.counts(store)
+            except Exception:  # a store being written: the page says less, and still draws
+                totals = None
+            self.send(200, "text/html; charset=utf-8", splash.page(where, (facts or {}).get("questions", []), totals, lead=data is not None))
+
         def do_GET(self) -> None:
             url = urlsplit(self.path)
             if self.refused():
@@ -1447,6 +1457,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             elif ask_meta and url.path in ("/", "/index.html"):
                 page = (HERE / "index.template.html").read_text(encoding="utf-8")
                 self.send(200, "text/html; charset=utf-8", page.replace("</head>", ask_meta + "</head>", 1).encode("utf-8"))
+            elif url.path == "/welcome":  # the splash: the same map and questions the page itself draws, baked in
+                self.welcome()
             elif data is not None and url.path == "/new":
                 name = parse_qs(url.query).get("sim", [""])[0]
                 if name not in sim.names():
