@@ -73,6 +73,25 @@ class Facts(unittest.TestCase):
         self.assertIn("Amazon", ask.reaches(scope, "Amazn")["closest"])
         self.assertEqual([o["organisation"] for o in ask.organisations(scope)["organisations"]], ["Amazon", "Supabase, Inc."])
 
+    def test_a_lookup_gives_its_counts_and_every_project(self) -> None:
+        # a count the model says is one a lookup gave: with a list and no count, a model counts for itself, or says the
+        # length of a list that was cut short
+        many = {**FACTS, "repos": [f"p{n:02}" for n in range(20)], "workspaces": {"workspaces": [
+                    {"key": "big", "name": "Big", "label": "Big", "repos": [f"p{n:02}" for n in range(20)]}]},
+                "answers": {"Amazon": {"rows": [{"repo": f"p{n:02}", "chain": ["AWS"]} for n in range(18)]}}}
+        amazon = ask.reaches(ask.Scope(many, {}), "Amazon")
+        self.assertEqual((amazon["projects_that_reach_it_here"], len(amazon["projects_here"]), len(amazon["through"]), amazon["more_projects_not_listed"]),
+                         (18, 18, 18, 0))
+        listed = ask.organisations(ask.Scope(FACTS, {}))
+        self.assertEqual((listed["organisations_reached"], listed["incorporated_outside_the_eu"], listed["incorporated_in_the_eu"],
+                          listed["country_not_known_yet"]), (4, 3, 0, 1))
+        outside = ask.what_if(ask.Scope(FACTS, {}), outside_eu=True)  # ClickHouse, Inc. is in the graph, and no code reaches it
+        self.assertEqual((outside["organisations_dark"], outside["dark_and_reached_by_code_here_count"]), (4, 3))
+        self.assertEqual(outside["dark_and_reached_by_code_here"], ["Amazon", "Microsoft", "Supabase, Inc."])
+        self.assertEqual((outside["reach_none_of_them_count"], outside["incorporation_not_known_but_reached_here_count"]), (0, 1))
+        paris = ask.runs_in(ask.Scope(FACTS, {}, where=WHERE), "eu-west-3")
+        self.assertEqual((paris["found_there"], paris["no_region_written_for_count"]), (1, 1))
+
     def test_show_names_only_what_the_graph_holds_in_scope(self) -> None:
         scope = ask.Scope(FACTS, HERE)
         self.assertEqual(ask.check(scope, {"org": "amazon", "lens": "runs"}), ({"org": "Amazon", "lens": "runs"}, []))
@@ -172,6 +191,10 @@ class Questions(unittest.TestCase):
         done = ask.answer(Script(call("what_if", {"country": "US"}), words("2 of 2 projects reach a US company. That is 90 percent.")),
                           FACTS, "what if the US cut us off", {**HERE, "repo": ""})
         self.assertEqual(done["text"], "2 of 2 projects reach a US company.")
+        # a count a lookup gave is kept: one organisation reached here has no country recorded (Mystery)
+        done = ask.answer(Script(call("what_if", {"outside_eu": True}), words("1 organisation reached here has no country recorded. Another 9 do.")),
+                          FACTS, "what is outside the EU", {**HERE, "repo": ""})
+        self.assertEqual(done["text"], "1 organisation reached here has no country recorded.")
 
 
 class Turn(unittest.TestCase):
@@ -192,6 +215,11 @@ class Turn(unittest.TestCase):
         done = ask.answer(model, FACTS, "what if microsoft goes dark", HERE)
         self.assertIsNone(done["patch"])
         self.assertEqual(done["offer"]["label"], "Show for every workspace")
+
+    def test_a_list_a_model_wrote_is_shown_as_sentences(self) -> None:
+        done = ask.answer(Script(call("what_if", {"country": "US"}), words("- Both projects reach one.\n- **booking**: through Supabase.\n- billing: too.")),
+                          FACTS, "what if the US cut us off", {**HERE, "repo": ""})
+        self.assertEqual(done["text"], "Both projects reach one. booking: through Supabase. billing: too.")
 
     def test_the_words_obey_the_rules_code_can_check(self) -> None:
         done = ask.answer(Script(call("show", {"org": "Amazon"}), words("Your **sovereign** stack is safe.")), FACTS, "is it ok", HERE)

@@ -18,7 +18,7 @@ the page's workspace and project by code: the model names the subject, code supp
 reaches the graph from here. The model chooses what to show and says a sentence or two. It may state a number only as
 a tool returned it, and code drops a sentence with a number no tool returned. No move is made from here.
 
-Standard library only. The model is lead.agent's Mistral or Claude, or a stand-in in the tests.
+Standard library only. The model is lead.agent's Mistral, Claude or OpenAI, or a stand-in in the tests.
 """
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ SAID = 700           # characters of an answer
 VIEWS = {"breaks": "What breaks", "where": "Where it runs", "graph": "The graph itself"}
 LENSES = {"runs": "Runs in", "signs": "Sign with", "controls": "Controlled by"}
 KEYS = ("view", "ws", "repo", "org", "lens", "show", "dep")
+LISTED = 30  # the most names one tool result lists; the count beside them is of all of them
 
 SYSTEM = """You answer questions about a software stack's providers, on a page with three views of one graph:
 
@@ -288,7 +289,10 @@ def organisations(scope: Scope) -> dict:
             out.append({"organisation": org, "incorporated_in": code or "not known yet", "in_the_eu": (code in eu) if code else None,
                         "projects": projects[:12], "more_projects": max(0, len(projects) - 12),
                         "only_through_candidates": all(set(reachers(answer)[p]) <= cands.get(p, set()) for p in projects)})
-    return {"scope": scope.words(), "organisations": out,
+    return {"scope": scope.words(), "organisations_reached": len(out),
+            "incorporated_outside_the_eu": sum(o["in_the_eu"] is False for o in out),
+            "incorporated_in_the_eu": sum(o["in_the_eu"] is True for o in out),
+            "country_not_known_yet": sum(o["in_the_eu"] is None for o in out), "organisations": out,
             "note": "Every organisation code in scope reaches, with its country of incorporation: answer from the whole list."}
 
 
@@ -310,8 +314,9 @@ def reaches(scope: Scope, name: str) -> dict:
             elsewhere.append(w["label"])
     in_ws = sorted(set(by) & in_scope(data, scope.ws, "")) if scope.repo else here
     cands = candidate_only(answer)
-    return {"organisation": org, "reached_here": bool(here), "projects_here": here[:12],
-            "through": {p: marked(by[p], cands.get(p, set())) for p in here[:12]},
+    return {"organisation": org, "reached_here": bool(here), "projects_that_reach_it_here": len(here), "projects_here": here[:LISTED],
+            "more_projects_not_listed": max(0, len(here) - LISTED),
+            "through": {p: marked(by[p], cands.get(p, set())) for p in here[:LISTED]},
             "reached_in_this_workspace_by_other_projects": [p for p in in_ws if p not in here][:8] if scope.repo else [],
             "other_workspaces_that_reach_it": elsewhere}
 
@@ -362,11 +367,14 @@ def what_if(scope: Scope, organisations=None, country: str = "", outside_eu: boo
             if project in here:
                 hit.setdefault(project, {})[o] = marked(via, cands.get(project, set()))
     unknown_here = sorted(o for o in unknown if set(reachers((data.get("answers") or {}).get(o) or {})) & here)
-    return {"asked": asked, "dark": dark[:30], "not_in_graph": not_in_graph,
+    reached_here = sorted({o for via in hit.values() for o in via})
+    return {"asked": asked, "organisations_dark": len(dark), "dark": dark[:LISTED], "not_in_graph": not_in_graph,
+            "dark_and_reached_by_code_here": reached_here[:LISTED], "dark_and_reached_by_code_here_count": len(reached_here),
             "projects_in_scope": len(here), "projects_reached": len(hit),
             "reached": {p: hit[p] for p in sorted(hit)[:15]},
-            "reach_none_of_them": sorted(here - set(hit))[:20],
+            "reach_none_of_them": sorted(here - set(hit))[:20], "reach_none_of_them_count": len(here - set(hit)),
             "incorporation_not_known_but_reached_here": unknown_here,
+            "incorporation_not_known_but_reached_here_count": len(unknown_here),
             "note": "A project that reaches none of them reaches none that the scan has found so far."}
 
 
@@ -388,8 +396,8 @@ def runs_in(scope: Scope, place: str) -> dict:
             found.append({"service": a.get("service"), "project": a.get("repo"), "region": a.get("code"),
                           "place": a.get("place") or a.get("label"), "evidence": a.get("evidence"), "basis": a.get("basis")})
     unplaced = sorted({a.get("service") for a in where.get("assets") or [] if a.get("repo") in here and not a.get("code") and not a.get("place")} - {None})
-    return {"place": place, "runs_there": found[:15], "more": max(0, len(found) - 15),
-            "no_region_written_for": unplaced[:15],
+    return {"place": place, "found_there": len(found), "runs_there": found[:15], "more": max(0, len(found) - 15),
+            "no_region_written_for": unplaced[:15], "no_region_written_for_count": len(unplaced),
             "note": "Only what the code, its config or its documents write down; a service with no region written is not placed."}
 
 
@@ -480,7 +488,7 @@ NUMBER = re.compile(r"(?<![\w-])\d+(?:[.,]\d+)?(?![\w-])")
 
 def checked_numbers(text: str, said: str) -> str:
     """Only the numbers a tool returned (or the question or the scope said): a sentence with a number in digits that
-    none did is dropped."""
+    none did is dropped. So each lookup gives the count of what it lists; a model left to count says its own."""
     known = set(NUMBER.findall(said))
     sentences = re.split(r"(?<=[.!?])\s+", text)
     kept = [x for x in sentences if set(NUMBER.findall(x)) <= known]  # digits only: a count in words is the model's own
@@ -666,7 +674,9 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
         ok, refused = check(scope, {"org": asked_about})                # bright, whether or not the model asked for it
         if ok and not refused and ok["org"] != scope.org:
             shown = ok
-    text = within(checked_numbers(re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", text or "")).strip(), said), SAID)
+    text = re.sub(r"\s+", " ", re.sub(r"\*\*|__|`", "", text or "")).strip()
+    text = re.sub(r"(?<=[.:;!?]) [-•*] (?=\S)", " ", re.sub(r"^[-•*] ", "", text))  # a list's marks, where a model wrote one: the words stay
+    text = within(checked_numbers(text, said), SAID)
     if not text or re.search(r"\bsovereign", text, re.IGNORECASE):  # a product rule the model was told; code keeps it
         text = "The view shows the answer." if shown else "There is no answer to show for that here."
     return {"text": text, "patch": shown, "offer": offer(scope, asked_about, shown) if asked_about else None,
