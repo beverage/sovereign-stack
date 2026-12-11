@@ -510,6 +510,11 @@
   #ask[data-open="true"] { max-height: min(68vh, 600px); box-shadow: 0 -14px 28px -18px rgb(0 0 0 / .55); }
   :root[data-theme="light"] #ask[data-open="true"] { box-shadow: 0 -14px 28px -18px rgb(0 0 0 / .22); }
   #ask[data-open="false"] .ask-head, #ask[data-open="false"] .ask-log { display: none; }
+  /* while it sweeps: what does not fit leaves over the top edge, so the box at the foot never moves */
+  #ask.moving { overflow: hidden; justify-content: flex-end; }
+  #ask.moving .ask-head, #ask.moving .ask-form { flex-shrink: 0; }
+  #ask.folding .ask-head { display: flex; }
+  #ask.folding .ask-log { display: block; }
   body.asking #b-panel, body.asking #w-panel, body.asking #g-panel { padding-bottom: calc(var(--ask-h, 0px) + 16px); }
   .ask-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px 20px; border-bottom: 1px solid var(--line); }
   .ask-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
@@ -3508,8 +3513,25 @@ const bottom = () => requestAnimationFrame(() => { log.scrollTop = log.scrollHei
 const measure = () => requestAnimationFrame(() => {
   const narrow = matchMedia('(max-width: 899px)').matches, folded = dock.dataset.open !== 'true';
   if (folded || narrow) document.body.style.setProperty('--ask-h', (folded ? dock.offsetHeight : form.offsetHeight + 1) + 'px'); });
-const setOpen = open => { dock.dataset.open = open; fold.setAttribute('aria-expanded', open); openBtn.setAttribute('aria-expanded', open);
+const state = open => { dock.dataset.open = open; fold.setAttribute('aria-expanded', open); openBtn.setAttribute('aria-expanded', open);
   draw(); measure(); if (open) bottom(); };
+// it sweeps up as it opens and down as it folds: the height moves, the box stays put at the foot; folding keeps the
+// conversation in view until it is gone. With reduced motion it simply changes.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let sweep = null;
+const setOpen = open => {
+  const from = dock.offsetHeight;  // before letting go of a sweep, so turning back starts where it is
+  if (sweep) { sweep.cancel(); sweep = null; dock.classList.remove('moving', 'folding'); }
+  if (open === (dock.dataset.open === 'true') || dock.hidden || still.matches || !dock.animate) return state(open);
+  state(open);
+  const to = dock.offsetHeight;
+  dock.classList.add('moving'); if (!open) dock.classList.add('folding');
+  sweep = dock.animate([{ height: from + 'px' }, { height: to + 'px' }],
+    { duration: open ? 260 : 210, easing: open ? 'cubic-bezier(.2, .8, .2, 1)' : 'cubic-bezier(.4, 0, .7, .2)' });
+  if (open) log.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 70, easing: 'ease-out', fill: 'backwards' });
+  const done = sweep;
+  done.onfinish = () => { if (sweep !== done) return; sweep = null; dock.classList.remove('moving', 'folding'); measure(); };
+};
 
 // What an answer set: merged over the link as it is and pushed, so Back undoes it. Widening is said by code.
 const apply = (t, patch) => {
