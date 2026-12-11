@@ -2317,6 +2317,10 @@ const heldHere = h => h.kind === 'inference profile' ? `asked for in ${h.asked_i
   : h.rel === 'STORES_IN' ? (h.volumes ? `${h.volumes} ${h.volumes === 1 ? 'volume' : 'volumes'} here` : 'stores data here')
   : h.machines ? `${h.machines} ${h.machines === 1 ? 'machine' : 'machines'} here` : 'runs here';
 const heldJoin = h => h.repos.length ? `The read joins it to ${both(h.repos)}.` : 'No file in the scanned code names it.';
+// The projects at a pin: those whose code puts the dependency here, and those only an account read puts here (n.ran),
+// such as an app whose deploy config names one region while the account runs a machine of it in another.
+const projectsSaid = n => { const k = n.repos.length + n.ran.length;
+  return `${k} ${k === 1 ? 'project' : 'projects'}` + (n.ran.length ? `, ${n.ran.length === k ? (k === 1 ? 'only' : 'all only') : n.ran.length + ' only'} in an account` : ''); };
 function build() {
   const by = new Map();
   for (const a of D.assets) {
@@ -2348,6 +2352,7 @@ function build() {
     n.located = !!(n.place && D.places[n.place]);
     n.sure = n.assets.some(a => a.confidence === 'high') || n.held.length > 0;  // an account read says where it is
     n.onlyHeld = !n.assets.length && n.held.length > 0;
+    n.ran = [...new Set(n.held.flatMap(h => h.repos))].filter(r => !n.repos.includes(r) && (!state.repo || r === state.repo) && inWs(r)).sort();
     n.direct = chains.find(c => c.hops === 0) || null;
     n.through = chains.filter(c => c.hops > 0);
   }
@@ -2355,7 +2360,7 @@ function build() {
 }
 // what a pin is called when it is reached by keyboard: the dependency, where the code says it runs, and for how many projects
 const said = n => `${n.service}, ${n.located ? 'runs in ' + n.code + (n.place ? ', ' + n.place : '') : 'no region in the code'}, ` +
-  [n.repos.length ? `${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}` : '', n.zones.length ? 'named in the zone ' + zonesSaid(n) : '',
+  [n.repos.length || n.ran.length ? projectsSaid(n) : '', n.zones.length ? 'named in the zone ' + zonesSaid(n) : '',
    n.held.length ? 'held in ' + accountsSaid(n) : ''].filter(Boolean).join(', ');
 function nodeClass(n, lens = state.lens) {
   if (lens === 'runs') return n.located ? cls(D.places[n.place].country) : 'unk';
@@ -2407,8 +2412,9 @@ function dnsSaid(d, n) {
   if (d.holders.length) return `answers from an address ${d.holders.join(', ')} holds, per the registry. That says whose address it is, not where the machine stands.`;
   return 'gave no answer that names a provider.';
 }
-// Every project reaches it only through a candidate: a provider only the documents name for a setting.
-const onlyCandidate = n => n.repos.every(r => { const u = D.uses[r + '|' + n.service]; return u && u.confirmed === 0; });
+// Every project reaches it only through a candidate: a provider only the documents name for a setting. A pin no
+// project's code puts there (an account read, a zone) is not a candidate.
+const onlyCandidate = n => n.repos.length > 0 && n.repos.every(r => { const u = D.uses[r + '|' + n.service]; return u && u.confirmed === 0; });
 // A region is written for the route where the code calls a service itself. The same service can also be
 // reached behind another one (a gateway in front of a model host), and that route's region is not written.
 // A hop read from the very line the region was read from is the same route, not another one.
@@ -2472,7 +2478,7 @@ function drawLand() {
   }).join('');
   $('#w-land').innerHTML = `<path class="land" d="${path(D.world.other)}"/><path class="land eu" d="${path(D.world.eu)}"/>`;
 }
-const radius = n => 4.6 + 1.7 * Math.sqrt(n.repos.length);
+const radius = n => 4.6 + 1.7 * Math.sqrt(n.repos.length + n.ran.length);
 function layout() {
   // located nodes sit on their place, stacked downwards when several share it; the rest sit on the shelf
   const groups = new Map(), shelf = [];
@@ -2573,8 +2579,8 @@ function render(animate) {
   $('#w-dock').innerHTML = dock;
 
   // pins. Their names, where two places are near, are moved down until they are clear of each other; the pin stays on its place
-  const tail = n => ` · ${n.code}` + (n.repos.length || !n.held.length ? ` · ${n.repos.length} ${n.repos.length === 1 ? 'project' : 'projects'}` : '') +
-      (n.held.length ? ' · in an account' : '') + `${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`,
+  const tail = n => ` · ${n.code}` + (n.repos.length || n.ran.length || !n.held.length ? ` · ${projectsSaid(n)}` : '') +
+      (n.held.length && !n.ran.length ? ' · in an account' : '') + `${behindOthers(n).length ? ' · direct route only' : ''}${onlyCandidate(n) ? ' · a candidate' : ''}`,
     taken = shelf.length ? [{ x0: -1e9, x1: 1e9, y0: shelfTop(), y1: 1e9 }] : [];
   const clear = b => !taken.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
   if (close) for (const n of nodes.filter(n => n.located).sort((a, b) => a.y - b.y || a.x - b.x)) {
@@ -2761,6 +2767,14 @@ function detail() {
       h += '</li>';
     }
     if (n.repos.length) h += '</ul>';
+    // a project only the account puts here: where its own code puts the dependency instead, and what the account holds here
+    if (n.ran.length) h += `<h3>Only in a connected account</h3><ul>` + n.ran.map(repo => {
+      const coded = D.assets.filter(x => x.repo === repo && x.service === n.service && x.code);
+      const codes = [...new Set(coded.map(x => x.code))];
+      return `<li><b>${esc(repo)}</b>: ` + (codes.length ? `its code puts ${esc(n.service)} in ${esc(both(codes))}, not here` : `its code names no region for ${esc(n.service)}`) +
+        '. ' + n.held.filter(x => x.repos.includes(repo)).map(x => `The ${esc(x.provider)} account ${esc(x.org)} holds ${esc(HELD_KIND[x.kind] || x.kind)}, ${esc(x.name)}: ${esc(heldHere(x))}.`).join(' ') +
+        coded.map(x => `<div class="ev">${esc(x.evidence)}: ${esc(x.text)}</div>`).join('') + '</li>';
+    }).join('') + '</ul><p class="hint">Where the code and the account differ, the account says what ran when it was read; the code says what is asked for.</p>';
     if (n.direct) {
       h += '<h3>Sign with</h3>' + `<p>${esc(signTarget(n.direct.op).name)} (${esc(country(signCountry(n.direct.op)))})</p>`;
       h += '<h3>Controlled by</h3>' + orgFacts(n.direct.top);
@@ -2775,7 +2789,7 @@ function detail() {
     h += `<h2>${esc(t.name)}</h2>` + (t.role === 'names' ? `<p>IANA's root zone database names it as the manager of ${esc(t.name.split(' · ')[0])}. A name under ${t.name.split(' · ')[0].includes(' ') ? 'these endings' : 'this ending'} resolves only while its registry runs.</p>` : '') +
       orgFacts(t.org) + across([t.org]) + '<h3>Reached from</h3><ul>';
     for (const r of drawn.arcs.filter(r => r.target.key === a.target))
-      h += `<li>${esc(r.node.service)}${r.node.code ? ' (' + esc(r.node.code) + ')' : ''}: ${r.node.repos.length} ${r.node.repos.length === 1 ? 'project' : 'projects'}${r.kind === 'through' ? ', through ' + esc(r.chain.via.slice(1).join(' → ') || 'a hidden hop') : ''}</li>`;
+      h += `<li>${esc(r.node.service)}${r.node.code ? ' (' + esc(r.node.code) + ')' : ''}: ${esc(projectsSaid(r.node))}${r.kind === 'through' ? ', through ' + esc(r.chain.via.slice(1).join(' → ') || 'a hidden hop') : ''}</li>`;
     h += '</ul>';
   }
   box.innerHTML = h;
@@ -2862,6 +2876,7 @@ function panel() {
   };
   $('#w-table').innerHTML = '<table><tr><th>Dependency</th><th>Projects</th><th>Runs in</th><th>Sign with</th><th>Controlled by</th><th>Named under</th></tr>' +
     nodes.map(n => `<tr><td>${esc(n.service)}</td><td>${[n.repos.length || !(n.zones.length || n.held.length) ? String(n.repos.length) : 'none in the code',
+      n.ran.length ? `${n.repos.length ? n.ran.length + ' more ' : ''}only in an account: ${esc(both(n.ran))}` : '',
       n.zones.length ? 'the zone ' + esc(zonesSaid(n)) : '',
       n.held.length ? 'held in ' + esc(accountsSaid(n)) + ': ' + esc(both([...new Set(n.held.map(h => h.name))])) : ''].filter(Boolean).join('; ')}</td><td>${cell(n, 'runs')}</td><td>${cell(n, 'signs')}</td><td>${cell(n, 'controls')}</td><td>${cell(n, 'names')}</td></tr>`).join('') + '</table>';
   detail();

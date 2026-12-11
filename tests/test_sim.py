@@ -246,6 +246,23 @@ class Workspace(unittest.TestCase):
         self.assertTrue(any(h["provider"] == "Fly.io" for h in held), "the saved Fly.io read's machines are drawn too")
         self.assertLessEqual({"AWS", "Amazon Bedrock"}, chains)
 
+    def test_a_region_only_the_account_names_is_joined_to_its_project(self) -> None:
+        # The page counts a project at a pin when the read joins it there and its code does not put it there (n.ran):
+        # the gateway's fly.toml names cdg, and the Fly.io read also runs a machine of it in fra.
+        conn = relate.connect(str(self.store), read_only=True)
+        try:
+            held = [dict(r) for r in conn.execute(map_page.HELD)]
+            coded = {(a["repo"], a["service"], a["code"]) for a in map(dict, conn.execute(map_page.ASSETS)) if a["code"]}
+        finally:
+            conn.close()
+        only = sorted({(r, h["service"], h["code"]) for h in held for r in h["repos"] if (r, h["service"], h["code"]) not in coded})
+        self.assertIn(("praxanto-gateway", "Fly.io", "fra"), only)
+        self.assertIn(("praxanto-gateway", "Fly.io", "cdg"), coded)
+        self.assertNotIn(("praxanto-billing", "Fly.io", "fra"), only, "billing's fly.toml names fra itself")
+        self.assertEqual([x for x in only if x[1] == "Amazon Bedrock"],
+                         [("praxanto-assistant", "Amazon Bedrock", c) for c in ("eu-central-1", "eu-north-1", "eu-south-1", "eu-south-2", "eu-west-1")],
+                         "the profile may serve the assistant in five regions its code does not name")
+
     def test_an_account_read_alone_is_drawn_before_any_code(self) -> None:
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
