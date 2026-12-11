@@ -370,7 +370,8 @@
   #g-tip { position: fixed; z-index: 8; pointer-events: none; max-width: 280px; padding: 6px 9px; border-radius: 7px; background: var(--panel); border: 1px solid var(--line);
            font-size: 12px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
   #g-tip span { color: var(--text-2); } #g-tip[hidden] { display: none; }
-  #v-where .land { fill: var(--land); stroke: var(--coast); stroke-width: .6; vector-effect: non-scaling-stroke; }
+  #v-where .land { fill: var(--land); }
+  #v-where .coast { fill: none; stroke: var(--coast); stroke-width: .6; vector-effect: non-scaling-stroke; }
   #v-where .land.eu { fill: var(--land-eu); }
   #v-where .eu { --c: var(--eu); }
   #v-where .out { --c: var(--out); }
@@ -2218,9 +2219,15 @@ const wsLabel = key => (WS.workspaces.find(w => w.key === key) || { label: 'no w
 const inWs = repo => !state.ws || wsOf(repo) === state.ws;
 let W = 0, H = 0, nodes = [], drawn = { arcs: [], targets: new Map() };
 
-// Natural Earth projection (the polynomial of Šavrič et al.), centred on the Atlantic.
-function proj(lon, lat) {
-  const l = ((lon - L0 + 540) % 360 - 180) * RAD, p = lat * RAD, p2 = p * p, p4 = p2 * p2;
+// Natural Earth projection (the polynomial of Šavrič et al.), centred on the Atlantic. The seam is not opposite the
+// centre (170°E, through Chukotka and New Zealand) but in the Bering Strait, at 168.4°W, the one meridian the outlines
+// leave clear: what lies between is drawn on past the east edge, so the map runs 158.4° west of its centre and 201.6° east.
+const EAST = 21.6, SEAM = L0 + EAST - 180;
+const fromCentre = lon => (lon - L0 + 540 - EAST) % 360 - 180 + EAST;  // degrees east of the centre, as drawn
+const proj = (lon, lat) => projFromCentre(fromCentre(lon), lat);
+// d degrees east of the map's centre, from -158.4 at the left edge to 201.6 at the right: the seam keeps its side.
+function projFromCentre(d, lat) {
+  const l = d * RAD, p = lat * RAD, p2 = p * p, p4 = p2 * p2;
   return [l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4))),
           -p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)))];
 }
@@ -2284,7 +2291,8 @@ function worldBox() {
   const b = [-126, 0, 106, 74];
   for (const n of nodes) for (const lens of ['signs', 'controls', 'names']) for (const r of routes(n, lens)) {
     const p = D.places[r.target.place]; if (!p) continue;
-    b[0] = Math.min(b[0], p.lon - 8); b[1] = Math.min(b[1], p.lat - 4); b[2] = Math.max(b[2], p.lon + 8); b[3] = Math.max(b[3], p.lat + 4);
+    const lon = p.lon < SEAM ? p.lon + 360 : p.lon;  // west of the seam is drawn past the east edge
+    b[0] = Math.min(b[0], lon - 8); b[1] = Math.min(b[1], p.lat - 4); b[2] = Math.max(b[2], lon + 8); b[3] = Math.max(b[3], p.lat + 4);
   }
   return b;
 }
@@ -2497,17 +2505,45 @@ function marks() {
 const tallest = {};
 
 // ---- drawing
+// An outline is drawn unbroken across 180°, as Russia's and Fiji's are. Should one ever cross the seam (another
+// outline file), it is cut there and each side is closed down the seam, never by a straight line across the land.
+// Points made by the cut are marked, so the coast line skips the stretch that runs down the seam.
+function seamPieces(r) {
+  const ring = [], lo = EAST - 180, hi = EAST + 180;
+  for (let i = 0; i < r.length; i += 2) {
+    let d = fromCentre(r[i]);
+    if (ring.length) d += Math.round((ring[ring.length - 1][0] - d) / 360) * 360;  // one side of the seam, unbroken
+    ring.push([d, r[i + 1]]);
+  }
+  const ds = ring.map(p => p[0]);
+  if (Math.min(...ds) >= lo && Math.max(...ds) <= hi) return [ring];
+  const cut = (pts, keep, edge) => {  // keep the part on one side of a meridian (Sutherland–Hodgman)
+    const out = [];
+    pts.forEach((b, i) => {
+      const a = pts[(i + pts.length - 1) % pts.length];
+      if (keep(a[0]) !== keep(b[0])) out.push([edge, a[1] + (b[1] - a[1]) * (edge - a[0]) / (b[0] - a[0]), true]);
+      if (keep(b[0])) out.push(b);
+    });
+    return out;
+  };
+  // what lies past one edge comes back in at the other
+  return [-360, 0, 360].map(k => cut(cut(ring.map(([d, lat]) => [d + k, lat]), d => d >= lo, lo), d => d <= hi, hi))
+    .filter(piece => piece.length > 2);
+}
 function drawLand() {
-  const path = rings => rings.map(r => {
-    let d = '', prev = null;
-    for (let i = 0; i < r.length; i += 2) {
-      const [x, y] = proj(r[i], r[i + 1]);
-      d += (prev === null || Math.abs(x - prev) > 2 ? 'M' : 'L') + x.toFixed(4) + ',' + y.toFixed(4);
-      prev = x;
+  const xy = ([d, lat]) => projFromCentre(d, lat).map(v => v.toFixed(4)).join(',');
+  const fill = pieces => pieces.map(p => 'M' + p.map(xy).join('L') + 'Z').join('');
+  const coast = pieces => pieces.map(p => {
+    let d = 'M' + xy(p[0]);
+    for (let i = 1; i <= p.length; i++) {
+      const a = p[i - 1], b = p[i % p.length];
+      d += (a[2] && b[2] && a[0] === b[0] ? 'M' : 'L') + xy(b);
     }
     return d;
   }).join('');
-  $('#w-land').innerHTML = `<path class="land" d="${path(D.world.other)}"/><path class="land eu" d="${path(D.world.eu)}"/>`;
+  const other = D.world.other.flatMap(seamPieces), eu = D.world.eu.flatMap(seamPieces);
+  $('#w-land').innerHTML = `<path class="land" d="${fill(other)}"/><path class="land eu" d="${fill(eu)}"/>` +
+    `<path class="coast" d="${coast(other.concat(eu))}"/>`;
 }
 const radius = n => 4.6 + 1.7 * Math.sqrt(n.repos.length + n.ran.length);
 function layout() {
