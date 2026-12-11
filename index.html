@@ -3612,9 +3612,13 @@ const ask = text => {
 const grow = () => { q.style.height = ''; if (q.value && q.scrollHeight) q.style.height = q.scrollHeight + 'px'; send.disabled = !q.value.trim(); measure(); };
 q.addEventListener('input', grow);
 q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(q.value); } });
-q.addEventListener('focus', () => { if (!turns.length) setOpen(true); });
+// with nothing asked yet, reaching the box shows what to ask; giving focus back after a fold does not
+let refocusing = false;
+const back = () => { refocusing = true; q.focus(); refocusing = false; };
+q.addEventListener('focus', () => { if (!turns.length && !refocusing) setOpen(true); });
+q.addEventListener('click', () => { if (!turns.length && dock.dataset.open !== 'true') setOpen(true); });
 form.addEventListener('submit', e => { e.preventDefault(); ask(q.value); });
-fold.addEventListener('click', () => { setOpen(false); q.focus(); });
+fold.addEventListener('click', () => { setOpen(false); back(); });
 openBtn.addEventListener('click', () => setOpen(true));
 clear.addEventListener('click', () => { if (busy) return; turns = []; keep(); setOpen(true); q.focus(); });
 log.addEventListener('click', e => {
@@ -3625,7 +3629,7 @@ log.addEventListener('click', e => {
   if (retry && !busy) { const t = turns[+retry.dataset.retry]; t.retried = t.tried; run(t, t.retry); }
 });
 // Escape folds the conversation; / reaches the box from anywhere that is not typing
-dock.addEventListener('keydown', e => { if (e.key === 'Escape' && dock.dataset.open === 'true') { e.stopPropagation(); setOpen(false); q.focus(); } });
+dock.addEventListener('keydown', e => { if (e.key === 'Escape' && dock.dataset.open === 'true') { e.stopPropagation(); setOpen(false); back(); } });
 document.addEventListener('keydown', e => { if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /input|textarea|select/i.test(e.target.tagName) || e.target.isContentEditable) return;
   e.preventDefault(); q.focus(); });
 addEventListener('hashchange', () => { scopeLine(); if (dock.dataset.open === 'true') draw(); });
