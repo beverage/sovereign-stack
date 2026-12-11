@@ -3774,9 +3774,14 @@ const show = () => {
   if (on === !dock.hidden) return;
   dock.hidden = !on; document.body.classList.toggle('asking', on);
   if (on) { scopeLine(); setOpen(false); measure(); }
-  if (GROW) { q.placeholder = 'Ask about what is on screen, or type run'; q.setAttribute('aria-label', 'Ask about what is on screen, or type run'); }
 };
-show(); keyLabel();
+// "run" is offered only while there is a move on the frontier for the agent to make, and says what it does: short
+// enough for the narrowest box, with the whole sentence for a screen reader
+const hint = () => { const can = !!(GROW && GROW.moves().length);
+  const h = can ? 'Ask, or type run to start the agent' : 'Ask about what is on screen';
+  if (q.placeholder !== h) { q.placeholder = h; q.setAttribute('aria-label', can ? 'Ask about what is on screen, or type run to start the agent' : h); } };
+show(); keyLabel(); hint();
+if (GROW) { addEventListener('grow:run', hint); addEventListener('shell:poke', hint); }
 addEventListener('key:changed', () => { show(); keyLabel(); });
 addEventListener('load', () => { scopeLine(); measure(); });
 })();
