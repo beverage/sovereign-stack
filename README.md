@@ -172,7 +172,7 @@ Beside the code graph, as nodes in the same store:
 - **Coverage.** Per workspace, each hosted service is read, read in part, or not read. The unread ones
   are ranked by how much of your code rests on them: that list is where to connect next.
 
-The committed store, `stack.rl`: 5,988 nodes, 18,614 relationships, 24 repositories in four workspaces
+The committed store, `stack.rl`: 5,988 nodes, 18,615 relationships, 24 repositories in four workspaces
 (15 real, 9 in two constructed examples), 53 organisations.
 
 ## Why a graph, and why Relate
