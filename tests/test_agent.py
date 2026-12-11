@@ -204,6 +204,14 @@ class Wire(Investigation):
             self.assertEqual(done["moves"], 0)
 
 
+    def test_a_visitors_refused_key_is_marked_so_the_page_offers_another(self) -> None:
+        FakeMistral.status = 401
+        done = agent.run(self.store, agent.Mistral("test-key-123", url=self.url, theirs=True), self.world)
+        self.assertTrue(done["key_refused"])
+        self.assertIn("refused your key", done["ended"])
+        FakeMistral.seen = []
+        self.assertFalse(agent.run(self.store, agent.Mistral("test-key-123", url=self.url), self.world)["key_refused"])
+
     def test_a_call_that_stalls_is_sent_again_once_then_said_in_words(self) -> None:
         model = agent.Mistral("test-key-123", url=self.url, timeout=0.3)
         FakeMistral.stall = 1

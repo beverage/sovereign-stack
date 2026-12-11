@@ -401,6 +401,21 @@ class OverHTTP(unittest.TestCase):
         self.assertIn(b'<meta name="bring-key"', page)
         self.assertNotIn(b'<meta name="ask"', page)  # the dock shows only while a key is kept in the tab
 
+    def test_a_refused_key_is_said_so_the_page_can_take_another(self) -> None:
+        class Refusing:
+            name = "refusing"
+
+            def chat(self, messages, tools):
+                raise lead.KeyRefused("Mistral refused your key (401): paste another, or forget it")
+        self.serve({"mistral": None, "claude": None, "default": None}, lambda k: Refusing())
+        status, body = self.post({"question": "what breaks?"}, key="VisitorKey0123456789abcdefABCDEF")
+        self.assertEqual((status, body["key"]), (502, "refused"))
+        self.assertIn("paste another", body["failed"])
+        status, body = self.post({"question": "q"}, key="short")
+        self.assertEqual((status, body["key"]), (400, "refused"))
+        self.serve({"mistral": lambda: Failing(), "claude": None, "default": "mistral"})
+        self.assertNotIn("key", self.post({"question": "what breaks?"})[1])  # a model that did not answer is not a key
+
     def test_off_without_a_key(self) -> None:
         self.serve({"mistral": None, "claude": None, "default": None})
         self.assertEqual(self.post({"question": "q"})[0], 409)

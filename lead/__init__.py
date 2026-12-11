@@ -60,6 +60,10 @@ class Refused(Exception):
     """A move the checks did not let through. The message says why."""
 
 
+class KeyRefused(Refused):
+    """Mistral refused the key a visitor pasted: the page offers a field for another."""
+
+
 # ---- what is on disk
 
 def shown(path: Path) -> str:

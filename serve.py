@@ -382,6 +382,8 @@ class Room:
             try:
                 done = agent.run(store, model, world, budget=budget, follow=move, say=said, stop=lambda: self.stopping)
                 ended = done["ended"]
+                if done.get("key_refused"):
+                    self.agent["key_refused"] = True  # the page offers a field for another key
             except Exception as error:  # a fault in the loop: said on the page, and the investigation stays as it is
                 ended = f"the agent stopped on an error ({type(error).__name__}: {error})"
             self.agent.update(running=False, ended=ended)
@@ -1216,7 +1218,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             key = self.their_key()
             if key == "":
-                answer(400, {"refused": "That is not the shape of a Mistral key: paste it again, or forget it."})
+                answer(400, {"refused": "That is not the shape of a Mistral key: paste another, or forget it.", "key": "refused"})
                 return
             makers = dict(askers, mistral=(lambda: visitor_model(key)) if key else askers["mistral"])
             choice = body.get("model") if body.get("model") in ("mistral", "claude") else "mistral" if key else askers["default"]
@@ -1264,7 +1266,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             except lead.Refused as why:
                 print(f"{datetime.datetime.now():%H:%M:%S}  {label_}: a question went unanswered: {why}", file=sys.stderr, flush=True)
-                answer(502, {"failed": str(why), "by": by, "retry_with": other})
+                answer(502, {"failed": str(why), "by": by, "retry_with": other,
+                             **({"key": "refused"} if isinstance(why, lead.KeyRefused) else {})})
                 return
             print(f"{datetime.datetime.now():%H:%M:%S}  {label_}: answered a question: {by}, {done['tokens']} tokens"
                   + (f", showed {done['patch']}" if done["patch"] else ""), flush=True)
@@ -1288,7 +1291,7 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
                 return
             key = self.their_key()
             if key == "":
-                answer(400, {"refused": "That is not the shape of a Mistral key: paste it again, or forget it."})
+                answer(400, {"refused": "That is not the shape of a Mistral key: paste another, or forget it.", "key": "refused"})
                 return
             if agent_model is None and not key:
                 answer(409, {"refused": agent_off})

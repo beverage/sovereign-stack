@@ -518,11 +518,25 @@
   body.asking #b-panel, body.asking #w-panel, body.asking #g-panel { padding-bottom: calc(var(--ask-h, 0px) + 16px); }
   .ask-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px 20px; border-bottom: 1px solid var(--line); }
   .ask-head h2 { margin: 0; font-size: 13px; font-weight: 650; }
-  .ask-by { color: var(--text-2); font-size: 12px; }
+  .ask-by { color: var(--text-2); font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ask-grow { flex: 1; }
   .ask-clear { font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 0; padding: 4px 2px; cursor: pointer; text-underline-offset: 2px; }
   .ask-clear:hover { color: var(--text); text-decoration: underline; }
   .ask-clear[hidden] { display: none; }
+  /* your own key: a quiet button in the head, and a row under it to paste, replace or forget one */
+  .ask-key { flex: none; white-space: nowrap; font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 0; padding: 4px 2px; cursor: pointer; text-underline-offset: 2px; }
+  .ask-key:hover, .ask-key[aria-expanded="true"] { color: var(--text); text-decoration: underline; }
+  .ask-key[hidden], .ask-keyrow[hidden], #ask[data-open="false"] .ask-keyrow { display: none; }
+  .ask-keyrow { flex: none; margin: 0; padding: 10px 14px 10px 20px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--text) 3%, transparent); }
+  .ask-keyfield, .ask-keyfix { display: flex; gap: 8px; align-items: center; }
+  .ask-keyfield input, .ask-keyfix input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface);
+                                           border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
+  .ask-keyfield input:focus-visible, .ask-keyfix input:focus-visible { outline: 2px solid var(--eu); outline-offset: 1px; }
+  .ask-keyfield button, .ask-keyfix button[type="submit"] { flex: none; font: inherit; font-size: 12.5px; color: var(--text); background: transparent;
+                                                            border: 1px solid var(--eu); border-radius: 7px; padding: 4px 11px; cursor: pointer; }
+  .ask-keynote { margin: 6px 0 0; font-size: 11.5px; color: var(--text-2); }
+  .ask-keyacts { display: flex; gap: 14px; margin-top: 2px; }
+  .ask-keyfix { margin-top: 8px; flex-wrap: wrap; }
   .ask-fold, .ask-open { font: inherit; color: var(--text-2); background: transparent; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
   .ask-fold { width: 28px; height: 28px; justify-content: center; border-radius: 6px; }
   .ask-fold::after, .ask-open::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
@@ -630,6 +644,8 @@
     .ask-field textarea { font-size: 16px; }  /* below 16px the phone zooms into the box */
     .ask-send { width: 36px; height: 36px; }
     .ask-fold { width: 40px; height: 40px; }
+    .ask-keyrow { padding: 10px 12px 10px 16px; }
+    .ask-keyfield input, .ask-keyfix input { font-size: 16px; }
     .ask-start button, .ask-act { min-height: 40px; }
   }
 </style>
@@ -790,9 +806,16 @@
     <h2>Ask</h2>
     <span class="ask-by" id="ask-by"></span>
     <span class="ask-grow"></span>
+    <button class="ask-key" type="button" aria-expanded="false" aria-controls="ask-keyrow" hidden></button>
     <button class="ask-clear" type="button" hidden>Clear</button>
     <button class="ask-fold" type="button" aria-expanded="true" aria-controls="ask-log" title="Fold the conversation (Escape)"><span class="sr-only">Fold the conversation</span></button>
   </header>
+  <form class="ask-keyrow" id="ask-keyrow" autocomplete="off" hidden>
+    <div class="ask-keyfield"><input type="password" spellcheck="false" autocapitalize="off" required pattern="[A-Za-z0-9_\-]{16,200}"
+      title="A Mistral API key: letters and digits" placeholder="Your Mistral key" aria-label="Your Mistral key"><button type="submit">Use it</button></div>
+    <p class="ask-keynote">Kept in this tab until it closes. Sent to this site only with a question or a run of the agent, and from here only to Mistral.</p>
+    <div class="ask-keyacts"><button type="button" class="ask-clear" data-key-drop hidden>Forget your key</button><button type="button" class="ask-clear" data-key-cancel>Cancel</button></div>
+  </form>
   <div class="ask-log" id="ask-log" role="log" aria-label="Questions and answers"></div>
   <form class="ask-form" autocomplete="off">
     <div class="ask-context">
@@ -1035,20 +1058,21 @@ function draw(focus) {
   // one is kept in this tab; without one, and with no key on this server, a field for it.
   const mine = bring ? VISITOR.get() : '';
   const keyForm = `<form class="key-row" data-key-form><input type="password" data-key autocomplete="off" spellcheck="false" autocapitalize="off" ` +
-      `required pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="Your Mistral key" aria-label="Your Mistral key">` +
+      `required pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="${mine ? 'Paste another Mistral key' : 'Your Mistral key'}" aria-label="Your Mistral key">` +
       `<button type="submit">Use it</button>${keyOpen ? '<button type="button" class="quiet" data-key-close>Cancel</button>' : ''}</form>` +
       '<p class="hint" style="margin:0 0 12px">It stays in this tab until the tab is closed. It goes to this site only with a request to start the ' +
       'agent or ask a question, and from here only to Mistral. Nothing writes it down.</p>';
+  const keyButtons = !bring ? '' : mine ? '<button type="button" class="quiet" data-key-open>Replace your key</button>' +
+      '<button type="button" class="quiet" data-key-forget>Forget your key</button>' : '<button type="button" class="quiet" data-key-open>Use your own key</button>';
   const control = running ? `<div class="agent-row"><button type="button" data-agent="stop">Stop the agent</button>` +
       `<span class="hint">${esc(run.model)}${run.yours ? ', on your key,' : ''} is choosing: ${run.moves} of ${run.budget} moves made.</span></div>`
-    : !moves.length ? ''
+    : keyOpen ? keyForm
+    // nothing to follow: the key can still be pasted, replaced or forgotten, for Ask
+    : !moves.length ? (bring ? `<div class="agent-row"><span class="hint">${mine ? 'Ask runs on your key.' : ''}</span>${keyButtons}</div>` : '')
     : agentOff && !mine ? (bring ? `<p class="hint" style="margin:0 0 6px">The agent chooses with a Mistral model (${esc(bring)}), and this site has ` +
         'no key of its own. Paste yours to let it choose.</p>' + keyForm : `<p class="hint" style="margin:0 0 10px">${esc(agentOff)}</p>`)
-    : keyOpen && !mine ? keyForm
     : `<div class="agent-row"><button type="button" data-agent="start"${stop ? ' disabled' : ''}>Let the agent choose</button>` +
-      `<span class="hint">Up to ${budget} moves, by ${esc(mine ? bring : agentName)}${mine ? ' on your key' : ''}</span>` +
-      (mine ? '<button type="button" class="quiet" data-key-forget>Forget your key</button>'
-        : bring ? '<button type="button" class="quiet" data-key-open>Use your own key</button>' : '') + '</div>';
+      `<span class="hint">Up to ${budget} moves, by ${esc(mine ? bring : agentName)}${mine ? ' on your key' : ''}</span>` + keyButtons + '</div>';
   const step = t => {
     const used = t.tokens ? `<span class="ev">${Number(t.tokens).toLocaleString()} tokens</span>` : '';
     if (t.tool === 'follow' && t.move) return `<li><div class="step"><span><b>${esc(t.move)}</b> ${esc(t.entry)}</span>${used}</div>` +
@@ -1062,7 +1086,8 @@ function draw(focus) {
       (run.tokens ? `, ${Number(run.tokens).toLocaleString()} tokens` : '') + '.</div>' : '') +
     `<ol>${run.turns.map(step).join('')}</ol>` + (running ? '<p class="hint">Choosing the next move.</p>' : '') +
     '</div></details>' : run && run.ended ? `<div class="said">The agent stopped: ${esc(run.ended)}. ${run.moves} ${run.moves === 1 ? 'move' : 'moves'}.` +
-      (window.ACTIVITY ? ' <button type="button" class="link" data-activity>Its reasons in Activity</button>' : '') + '</div>' : '';
+      (run.key_refused && bring && !keyOpen ? ' <button type="button" class="link" data-key-open>Paste another key</button>'
+        : window.ACTIVITY ? ' <button type="button" class="link" data-activity>Its reasons in Activity</button>' : '') + '</div>' : '';
   // A simulated workspace grows from its connectors: each one connected adds a starting point to the moves
   const plug = c => `<li><div class="step"><span><b>${esc(c.title)}</b> <span class="tag">${c.how === 'saved' ? 'saved read' : 'simulated'}</span></span>` +
     (c.attached ? `<span class="ok" title="${esc(c.said)}">✓ ${esc(c.who || 'connected')}</span>` :
@@ -1177,6 +1202,7 @@ boxes.forEach(box => {
   box.addEventListener('toggle', ev => { const part = ev.target.dataset && ev.target.dataset.part; if (part) open[part] = ev.target.open; }, true);
 });
 draw(false);
+addEventListener('key:changed', () => draw(false));  // a key pasted or forgotten in the Ask panel
 (async function poll() { if (!following) await load(); setTimeout(poll, run && run.running ? 1500 : EVERY); })();
 })();
 
@@ -3493,6 +3519,11 @@ const draw = () => {
         (t.ended ? `<p class="ask-ended">Stopped: ${esc(t.ended)}. ${t.made} ${t.made === 1 ? 'move' : 'moves'}${t.tokens ? `, ${Number(t.tokens).toLocaleString()} tokens` : ''}.</p>` : '') +
         `<p class="ask-by-line">${esc(t.by)}</p>`;
     }
+    else if (t.state === 'failed' && t.key === 'refused') body = `<div class="ask-fail"><p>${esc(t.failed)}</p>` +
+      `<form class="ask-keyfix" data-key-fix="${i}" autocomplete="off"><input type="password" spellcheck="false" autocapitalize="off" required ` +
+      `pattern="[A-Za-z0-9_\\-]{16,200}" title="A Mistral API key: letters and digits" placeholder="Paste another Mistral key" aria-label="Another Mistral key">` +
+      `<button type="submit"${busy ? ' disabled' : ''}>Ask again on it</button></form>` +
+      `<button type="button" class="ask-act" data-key-off="${i}"${busy ? ' disabled' : ''}>${meta ? "Forget your key and ask on this site's" : 'Forget your key'}</button></div>`;
     else if (t.state === 'failed') body = `<div class="ask-fail"><p>${esc(t.failed)} Nothing on screen changed.</p>` +
       (t.retry ? `<button type="button" class="ask-act" data-retry="${i}"${busy ? ' disabled' : ''}>Ask ${esc(NAME[t.retry])} instead</button>` : '') + '</div>';
     else {
@@ -3561,7 +3592,7 @@ const run = async (t, model) => {
     if (r.patch) apply(t, r.patch);
   } else {
     Object.assign(t, { state: 'failed', failed: !r ? 'The server did not answer.' : r.failed || r.refused || 'The question could not be answered.',
-                       retry: r && r.retry_with ? r.retry_with : null, tried: model });
+                       retry: r && r.retry_with ? r.retry_with : null, tried: model, key: r && r.key === 'refused' ? 'refused' : null });
   }
   keep(); draw(); bottom();
 };
@@ -3649,7 +3680,29 @@ log.addEventListener('click', e => {
   const act = e.target.closest('[data-act]'); if (act) { const t = turns[+act.dataset.act]; t.acted = true; apply(t, t.offer.patch); keep(); draw(); return; }
   const retry = e.target.closest('[data-retry]');
   if (retry && !busy) { const t = turns[+retry.dataset.retry]; t.retried = t.tried; run(t, t.retry); }
+  const off = e.target.closest('[data-key-off]');
+  if (off && !busy) { const t = turns[+off.dataset.keyOff]; VISITOR.forget(); t.key = null;
+    if (meta) run(t, 'mistral'); else { t.failed = 'Your key is forgotten in this tab.'; keep(); draw(); } }
 });
+// another key, pasted where Mistral refused one: kept, and the same question asked again on it
+log.addEventListener('submit', e => {
+  const fix = e.target.closest('form[data-key-fix]'); if (!fix) return;
+  e.preventDefault(); if (busy) return;
+  const v = fix.querySelector('input').value.trim(); if (!v) return;
+  const t = turns[+fix.dataset.keyFix]; t.key = null; VISITOR.set(v); run(t, 'mistral');
+});
+// your own key, from the head: paste one, replace it or forget it
+const keyBtn = $('.ask-key'), keyRow = $('#ask-keyrow'), keyIn = keyRow.querySelector('input'), keyDrop = keyRow.querySelector('[data-key-drop]');
+const keyShow = on => { keyRow.hidden = !on; keyBtn.setAttribute('aria-expanded', on); if (on) { keyIn.value = ''; keyIn.focus(); } };
+const keyLabel = () => { const mine = !!VISITOR.get(); keyBtn.hidden = !VISITOR.taken;
+  keyBtn.textContent = mine ? 'Your key' : 'Use your key';
+  keyIn.placeholder = mine ? 'Paste another Mistral key' : 'Your Mistral key'; keyDrop.hidden = !mine; };
+keyBtn.addEventListener('click', () => keyShow(keyRow.hidden));
+keyRow.querySelector('[data-key-cancel]').addEventListener('click', () => { keyShow(false); keyBtn.focus(); });
+keyDrop.addEventListener('click', () => { VISITOR.forget(); keyShow(false); SHELL.say(SHELL.view, 'Your key is forgotten in this tab.'); if (!dock.hidden) keyBtn.focus(); });
+keyRow.addEventListener('submit', e => { e.preventDefault(); const v = keyIn.value.trim(); if (!v) return;
+  VISITOR.set(v); keyShow(false); SHELL.say(SHELL.view, 'Your key is kept in this tab. Ask and the agent run on it.'); q.focus(); });
+keyRow.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); keyShow(false); keyBtn.focus(); } });
 // Escape folds the conversation; / reaches the box from anywhere that is not typing
 dock.addEventListener('keydown', e => { if (e.key === 'Escape' && dock.dataset.open === 'true') { e.stopPropagation(); setOpen(false); back(); } });
 document.addEventListener('keydown', e => { if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || /input|textarea|select/i.test(e.target.tagName) || e.target.isContentEditable) return;
@@ -3665,14 +3718,14 @@ document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' '
 // shown while there is a key to answer on: this server's, or one kept in this tab
 const show = () => {
   const on = !!meta || !!VISITOR.get();
-  $('#ask-by').textContent = 'Answers by ' + NAME[first] + (first === 'mistral' && VISITOR.get() ? ' · on your key' : '');
+  $('#ask-by').textContent = 'Answers by ' + NAME[first];  // on whose key: the key button beside it says
   if (on === !dock.hidden) return;
   dock.hidden = !on; document.body.classList.toggle('asking', on);
   if (on) { scopeLine(); setOpen(false); measure(); }
   if (GROW) { q.placeholder = 'Ask about what is on screen, or type run'; q.setAttribute('aria-label', 'Ask about what is on screen, or type run'); }
 };
-show();
-addEventListener('key:changed', show);
+show(); keyLabel();
+addEventListener('key:changed', () => { show(); keyLabel(); });
 addEventListener('load', () => { scopeLine(); measure(); });
 })();
 </script>

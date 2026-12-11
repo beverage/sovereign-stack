@@ -33,7 +33,7 @@ from typing import Callable
 
 import relate
 
-from . import Refused, counts, frontier, read_journal, trail
+from . import KeyRefused, Refused, counts, frontier, read_journal, trail
 
 BUDGET = 12                            # moves
 CALLS_PER_MOVE = 3                     # model calls in all: budget x 3; a look costs a call
@@ -107,8 +107,9 @@ class Mistral:
         except urllib.error.HTTPError as error:
             said = error.read().decode("utf-8", "replace")[:300]
             if error.code == 401:
-                raise Refused("Mistral refused your key (401): paste it again, or forget it" if self.theirs else
-                              "Mistral refused the key (401): check MISTRAL_API_KEY") from None
+                if self.theirs:
+                    raise KeyRefused("Mistral refused your key (401): paste another, or forget it") from None
+                raise Refused("Mistral refused the key (401): check MISTRAL_API_KEY") from None
             if error.code == 429:
                 raise Refused("Mistral's rate limit was reached (429): try again in a minute") from None
             raise Refused(f"Mistral answered {error.code}: {said}") from None
@@ -333,7 +334,7 @@ def run(store: Path, model, world, budget: int = BUDGET, follow: Callable | None
                 {"role": "user", "content": f"The graph holds {lead_words}. You have {budget} moves. Begin with frontier()."}]
     turns: list[dict] = []
     moves = tokens = 0
-    ended = None
+    ended, key_refused = None, False
     for call_number in range(1, budget * CALLS_PER_MOVE + 1):
         if stop and stop():
             ended = "stopped by the person watching"
@@ -341,7 +342,7 @@ def run(store: Path, model, world, budget: int = BUDGET, follow: Callable | None
         try:
             reply = model.chat(messages, TOOLS)
         except Refused as why:
-            ended = str(why)
+            ended, key_refused = str(why), isinstance(why, KeyRefused)
             break
         message, used = reply["message"], int((reply.get("usage") or {}).get("total_tokens") or 0)
         tokens += used
@@ -411,4 +412,4 @@ def run(store: Path, model, world, budget: int = BUDGET, follow: Callable | None
     else:
         ended = f"the limit of {budget * CALLS_PER_MOVE} model calls was reached"
     return {"model": model.name, "moves": moves, "budget": budget, "tokens": tokens, "turns": turns, "ended": ended,
-            "before": start["nodes"], "after": counts(store)["nodes"]}
+            "key_refused": key_refused, "before": start["nodes"], "after": counts(store)["nodes"]}
