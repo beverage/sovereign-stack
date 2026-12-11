@@ -125,7 +125,7 @@ Read on 10 December. If the store is rebuilt or the fixtures change, read them a
 
 | Figure | Value | Read with |
 |---|---|---|
-| Committed store | 5,988 nodes, 18,614 relationships, 24 repositories in four workspaces, 108 questions (106 open) | `relate info --database ./stack.rl` |
+| Committed store | 5,988 nodes, 18,615 relationships, 24 repositories in four workspaces, 108 questions (106 open) | `relate info --database ./stack.rl` |
 | Amazon in `move-together` | 10 files, through Supabase, Gradium, Amazon Bedrock and Qovery AI gateway; 68 more import their way to them; 3 open questions; 5 of the 10 only through a candidate | S1 |
 | The run, `mistral-medium-latest`, from a fresh clone | 12 moves in 29 s, 211 to 328 nodes, all six repositories, 112,011 tokens | The workspace's cards; the server's log |
 | The run, `mistral-large-latest`, in the hosted image | 12 moves, 211 to 323 nodes, all six repositories, 26,843 tokens | Same |

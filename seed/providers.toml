@@ -821,11 +821,15 @@ note = "The address that revokes a Payflows sign-in is payflows-app.auth.eu-west
 # (a city centre, to two decimals) and carry no source. `office` on an organisation names a place.
 # A region code found in a repository that has no row here is kept and shown as "place not recorded".
 
+# The last host pattern (added 2026-12-11) is the MX record Amazon SES asks for on a custom MAIL FROM domain:
+# "10 feedback-smtp.{{region}}.amazonses.com", where the region is "the AWS Region where you want to verify the
+# MAIL FROM domain", published "so that your domain can receive the bounce and complaint notifications"
+# (https://docs.aws.amazon.com/ses/latest/dg/mail-from.html, read 2026-12-11; one format for every Region).
 [[cloud]]
 name = "aws"
 region_pattern = '(?:[a-z]{2}|eusc)(?:-[a-z]+){1,2}-\d'
 settings = ["AWS_REGION", "AWS_DEFAULT_REGION", "BEDROCK_REGION"]
-host_patterns = ['\.auth\.([a-z0-9-]+)\.amazoncognito\.com$', '^cognito-idp\.([a-z0-9-]+)\.amazonaws\.com$', '^bedrock(?:-runtime)?\.([a-z0-9-]+)\.amazonaws\.com$']
+host_patterns = ['\.auth\.([a-z0-9-]+)\.amazoncognito\.com$', '^cognito-idp\.([a-z0-9-]+)\.amazonaws\.com$', '^bedrock(?:-runtime)?\.([a-z0-9-]+)\.amazonaws\.com$', '^feedback-smtp\.([a-z0-9-]+)\.amazonses\.com$']
 
 [[cloud]]
 name = "gcp"

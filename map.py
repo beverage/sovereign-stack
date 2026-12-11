@@ -42,7 +42,9 @@ ORDER BY service, code, repo, name
 """
 
 # What a DNS zone's own records name (an account read): who receives its mail, who may send it, who may issue its
-# certificates. None of it is in the code; each such service is drawn as a dependency of the zone, with no region.
+# certificates. None of it is in the code; each such service is drawn as a dependency of the zone. It has a region
+# only where a hostname the record names carries one (NAMES_IN, account/__init__.py): an MX record naming
+# feedback-smtp.eu-west-1.amazonses.com puts Amazon SES in eu-west-1; an SPF include of amazonses.com puts it nowhere.
 ZONE_RELS = "RECEIVES_MAIL_AT|SENDS_MAIL_VIA|CERTIFICATES_FROM"
 # What a connected account holds, in a region it names: a bucket, an inference profile, an app's machines or volumes.
 # Each is drawn where the account says, beside what the code says, and joined to a project only where the read joins it.
@@ -68,6 +70,13 @@ ZONE_NAMED = f"""
 MATCH (z:Zone)-[r:{ZONE_RELS}]->(s:Service)
 RETURN z.name AS zone, type(r) AS rel, s.name AS service, r.names AS names, r.evidence AS evidence, r.read AS read
 ORDER BY service, zone, rel
+"""
+ZONE_PLACED = """
+MATCH (z:Zone)-[i:NAMES_IN]->(g:Region)
+OPTIONAL MATCH (g)-[:AT]->(p:Place)
+RETURN z.name AS zone, i.rel AS rel, i.service AS service, i.names AS names, i.evidence AS evidence, i.read AS read,
+       i.basis AS basis, g.cloud AS cloud, g.code AS code, g.label AS label, g.source AS region_source, p.name AS place
+ORDER BY service, zone, rel, code
 """
 
 # From each service on the map: through hidden hops to whoever operates the far end, and from
@@ -197,6 +206,21 @@ def by_service(rows: list[dict]) -> dict:
     return out
 
 
+def zones_named(named: list[dict], placed: list[dict]) -> list[dict]:
+    """What each zone names, one row per kind of record, service and region: the names that carry a region code under
+    that region, and the names that carry none in a row with no region, which is drawn on the shelf."""
+    none = dict.fromkeys(("basis", "cloud", "code", "label", "region_source", "place"))
+    out = []
+    for row in named:
+        here = [p for p in placed if (p["zone"], p["rel"], p["service"]) == (row["zone"], row["rel"], row["service"])]
+        carried = {name for p in here for name in p["names"]}
+        rest = [name for name in row["names"] or [] if name not in carried]
+        out += here
+        if rest or not here:
+            out.append({**row, **none, "names": rest if here else row["names"]})
+    return out
+
+
 def documents(rows: list[dict]) -> dict:
     """The recorded document lines by 'repo|service'."""
     out: dict[str, list] = {}
@@ -241,7 +265,7 @@ def collect(conn, outline: Path) -> dict:
         "deploys": {f"{r['repo']}|{r['service']}": r["evidence"] for r in rows(DEPLOYS)},
         "region_set": {r["name"]: {"set": r["set"], "note": r["note"]} for r in rows(REGION_SET)},
         "dns": dns_reads(rows(DNS)),
-        "zones": rows(ZONE_NAMED),
+        "zones": zones_named(rows(ZONE_NAMED), rows(ZONE_PLACED)),
         "held": [r for r in rows(HELD) if r["service"]],
         "names": by_service(rows(NAMES)),
         "documents": documents(rows(DOCUMENTS)),

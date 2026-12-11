@@ -306,18 +306,41 @@ ZONE_NAMES = {"mail": ("RECEIVES_MAIL_AT", "MX record"), "senders": ("SENDS_MAIL
 
 
 def _zone_names(conn, zones: list[dict], seed, how: str) -> None:
-    """Join each zone to the services its records name, when the seed knows the hostname, and to the registry of its ending."""
+    """Join each zone to the services its records name, when the seed knows the hostname, and to the registry of its ending.
+
+    A hostname a record names can carry a region code, as one written in code can (`feedback-smtp.eu-west-1.amazonses.com`):
+    the seed's cloud patterns read it the same way, and the zone is joined to that region for that service and that kind
+    of record (NAMES_IN). Only the names that carry a code are placed by it: an SPF include of `amazonses.com` names the
+    service and no region. This is the zone's own record, as the account read gave it, not what a resolver answered.
+    """
+    placed: list[dict] = []
     for key, (rel, what) in ZONE_NAMES.items():  # relationship types cannot be parameters; ZONE_NAMES is a fixed table
         joined: dict[tuple[str, str], list[str]] = {}
         for z in zones:
             for host in z[key]:
                 if svc := seed.by_host(host):
                     joined.setdefault((z["name"], svc.name), []).append(host)
+        read = {z["name"]: z["read"] for z in zones}
         _rows(conn, f"UNWIND $rows AS r MATCH (z:Zone {{name: r.zone}}), (s:Service {{name: r.service}}) "
                     f"MERGE (z)-[n:{rel}]->(s) SET n.names = r.names, n.read = r.read, n.evidence = r.evidence",
-              [{"zone": zone, "service": service, "names": sorted(hosts), "read": next(z["read"] for z in zones if z["name"] == zone),
+              [{"zone": zone, "service": service, "names": sorted(hosts), "read": read[zone],
                 "evidence": f"{what}{'s' if len(hosts) > 1 else ''} in the zone {zone} naming {', '.join(sorted(hosts))}: {how}"}
                for (zone, service), hosts in sorted(joined.items())])
+        for (zone, service), hosts in sorted(joined.items()):
+            cloud = seed.clouds.get(seed.services[service].cloud or "")
+            by_code: dict[str, list[str]] = {}
+            for host in sorted(hosts):
+                if cloud and (code := cloud.region_in_host(host)):
+                    by_code.setdefault(code, []).append(host)
+            placed += [{"zone": zone, "service": service, "rel": rel, "cloud": cloud.name, "code": code, "names": named, "read": read[zone],
+                        "basis": f"region written in the hostname the zone's {what} names",
+                        "evidence": f"{what}{'s' if len(named) > 1 else ''} in the zone {zone} naming {', '.join(named)}: {how}"}
+                       for code, named in sorted(by_code.items())]
+    # A region code with no row in the seed table still becomes a Region, as one found in code does; it just has no place.
+    _rows(conn, "UNWIND $rows AS r MATCH (z:Zone {name: r.zone}) "
+                "MERGE (g:Region {key: r.cloud + ':' + r.code}) ON CREATE SET g.cloud = r.cloud, g.code = r.code "
+                "MERGE (z)-[i:NAMES_IN {service: r.service, rel: r.rel}]->(g) "
+                "SET i.names = r.names, i.read = r.read, i.basis = r.basis, i.evidence = r.evidence", placed)
     _rows(conn, "UNWIND $rows AS r MATCH (z:Zone {name: r.zone}), (s:Service {name: r.registry}) "
                 "MERGE (z)-[n:NAMED_UNDER]->(s) SET n.source = r.source",
           [{"zone": z["name"], "registry": registry, "source": seed.endings[ending_of(z["name"])]["source"]}

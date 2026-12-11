@@ -15,9 +15,12 @@ for ever. Every move the agent makes is recorded in the journal with who chose i
 one-sentence reason and the tokens that turn used.
 
 The model is Mistral's chat completions API with function calling, called with the standard library;
-MISTRAL_API_KEY comes from the shell (or, hosted, a Fly secret) and is sent to api.mistral.ai only. A visitor's
-own key, pasted on the page, goes the same way: `serve.py` makes a Mistral on it for one request or one run. With
+MISTRAL_API_KEY comes from the shell (or, hosted, a Fly secret) and is sent to api.mistral.ai only. With
 ASK_MODEL=claude it is Anthropic's Messages API instead (class Claude, CLAUDE_API_KEY), behind the same interface.
+
+A visitor's own key, pasted on the page, may be Mistral's, Anthropic's or OpenAI's: `provider` tells which from how
+the key starts, and `visitor_model` makes the model on it (Mistral, Claude or OpenAI) for one request or one run. Each
+key is sent to its own provider only. This server keeps no OpenAI key of its own.
 Recorded is a stand-in that makes the moves of a recorded run in order: for tests, and for showing the
 loop where no key is set. It says it is a stand-in wherever its name is shown.
 """
@@ -42,6 +45,11 @@ MISTRAL = "https://api.mistral.ai/v1/chat/completions"
 MODEL = "mistral-medium-latest"        # until the test against the Praxanto domain run chooses one (plan A4)
 ANTHROPIC = "https://api.anthropic.com/v1/messages"
 CLAUDE_MODEL = "claude-opus-5-5"       # only when ASK_MODEL=claude, or asked for after Mistral did not answer; CLAUDE_MODEL changes it
+CLAUDE_VISITOR = "claude-sonnet-5-5"   # on a visitor's own Anthropic key (see visitor_model); CLAUDE_MODEL changes it
+OPENAI = "https://api.openai.com/v1/responses"
+OPENAI_MODEL = "gpt-6.2-sol"           # on a visitor's own OpenAI key (see class OpenAI); OPENAI_MODEL changes it
+OPENAI_REASONING = "low"               # the least gpt-6.2-sol takes; OPENAI_REASONING changes it ("none", where a model takes that)
+OPENAI_TIER = "priority"               # OpenAI's faster service tier, billed at a higher rate; OPENAI_TIER=default asks for the standard one
 
 SYSTEM = """You choose the moves of an investigation into a software stack's providers: what breaks if a \
 provider becomes unavailable, how deep it goes, and who controls it. The graph starts from one lead. Each move is made \
@@ -150,11 +158,19 @@ class Claude:
     The model thinks before it answers, and its thinking must go back unchanged with the rest of its turn: each reply
     carries its own blocks as `_blocks`, and a message that still has them is sent as it was."""
 
-    def __init__(self, key: str, model: str = CLAUDE_MODEL, url: str = ANTHROPIC, timeout: float = 90.0) -> None:
+    def __init__(self, key: str, model: str = CLAUDE_MODEL, url: str = ANTHROPIC, timeout: float = 90.0, theirs: bool = False) -> None:
         if not key:
             raise Refused("no Claude key: set CLAUDE_API_KEY in the shell that starts this")
         self.key, self.model, self.url, self.timeout = key, model, url, timeout
+        self.theirs = theirs  # a key the visitor pasted, sent with their request: their words when Anthropic refuses it
         self.name = model
+
+    # At low effort Sonnet and Opus write a move's reason as a note ("Last repo."). This is said to Claude only, and
+    # only where a tool takes a reason, so the instruction Mistral reads stays word for word the one its runs were
+    # made on. (In the instruction every model reads, on 11 December 2026: Mistral's medium model spent a move on an
+    # app look-up that found nothing in 2 runs of 8 with these words and in none of 6 without. Too few to say why.)
+    REASON = ("Write each reason as one full sentence, not a note: it is shown to the person watching, and says why this "
+              "entry now and what in the graph points to it.")
 
     @staticmethod
     def translate(messages: list[dict]) -> tuple[str, list[dict]]:
@@ -194,6 +210,8 @@ class Claude:
                 "tools": [{"name": t["function"]["name"], "description": t["function"].get("description", ""),
                            "input_schema": t["function"].get("parameters") or {"type": "object", "properties": {}}} for t in tools],
                 "tool_choice": {"type": "auto", "disable_parallel_tool_use": True}}
+        if any("reason" in ((t["function"].get("parameters") or {}).get("properties") or {}) for t in tools):
+            system = (system + "\n\n" + self.REASON).strip()
         if system:
             body["system"] = system
         request = urllib.request.Request(self.url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
@@ -204,6 +222,8 @@ class Claude:
         except urllib.error.HTTPError as error:
             said = error.read().decode("utf-8", "replace")[:300]
             if error.code == 401:
+                if self.theirs:
+                    raise KeyRefused("Anthropic refused your key (401): paste another, or forget it") from None
                 raise Refused("Anthropic refused the key (401): check CLAUDE_API_KEY") from None
             if error.code == 429:
                 raise Refused("Anthropic's rate limit was reached (429): try again in a minute") from None
@@ -222,6 +242,138 @@ class Claude:
         message = {"role": "assistant", "content": text, **({"tool_calls": calls} if calls else {}), "_blocks": blocks}
         return {"message": message, "finish": "tool_calls" if calls else "stop",
                 "usage": {"total_tokens": int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)}}
+
+
+class OpenAI:
+    """OpenAI's Responses API, behind the same chat(messages, tools) as Mistral: the messages and the tools are put
+    into its shape, and its answer back into Mistral's. Only ever on a visitor's own key: this server keeps none.
+    The key is sent to OpenAI only, never printed or written.
+
+    Why this endpoint and not chat completions, which has Mistral's shape already: on 11 December 2026 the same
+    mid-run request took gpt-6-sol 2.0 to 2.8 seconds there and 1.4 to 1.6 here, gpt-6-luna 1.7 there and 0.7 here,
+    and gpt-6.2-sol takes function tools only here. A whole run of 12 moves on the constructed example took
+    gpt-6.2-sol 15.5 seconds here, against 36 to 40 for gpt-6-sol on chat completions.
+
+    The tools are sent with strict off: with it on (this API's default) the model must fill every parameter, and an
+    empty string in Ask's show() clears a key the person had set. The tier asked for is priority, which is faster
+    and which OpenAI bills at a higher rate; a model or an account that does not have it is asked again on the
+    standard tier. Nothing is stored at OpenAI (store: false), so each call carries the whole conversation."""
+
+    def __init__(self, key: str, model: str = OPENAI_MODEL, url: str = OPENAI, timeout: float = 30.0, theirs: bool = True,
+                 tier: str | None = OPENAI_TIER, reasoning: str = OPENAI_REASONING) -> None:
+        if not key:
+            raise Refused("no OpenAI key")
+        self.key, self.model, self.url, self.timeout, self.theirs = key, model, url, timeout, theirs
+        self.tier = tier    # the service tier asked for ("priority": faster, and billed at a higher rate), or None for the standard one
+        self.reasoning = reasoning  # how much the model may think before it answers: low is the least gpt-6.2-sol takes
+        self.served = None  # the tier OpenAI says answered the last call
+        self.name = model
+
+    send = Mistral.send  # one call, sent again once if it has not answered in time
+
+    @staticmethod
+    def translate(messages: list[dict]) -> list[dict]:
+        """Chat-completions messages as the Responses API's input items: a tool call and its result are items of
+        their own, joined by the call's id."""
+        items: list[dict] = []
+        for m in messages:
+            role = m.get("role")
+            if role in ("system", "user"):
+                items.append({"role": "developer" if role == "system" else "user", "content": m.get("content") or ""})
+            elif role == "assistant":
+                if m.get("content"):
+                    items.append({"role": "assistant", "content": m["content"]})
+                for call in m.get("tool_calls") or []:
+                    fn = call.get("function") or {}
+                    items.append({"type": "function_call", "call_id": call.get("id"), "name": fn.get("name"),
+                                  "arguments": fn.get("arguments") or "{}"})
+            elif role == "tool":
+                items.append({"type": "function_call_output", "call_id": m.get("tool_call_id"), "output": m.get("content") or ""})
+        return items
+
+    def chat(self, messages: list[dict], tools: list[dict]) -> dict:
+        body = {"model": self.model, "input": self.translate(messages), "max_output_tokens": 2000, "store": False,
+                "reasoning": {"effort": self.reasoning}}
+        if tools:
+            body.update(parallel_tool_calls=False, tools=[
+                {"type": "function", "name": t["function"]["name"], "description": t["function"].get("description", ""),
+                 "parameters": t["function"].get("parameters") or {"type": "object", "properties": {}}, "strict": False} for t in tools])
+        if self.tier:
+            body["service_tier"] = self.tier
+
+        def post():
+            return self.send(urllib.request.Request(self.url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+                "Authorization": f"Bearer {self.key}", "Content-Type": "application/json", "Accept": "application/json"}))
+        try:
+            try:
+                answer = post()
+            except urllib.error.HTTPError as error:
+                if not self.tier or error.code not in (400, 403, 404):
+                    raise
+                # a model or an account without that tier: asked again on the standard one, and so for the rest of this run
+                self.tier = None
+                del body["service_tier"]
+                answer = post()
+        except urllib.error.HTTPError as error:
+            said = error.read().decode("utf-8", "replace")
+            try:
+                said = str((json.loads(said).get("error") or {}).get("message") or said)
+            except (ValueError, AttributeError):
+                pass
+            if error.code == 401:
+                if self.theirs:
+                    raise KeyRefused("OpenAI refused your key (401): paste another, or forget it") from None
+                raise Refused("OpenAI refused the key (401)") from None
+            if error.code == 429:
+                raise Refused("OpenAI's limit was reached (429): the key is over its rate, or out of credit") from None
+            raise Refused(f"OpenAI answered {error.code}: {said[:300]}") from None
+        except TimeoutError:
+            raise Refused(f"OpenAI did not answer, twice, within {self.timeout:.0f} seconds: ask again in a moment") from None
+        except urllib.error.URLError as error:
+            raise Refused(f"OpenAI did not answer: {error.reason}") from None
+        out = [o for o in answer.get("output") or [] if isinstance(o, dict)]
+        text = "".join(part.get("text") or "" for o in out if o.get("type") == "message"
+                       for part in o.get("content") or [] if isinstance(part, dict) and part.get("type") == "output_text")
+        calls = [{"id": o.get("call_id"), "type": "function", "function": {"name": o.get("name"), "arguments": o.get("arguments") or "{}"}}
+                 for o in out if o.get("type") == "function_call"]
+        self.served = answer.get("service_tier")
+        usage = answer.get("usage") or {}
+        return {"message": {"role": "assistant", "content": text, **({"tool_calls": calls} if calls else {})},
+                "finish": "tool_calls" if calls else "stop",
+                "usage": {"total_tokens": int(usage.get("total_tokens") or int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0))}}
+
+
+
+def provider(key: str) -> str:
+    """Whose key this is, by how it starts: Anthropic's begin sk-ant-, OpenAI's sk-, and Mistral's have no such start.
+    Nothing is asked of anyone to tell: a key of the wrong kind is refused by the provider it is sent to."""
+    return "claude" if key.startswith("sk-ant-") else "openai" if key.startswith("sk-") else "mistral"
+
+
+def visitor_models(env, mistral_model: str = MODEL) -> dict:
+    """The model each kind of visitor's key runs here: {"mistral": name, "claude": name, "openai": name}.
+
+    Each was put the same 24 questions six times on 11 December 2026, through Ask as the page asks, and its answers
+    graded against facts read from the graph. Right, of 144: mistral-medium-latest 135 (it left a service out of a
+    list six times), gpt-6.2-sol 144, claude-sonnet-5-5 144 less 3 answers that lost a sentence to a count of the
+    model's own, claude-haiku-5-5 141 (a question half answered, a miscount, a rule not kept). So Claude's is
+    Sonnet 5.5: Haiku 5.5 is two to three seconds quicker over a run, and was wrong where Sonnet was not."""
+    return {"mistral": env.get("MISTRAL_MODEL") or mistral_model, "claude": env.get("CLAUDE_MODEL") or CLAUDE_VISITOR,
+            "openai": env.get("OPENAI_MODEL") or OPENAI_MODEL}
+
+
+def visitor_model(key: str, env, mistral_model: str = MODEL):
+    """The model a visitor's own key runs: Mistral, Claude or OpenAI, told from the key (`provider`). The key goes to
+    that provider only, for the request it came with or the run it started."""
+    models = visitor_models(env, mistral_model)
+    whose = provider(key)
+    if whose == "claude":
+        return Claude(key, model=models["claude"], theirs=True)
+    if whose == "openai":
+        tier = (env.get("OPENAI_TIER") or OPENAI_TIER).strip().lower()
+        return OpenAI(key, model=models["openai"], tier=None if tier in ("default", "standard", "auto", "off") else tier,
+                      reasoning=(env.get("OPENAI_REASONING") or OPENAI_REASONING).strip().lower())
+    return mistral_with(key, env, mistral_model, theirs=True)
 
 
 def model_from(env, choice: str | None = None, mistral_model: str = MODEL):
@@ -251,7 +403,8 @@ def mistral_with(key: str, env, mistral_model: str = MODEL, theirs: bool = False
 
 def label(model) -> str:
     """Who answered, as the page says it: the company, then the model."""
-    return f"{'Claude' if isinstance(model, Claude) else 'Mistral' if isinstance(model, Mistral) else 'Stand-in'} · {model.name}"
+    who = "Claude" if isinstance(model, Claude) else "OpenAI" if isinstance(model, OpenAI) else "Mistral" if isinstance(model, Mistral) else "Stand-in"
+    return f"{who} · {model.name}"
 
 
 class Recorded:
