@@ -27,9 +27,10 @@ import json
 import re
 
 from lead import Refused
-from lead.agent import label
+from lead.agent import Mistral, label
 
 CALLS = 5            # model calls for one question: a few looks, a show, and the answer
+WAIT = 10.0          # seconds for one of Mistral's calls here before it is sent again: they answer in one to three
 QUESTION = 500       # characters of a question
 HISTORY = 6          # earlier questions and answers sent with a new one
 SAID = 700           # characters of an answer
@@ -204,7 +205,23 @@ def org_named(data: dict, name: str) -> str | None:
         for op in s.get("operators") or []:
             if found := operator_org(op, orgs):
                 return found
-    return None
+    # a brand or a company on its own, when only one fits: "Qovery" or "BIRDSIGHT SAS" for "Qovery (BIRDSIGHT SAS)",
+    # and a service by its first words: "Qovery" for the operator of "Qovery AI gateway"
+    want = name.lower()
+    if not want:
+        return None
+    hits = {o for o in orgs if want in names_of(o)}
+    if len(hits) == 1:
+        return hits.pop()
+    hits = {found for k, v in services.items() if k.startswith(want + " ")
+            for op in v.get("operators") or [] if (found := operator_org(op, orgs))}
+    return hits.pop() if len(hits) == 1 else None
+
+
+def names_of(org: str) -> set[str]:
+    """The names one organisation goes by, in lower case: "Qovery (BIRDSIGHT SAS)" is itself, Qovery and BIRDSIGHT SAS."""
+    m = re.fullmatch(r"(.+?) \((.+)\)", org)
+    return {org.lower()} | ({m.group(1).lower(), m.group(2).lower()} if m else set())
 
 
 def operator_org(op: str, orgs) -> str | None:
@@ -582,6 +599,8 @@ def answer(model, data: dict, question: str, link: dict, pinned: str = "", histo
     if not question:
         raise ValueError("an empty question")
     scope = Scope(data, link or {}, pinned, where, frontier)
+    if isinstance(model, Mistral):  # a question's calls are short: a stalled one is sent again sooner than a move's
+        model.timeout = min(model.timeout, WAIT)
     said = question + " " + scope.words()
     messages = [{"role": "system", "content": SYSTEM + "\n\n" + scope.words()}] + clean_history(history) + \
                [{"role": "user", "content": question}]

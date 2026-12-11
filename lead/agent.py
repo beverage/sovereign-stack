@@ -86,7 +86,7 @@ FORBIDDEN = re.compile(r"\b(LOAD\s+CSV|CALL|USE)\b", re.IGNORECASE)  # read-only
 class Mistral:
     """Mistral's chat completions API, with function calling. The key is sent to Mistral only, never printed or written."""
 
-    def __init__(self, key: str, model: str = MODEL, url: str = MISTRAL, timeout: float = 60.0, reasoning: str | None = None,
+    def __init__(self, key: str, model: str = MODEL, url: str = MISTRAL, timeout: float = 25.0, reasoning: str | None = None,
                  theirs: bool = False) -> None:
         if not key:
             raise Refused("no Mistral key: set MISTRAL_API_KEY in the shell that starts this")
@@ -103,8 +103,7 @@ class Mistral:
         request = urllib.request.Request(self.url, data=body, method="POST", headers={
             "Authorization": f"Bearer {self.key}", "Content-Type": "application/json", "Accept": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as res:
-                answer = json.loads(res.read().decode("utf-8"))
+            answer = self.send(request)
         except urllib.error.HTTPError as error:
             said = error.read().decode("utf-8", "replace")[:300]
             if error.code == 401:
@@ -113,13 +112,32 @@ class Mistral:
             if error.code == 429:
                 raise Refused("Mistral's rate limit was reached (429): try again in a minute") from None
             raise Refused(f"Mistral answered {error.code}: {said}") from None
-        except (urllib.error.URLError, TimeoutError) as error:
-            raise Refused(f"Mistral did not answer: {error}") from None
+        except TimeoutError:
+            raise Refused(f"Mistral did not answer, twice, within {self.timeout:.0f} seconds: ask again in a moment") from None
+        except urllib.error.URLError as error:
+            raise Refused(f"Mistral did not answer: {error.reason}") from None
         choice = (answer.get("choices") or [{}])[0]
         message = dict(choice.get("message") or {})
         if isinstance(message.get("content"), list):  # some models answer in parts (thinking, then text): the text is kept
             message["content"] = "".join(c.get("text") or "" for c in message["content"] if isinstance(c, dict) and c.get("type") == "text")
         return {"message": message, "finish": choice.get("finish_reason"), "usage": answer.get("usage") or {}}
+
+
+    def send(self, request) -> dict:
+        """One call, sent again once if Mistral has not answered in time: a call takes a few seconds, and now and then
+        one stalls without an answer. Raises TimeoutError when the second stalls too."""
+        for attempt in (1, 2):
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as res:
+                    return json.loads(res.read().decode("utf-8"))
+            except urllib.error.HTTPError:
+                raise
+            except (TimeoutError, urllib.error.URLError) as error:
+                if not (isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError)):
+                    raise
+                if attempt == 2:
+                    raise TimeoutError("stalled twice") from None
+        raise AssertionError("unreachable")
 
 
 class Claude:

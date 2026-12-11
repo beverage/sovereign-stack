@@ -135,6 +135,14 @@ class Questions(unittest.TestCase):
         gateway = ask.who_controls(ask.Scope(bracketed, HERE), "Qovery AI gateway")["operators"][0]
         self.assertEqual((gateway["organisation"], gateway["incorporated_in"]), ("Qovery (BIRDSIGHT SAS)", "FR"))
         self.assertEqual(ask.org_named(bracketed, "qovery ai gateway"), "Qovery (BIRDSIGHT SAS)")
+        # the brand or the company on its own, and a service by its first words, when only one fits
+        self.assertEqual(ask.org_named(bracketed, "Qovery"), "Qovery (BIRDSIGHT SAS)")
+        self.assertEqual(ask.org_named(bracketed, "birdsight sas"), "Qovery (BIRDSIGHT SAS)")
+        self.assertEqual(ask.reaches(ask.Scope(bracketed, HERE), "Qovery")["organisation"], "Qovery (BIRDSIGHT SAS)")
+        two = {**FACTS, "services": {**FACTS["services"], "Acme AI gateway": {"operators": ["Amazon"]},
+                                     "Acme Edge gateway": {"operators": ["Langfuse"]}}}
+        self.assertEqual(ask.org_named(two, "Acme"), None)  # two fit: neither is guessed
+        self.assertEqual(ask.org_named(two, "Acme Edge"), "Langfuse")
         self.assertEqual(ask.who_controls(scope, "Mystery")["incorporated_in"], "not known yet")
         self.assertIn("closest", ask.who_controls(scope, "Amazn"))
 
@@ -269,6 +277,16 @@ class ClaudeWire(unittest.TestCase):
         large = agent.model_from({"MISTRAL_API_KEY": "k", "MISTRAL_MODEL": "mistral-large-latest"})[0]()
         self.assertEqual((large.model, large.reasoning, large.parallel), ("mistral-large-latest", "low", False))
         self.assertIsNone(agent.model_from({"MISTRAL_API_KEY": "k"})[0]().reasoning)
+
+
+    def test_a_questions_calls_to_mistral_wait_less_than_a_moves(self) -> None:
+        class Quick(agent.Mistral):
+            def chat(self, messages, tools):
+                return {"message": {"content": "Nothing in scope reaches it."}, "usage": {}}
+        model = Quick("k")
+        self.assertEqual(model.timeout, 25.0)  # the agent's moves
+        ask.answer(model, FACTS, "Who runs Qovery?", HERE)
+        self.assertEqual(model.timeout, ask.WAIT)
 
 
 class Failing:

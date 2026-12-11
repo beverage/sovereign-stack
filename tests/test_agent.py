@@ -136,10 +136,15 @@ class FakeMistral(BaseHTTPRequestHandler):
 
     seen: list = []
     status = 200
+    stall = 0  # how many calls to leave without an answer for a second
 
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeMistral.seen.append({"auth": self.headers.get("Authorization"), "body": body})
+        if FakeMistral.stall > 0:
+            FakeMistral.stall -= 1
+            time.sleep(1.0)
+            return
         if FakeMistral.status != 200:
             out, code = {"object": "error", "message": "no"}, FakeMistral.status
         elif len(FakeMistral.seen) == 1:
@@ -164,7 +169,7 @@ class FakeMistral(BaseHTTPRequestHandler):
 class Wire(Investigation):
     def setUp(self) -> None:
         super().setUp()
-        FakeMistral.seen, FakeMistral.status = [], 200
+        FakeMistral.seen, FakeMistral.status, FakeMistral.stall = [], 200, 0
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeMistral)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1/chat/completions"
@@ -197,6 +202,18 @@ class Wire(Investigation):
             self.assertIn(words_, done["ended"])
             self.assertNotIn("test-key-123", done["ended"])
             self.assertEqual(done["moves"], 0)
+
+
+    def test_a_call_that_stalls_is_sent_again_once_then_said_in_words(self) -> None:
+        model = agent.Mistral("test-key-123", url=self.url, timeout=0.3)
+        FakeMistral.stall = 1
+        self.assertEqual(model.chat([{"role": "user", "content": "Which zone?"}], [])["message"]["content"], "Enough for a test.")
+        self.assertEqual(len(FakeMistral.seen), 2)
+        FakeMistral.seen, FakeMistral.stall = [], 2
+        with self.assertRaises(agent.Refused) as said:
+            model.chat([{"role": "user", "content": "Which zone?"}], [])
+        self.assertIn("twice, within 0 seconds", str(said.exception))
+        self.assertEqual(len(FakeMistral.seen), 2)
 
 
 class Slow(agent.Recorded):
