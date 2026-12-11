@@ -1,0 +1,5662 @@
+{
+ "where": {
+  "generated": "2026-12-11",
+  "eu": [
+   "AT",
+   "BE",
+   "BG",
+   "HR",
+   "CY",
+   "CZ",
+   "DK",
+   "EE",
+   "FI",
+   "FR",
+   "DE",
+   "GR",
+   "HU",
+   "IE",
+   "IT",
+   "LV",
+   "LT",
+   "LU",
+   "MT",
+   "NL",
+   "PL",
+   "PT",
+   "RO",
+   "SK",
+   "SI",
+   "ES",
+   "SE"
+  ],
+  "repos": [
+   {
+    "name": "praxanto-assistant",
+    "commit": "f9b740535c12"
+   },
+   {
+    "name": "praxanto-billing",
+    "commit": "ae652dae0df8"
+   },
+   {
+    "name": "praxanto-booking",
+    "commit": "132b34ce32b2"
+   },
+   {
+    "name": "praxanto-gateway",
+    "commit": "486430e46724"
+   },
+   {
+    "name": "praxanto-reminders",
+    "commit": "0c19e55f091b"
+   },
+   {
+    "name": "praxanto-web",
+    "commit": "81242aca521a"
+   },
+   {
+    "name": "flanova-api",
+    "commit": null
+   },
+   {
+    "name": "flanova-narrator",
+    "commit": null
+   },
+   {
+    "name": "flanova-web",
+    "commit": null
+   },
+   {
+    "name": "levelang-app",
+    "commit": "fe1ae3758101"
+   },
+   {
+    "name": "levelang-backend",
+    "commit": "6c1252137d3a"
+   },
+   {
+    "name": "levelang-mcp",
+    "commit": "dd6bb647e3ee"
+   },
+   {
+    "name": "levelang-mcp-app",
+    "commit": "e68ccb0da75f"
+   },
+   {
+    "name": "levelang-reader",
+    "commit": "4fce6579080f"
+   },
+   {
+    "name": "levelang-voice",
+    "commit": "1fac2d9d19ee"
+   },
+   {
+    "name": "levelang-website",
+    "commit": "cdcb436dd829"
+   }
+  ],
+  "workspaces": {
+   "workspaces": [
+    {
+     "key": "praxanto",
+     "name": "Praxanto",
+     "constructed": true,
+     "simulated": true,
+     "repos": [
+      "praxanto-assistant",
+      "praxanto-billing",
+      "praxanto-booking",
+      "praxanto-gateway",
+      "praxanto-reminders",
+      "praxanto-web"
+     ],
+     "accounts": [
+      {
+       "key": "aws:444455556666",
+       "service": "AWS",
+       "org": "444455556666"
+      },
+      {
+       "key": "fly:praxanto",
+       "service": "Fly.io",
+       "org": "praxanto"
+      },
+      {
+       "key": "vercel:praxanto",
+       "service": "Vercel",
+       "org": "praxanto"
+      },
+      {
+       "key": "cloudflare:b0d9b84a",
+       "service": "Cloudflare",
+       "org": "b0d9b84a"
+      }
+     ],
+     "zones": [
+      "praxanto.example"
+     ]
+    },
+    {
+     "key": "reference-stack-b",
+     "name": "Flanova",
+     "constructed": true,
+     "simulated": false,
+     "repos": [
+      "flanova-api",
+      "flanova-narrator",
+      "flanova-web"
+     ],
+     "accounts": [],
+     "zones": []
+    },
+    {
+     "key": "levelang",
+     "name": "Levelang",
+     "constructed": false,
+     "simulated": false,
+     "repos": [
+      "levelang-app",
+      "levelang-backend",
+      "levelang-mcp",
+      "levelang-mcp-app",
+      "levelang-reader",
+      "levelang-voice",
+      "levelang-website"
+     ],
+     "accounts": [
+      {
+       "key": "fly:levelang-app",
+       "service": "Fly.io",
+       "org": "levelang-app"
+      },
+      {
+       "key": "fly:levelang-staging",
+       "service": "Fly.io",
+       "org": "levelang-staging"
+      }
+     ],
+     "zones": [
+      "levelang.app"
+     ]
+    }
+   ]
+  },
+  "places": {
+   "Paris": {
+    "name": "Paris",
+    "country": "FR",
+    "lat": 48.86,
+    "lon": 2.35,
+    "precision": null
+   },
+   "Luxembourg": {
+    "name": "Luxembourg",
+    "country": "LU",
+    "lat": 49.61,
+    "lon": 6.13,
+    "precision": null
+   },
+   "Dublin": {
+    "name": "Dublin",
+    "country": "IE",
+    "lat": 53.35,
+    "lon": -6.26,
+    "precision": null
+   },
+   "Ireland": {
+    "name": "Ireland",
+    "country": "IE",
+    "lat": 53.35,
+    "lon": -6.26,
+    "precision": "country: the provider names Ireland, not a city"
+   },
+   "St. Ghislain": {
+    "name": "St. Ghislain",
+    "country": "BE",
+    "lat": 50.45,
+    "lon": 3.82,
+    "precision": null
+   },
+   "Frankfurt": {
+    "name": "Frankfurt",
+    "country": "DE",
+    "lat": 50.11,
+    "lon": 8.68,
+    "precision": null
+   },
+   "Amsterdam": {
+    "name": "Amsterdam",
+    "country": "NL",
+    "lat": 52.37,
+    "lon": 4.9,
+    "precision": null
+   },
+   "London": {
+    "name": "London",
+    "country": "GB",
+    "lat": 51.51,
+    "lon": -0.13,
+    "precision": null
+   },
+   "Berlin": {
+    "name": "Berlin",
+    "country": "DE",
+    "lat": 52.52,
+    "lon": 13.4,
+    "precision": null
+   },
+   "Helsinki": {
+    "name": "Helsinki",
+    "country": "FI",
+    "lat": 60.17,
+    "lon": 24.94,
+    "precision": null
+   },
+   "Singapore": {
+    "name": "Singapore",
+    "country": "SG",
+    "lat": 1.29,
+    "lon": 103.85,
+    "precision": null
+   },
+   "Seattle": {
+    "name": "Seattle",
+    "country": "US",
+    "lat": 47.61,
+    "lon": -122.33,
+    "precision": null
+   },
+   "San Francisco": {
+    "name": "San Francisco",
+    "country": "US",
+    "lat": 37.77,
+    "lon": -122.42,
+    "precision": null
+   },
+   "San Francisco Bay Area": {
+    "name": "San Francisco Bay Area",
+    "country": "US",
+    "lat": 37.6,
+    "lon": -122.2,
+    "precision": "area: no city is named"
+   },
+   "Palo Alto": {
+    "name": "Palo Alto",
+    "country": "US",
+    "lat": 37.44,
+    "lon": -122.14,
+    "precision": null
+   },
+   "Mountain View": {
+    "name": "Mountain View",
+    "country": "US",
+    "lat": 37.39,
+    "lon": -122.08,
+    "precision": null
+   },
+   "Cupertino": {
+    "name": "Cupertino",
+    "country": "US",
+    "lat": 37.32,
+    "lon": -122.03,
+    "precision": null
+   },
+   "Covina": {
+    "name": "Covina",
+    "country": "US",
+    "lat": 34.09,
+    "lon": -117.89,
+    "precision": null
+   },
+   "New York": {
+    "name": "New York",
+    "country": "US",
+    "lat": 40.71,
+    "lon": -74.01,
+    "precision": null
+   },
+   "Northern Virginia": {
+    "name": "Northern Virginia",
+    "country": "US",
+    "lat": 38.95,
+    "lon": -77.45,
+    "precision": "area: the provider names a state or a metropolitan area"
+   },
+   "Kiel": {
+    "name": "Kiel",
+    "country": "DE",
+    "lat": 54.32,
+    "lon": 10.14,
+    "precision": null
+   },
+   "The Valley": {
+    "name": "The Valley",
+    "country": "AI",
+    "lat": 18.22,
+    "lon": -63.06,
+    "precision": null
+   },
+   "Diego Garcia": {
+    "name": "Diego Garcia",
+    "country": "IO",
+    "lat": -7.31,
+    "lon": 72.41,
+    "precision": null
+   },
+   "Bogotá": {
+    "name": "Bogotá",
+    "country": "CO",
+    "lat": 4.71,
+    "lon": -74.07,
+    "precision": null
+   },
+   "Zurich": {
+    "name": "Zurich",
+    "country": "CH",
+    "lat": 47.37,
+    "lon": 8.54,
+    "precision": null
+   },
+   "Ponte San Pietro": {
+    "name": "Ponte San Pietro",
+    "country": "IT",
+    "lat": 45.7,
+    "lon": 9.59,
+    "precision": null
+   },
+   "Gibraltar": {
+    "name": "Gibraltar",
+    "country": "GI",
+    "lat": 36.14,
+    "lon": -5.35,
+    "precision": null
+   },
+   "Grand Cayman": {
+    "name": "Grand Cayman",
+    "country": "KY",
+    "lat": 19.3,
+    "lon": -81.38,
+    "precision": null
+   },
+   "Reston": {
+    "name": "Reston",
+    "country": "US",
+    "lat": 38.96,
+    "lon": -77.36,
+    "precision": null
+   },
+   "Stockholm": {
+    "name": "Stockholm",
+    "country": "SE",
+    "lat": 59.33,
+    "lon": 18.07,
+    "precision": null
+   },
+   "Milan": {
+    "name": "Milan",
+    "country": "IT",
+    "lat": 45.46,
+    "lon": 9.19,
+    "precision": null
+   },
+   "Spain": {
+    "name": "Spain",
+    "country": "ES",
+    "lat": 40.42,
+    "lon": -3.7,
+    "precision": "country: the provider names Spain, not a city"
+   },
+   "Geneva": {
+    "name": "Geneva",
+    "country": "CH",
+    "lat": 46.2,
+    "lon": 6.14,
+    "precision": null
+   },
+   "Tokyo": {
+    "name": "Tokyo",
+    "country": "JP",
+    "lat": 35.68,
+    "lon": 139.69,
+    "precision": null
+   },
+   "Wellington": {
+    "name": "Wellington",
+    "country": "NZ",
+    "lat": -41.29,
+    "lon": 174.78,
+    "precision": null
+   },
+   "Lausanne": {
+    "name": "Lausanne",
+    "country": "CH",
+    "lat": 46.52,
+    "lon": 6.63,
+    "precision": null
+   },
+   "Vienna": {
+    "name": "Vienna",
+    "country": "AT",
+    "lat": 48.21,
+    "lon": 16.37,
+    "precision": null
+   },
+   "Mexico City": {
+    "name": "Mexico City",
+    "country": "MX",
+    "lat": 19.43,
+    "lon": -99.13,
+    "precision": null
+   },
+   "Munich": {
+    "name": "Munich",
+    "country": "DE",
+    "lat": 48.14,
+    "lon": 11.58,
+    "precision": null
+   },
+   "Sofia": {
+    "name": "Sofia",
+    "country": "BG",
+    "lat": 42.7,
+    "lon": 23.32,
+    "precision": null
+   },
+   "Zagreb": {
+    "name": "Zagreb",
+    "country": "HR",
+    "lat": 45.81,
+    "lon": 15.98,
+    "precision": null
+   },
+   "Madrid": {
+    "name": "Madrid",
+    "country": "ES",
+    "lat": 40.42,
+    "lon": -3.7,
+    "precision": null
+   }
+  },
+  "orgs": {
+   "A1 Digital International GmbH": {
+    "name": "A1 Digital International GmbH",
+    "entity": "A1 Digital International GmbH",
+    "incorporated_in": "AT",
+    "located_in": null,
+    "source": "https://www.a1.digital/imprint/",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Vienna",
+      "entity": "A1 Digital International GmbH",
+      "kind": "address in the imprint (Lassallestrasse 9)",
+      "source": "https://www.a1.digital/imprint/"
+     }
+    }
+   },
+   "Aiven": {
+    "name": "Aiven",
+    "entity": "Aiven Oy",
+    "incorporated_in": "FI",
+    "located_in": null,
+    "source": "https://avoindata.prh.fi/opendata-ytj-api/v3/companies?businessId=2795743-5 ; https://aiven.io/privacy ; https://aiven.io/subprocessors",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Helsinki",
+      "entity": "Aiven Oy",
+      "kind": "registered in Helsinki per the Finnish trade register",
+      "source": "https://avoindata.prh.fi/opendata-ytj-api/v3/companies?businessId=2795743-5 ; https://aiven.io/privacy ; https://aiven.io/subprocessors"
+     }
+    }
+   },
+   "Amazon": {
+    "name": "Amazon",
+    "entity": "Amazon.com, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0001018724.json",
+    "as_of": "2026-12-07",
+    "eu_entity": "Amazon Web Services EMEA SARL",
+    "eu_in": "LU",
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "eu": {
+      "place": "Luxembourg",
+      "entity": "Amazon Web Services EMEA SARL",
+      "kind": "established in Luxembourg; no register number on the pages read",
+      "source": "https://aws.amazon.com/agreement/ ; https://aws.amazon.com/legal/aws-emea/"
+     },
+     "head": {
+      "place": "Seattle",
+      "entity": "Amazon.com, Inc.",
+      "kind": "business address in the SEC record (410 Terry Avenue North)",
+      "source": "https://data.sec.gov/submissions/CIK0001018724.json"
+     }
+    }
+   },
+   "América Movil": {
+    "name": "América Movil",
+    "entity": "América Móvil, S.A.B. de C.V.",
+    "incorporated_in": "MX",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0001129137.json",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Mexico City",
+      "entity": "América Móvil, S.A.B. de C.V.",
+      "kind": "business address in the SEC record",
+      "source": "https://data.sec.gov/submissions/CIK0001129137.json"
+     }
+    }
+   },
+   "Anthropic": {
+    "name": "Anthropic",
+    "entity": "Anthropic, PBC",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0002130357.json",
+    "as_of": "2026-12-07",
+    "eu_entity": "Anthropic Ireland, Limited",
+    "eu_in": "IE",
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "eu": {
+      "place": "Dublin",
+      "entity": "Anthropic Ireland, Limited",
+      "kind": "registered address (Dublin)",
+      "source": "https://www.anthropic.com/legal/commercial-terms"
+     },
+     "head": {
+      "place": "San Francisco",
+      "entity": "Anthropic, PBC",
+      "kind": "business address in the SEC record (548 Market Street)",
+      "source": "https://data.sec.gov/submissions/CIK0002130357.json"
+     }
+    }
+   },
+   "Apple": {
+    "name": "Apple",
+    "entity": "Apple Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://developer.apple.com/support/terms/apple-developer-program-license-agreement/",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Cupertino",
+      "entity": "Apple Inc.",
+      "kind": "principal place of business per the developer agreement (One Apple Park Way)",
+      "source": "https://developer.apple.com/support/terms/apple-developer-program-license-agreement/"
+     }
+    }
+   },
+   "Aruba PEC S.p.A.": {
+    "name": "Aruba PEC S.p.A.",
+    "entity": "Aruba PEC S.p.A.",
+    "incorporated_in": "IT",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/cloud.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Ponte San Pietro",
+      "entity": "Aruba PEC S.p.A.",
+      "kind": "address in the IANA record (Via San Clemente 53)",
+      "source": "https://www.iana.org/domains/root/db/cloud.html"
+     }
+    }
+   },
+   "Charleston Road Registry Inc.": {
+    "name": "Charleston Road Registry Inc.",
+    "entity": "Charleston Road Registry Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/dev.html ; https://www.iana.org/domains/root/db/app.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Mountain View",
+      "entity": "Charleston Road Registry Inc.",
+      "kind": "address in the IANA record (1600 Amphitheatre Parkway)",
+      "source": "https://www.iana.org/domains/root/db/dev.html ; https://www.iana.org/domains/root/db/app.html"
+     }
+    }
+   },
+   "Clerk": {
+    "name": "Clerk",
+    "entity": "Clerk, Inc.",
+    "incorporated_in": "unknown",
+    "located_in": "US",
+    "source": "https://clerk.com/legal/terms ; https://clerk.com/legal/privacy ; https://clerk.com/legal/dpa",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "Clerk, Inc.",
+      "kind": "address in the privacy policy and the data processing addendum (660 King Street)",
+      "source": "https://clerk.com/legal/terms ; https://clerk.com/legal/privacy ; https://clerk.com/legal/dpa"
+     }
+    }
+   },
+   "ClickHouse, Inc.": {
+    "name": "ClickHouse, Inc.",
+    "entity": "ClickHouse, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://clickhouse.com/company/our-story",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco Bay Area",
+      "entity": "ClickHouse, Inc.",
+      "kind": "headquarters as the company describes them; no street address read",
+      "source": "https://clickhouse.com/company/our-story"
+     }
+    }
+   },
+   "Cloudflare": {
+    "name": "Cloudflare",
+    "entity": "Cloudflare, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0001477333.json",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "Cloudflare, Inc.",
+      "kind": "business address in the SEC record (city read, street not recorded)",
+      "source": "https://data.sec.gov/submissions/CIK0001477333.json"
+     }
+    }
+   },
+   "Composio": {
+    "name": "Composio",
+    "entity": "Sampark Inc",
+    "incorporated_in": "unknown",
+    "located_in": null,
+    "source": "https://composio.dev/terms ; https://composio.dev/privacy",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {}
+   },
+   "CoreWeave": {
+    "name": "CoreWeave",
+    "entity": "CoreWeave, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0001769628.json",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {}
+   },
+   "DENIC eG": {
+    "name": "DENIC eG",
+    "entity": "DENIC eG",
+    "incorporated_in": "DE",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/de.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Frankfurt",
+      "entity": "DENIC eG",
+      "kind": "address in the IANA record (Theodor-Stern-Kai 1, Frankfurt am Main)",
+      "source": "https://www.iana.org/domains/root/db/de.html"
+     }
+    }
+   },
+   "ElevenLabs": {
+    "name": "ElevenLabs",
+    "entity": "Eleven Labs Inc.",
+    "incorporated_in": "unknown",
+    "located_in": "US",
+    "source": "https://elevenlabs.io/terms-of-use ; https://elevenlabs.io/terms-of-use-eu ; https://elevenlabs.io/privacy-policy",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "New York",
+      "entity": "Eleven Labs Inc.",
+      "kind": "address in the terms and the privacy policy (169 Madison Ave)",
+      "source": "https://elevenlabs.io/terms-of-use ; https://elevenlabs.io/terms-of-use-eu ; https://elevenlabs.io/privacy-policy"
+     }
+    }
+   },
+   "Exoscale": {
+    "name": "Exoscale",
+    "entity": "Akenes SA",
+    "incorporated_in": "unknown",
+    "located_in": "CH",
+    "source": "https://www.exoscale.com/terms/ ; https://www.a1.digital/european-cloud/",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Lausanne",
+      "entity": "Akenes SA",
+      "kind": "the supplier's address in the terms",
+      "source": "https://www.exoscale.com/terms/ ; https://www.a1.digital/european-cloud/"
+     }
+    }
+   },
+   "Expo (650 Industries)": {
+    "name": "Expo (650 Industries)",
+    "entity": "650 Industries, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0002129952.json",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Palo Alto",
+      "entity": "650 Industries, Inc.",
+      "kind": "business address in the SEC record (616 Ramona Street)",
+      "source": "https://data.sec.gov/submissions/CIK0002129952.json"
+     }
+    }
+   },
+   "FOSSGIS e.V.": {
+    "name": "FOSSGIS e.V.",
+    "entity": null,
+    "incorporated_in": "DE",
+    "located_in": null,
+    "source": "https://wiki.openstreetmap.org/wiki/Overpass_API",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {}
+   },
+   "Featherless": {
+    "name": "Featherless",
+    "entity": null,
+    "incorporated_in": "unknown",
+    "located_in": "US",
+    "source": "https://featherless.ai/about",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "Featherless",
+      "kind": "headquarters per the about page",
+      "source": "https://featherless.ai/about"
+     }
+    }
+   },
+   "Fly.io": {
+    "name": "Fly.io",
+    "entity": "Fly.io, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0002144091.json",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "Fly.io, Inc.",
+      "kind": "business address in the SEC record (2261 Market Street)",
+      "source": "https://data.sec.gov/submissions/CIK0002144091.json"
+     }
+    }
+   },
+   "GMO GlobalSign Holdings K.K.": {
+    "name": "GMO GlobalSign Holdings K.K.",
+    "entity": "GMO GlobalSign Holdings K.K.",
+    "incorporated_in": "JP",
+    "located_in": null,
+    "source": "https://www.gmogshd.com/english/aboutus/history/ ; https://gmo.jp/en/news/article/435",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Tokyo",
+      "entity": "GMO GlobalSign Holdings K.K.",
+      "kind": "headquarters per the source; no street address read",
+      "source": "https://www.gmogshd.com/english/aboutus/history/ ; https://gmo.jp/en/news/article/435"
+     }
+    }
+   },
+   "Google": {
+    "name": "Google",
+    "entity": "Alphabet Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0001652044.json",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Mountain View",
+      "entity": "Alphabet Inc.",
+      "kind": "business address in the SEC record (1600 Amphitheatre Parkway)",
+      "source": "https://data.sec.gov/submissions/CIK0001652044.json"
+     }
+    }
+   },
+   "Government of Anguilla": {
+    "name": "Government of Anguilla",
+    "entity": "Government of Anguilla",
+    "incorporated_in": "AI",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/ai.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "The Valley",
+      "entity": "Government of Anguilla",
+      "kind": "address in the IANA record (Coronation Avenue, PO Box 60)",
+      "source": "https://www.iana.org/domains/root/db/ai.html"
+     }
+    }
+   },
+   "Gradium": {
+    "name": "Gradium",
+    "entity": "Gradium",
+    "incorporated_in": "FR",
+    "located_in": null,
+    "source": "https://gradium.ai/terms-of-service",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Paris",
+      "entity": "Gradium",
+      "kind": "registered in Paris per the terms",
+      "source": "https://gradium.ai/terms-of-service"
+     }
+    }
+   },
+   "Grafana Labs": {
+    "name": "Grafana Labs",
+    "entity": "Grafana Labs Inc.",
+    "incorporated_in": "unknown",
+    "located_in": "US",
+    "source": "https://grafana.com/legal/msa/",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "New York",
+      "entity": "Grafana Labs Inc.",
+      "kind": "postal address in the privacy policy",
+      "source": "https://grafana.com/legal/msa/"
+     }
+    }
+   },
+   "Hanko": {
+    "name": "Hanko",
+    "entity": "Hanko GmbH",
+    "incorporated_in": "DE",
+    "located_in": null,
+    "source": "https://www.hanko.io/legal-notice ; https://www.hanko.io/terms ; https://www.hanko.io/dpa",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Kiel",
+      "entity": "Hanko GmbH",
+      "kind": "address in the legal notice (Ringstraße 19)",
+      "source": "https://www.hanko.io/legal-notice ; https://www.hanko.io/terms ; https://www.hanko.io/dpa"
+     }
+    }
+   },
+   "Hetzner": {
+    "name": "Hetzner",
+    "entity": "Hetzner Online GmbH",
+    "incorporated_in": "DE",
+    "located_in": null,
+    "source": "https://www.hetzner.com/legal/legal-notice/",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {}
+   },
+   "Hugging Face": {
+    "name": "Hugging Face",
+    "entity": "Hugging Face, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://huggingface.co/terms-of-service",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {}
+   },
+   "InnoCraft": {
+    "name": "InnoCraft",
+    "entity": "InnoCraft Limited",
+    "incorporated_in": "NZ",
+    "located_in": null,
+    "source": "https://matomo.org/matomo-cloud-privacy-policy/ ; https://matomo.org/matomo-cloud-dpa/",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Wellington",
+      "entity": "InnoCraft Limited",
+      "kind": "address in the privacy policy (7 Waterloo Quay)",
+      "source": "https://matomo.org/matomo-cloud-privacy-policy/ ; https://matomo.org/matomo-cloud-dpa/"
+     }
+    }
+   },
+   "Internet Computer Bureau Limited": {
+    "name": "Internet Computer Bureau Limited",
+    "entity": "Internet Computer Bureau Limited",
+    "incorporated_in": "unknown",
+    "located_in": "IO",
+    "source": "https://www.iana.org/domains/root/db/io.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Diego Garcia",
+      "entity": "Internet Computer Bureau Limited",
+      "kind": "address in the IANA record (c/o Sure (Diego Garcia) Limited)",
+      "source": "https://www.iana.org/domains/root/db/io.html"
+     }
+    }
+   },
+   "Internet Security Research Group": {
+    "name": "Internet Security Research Group",
+    "entity": "Internet Security Research Group (ISRG)",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://www.abetterinternet.org/about/",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "Internet Security Research Group (ISRG)",
+      "kind": "address on Wikipedia (548 Market St); GuideStar lists Sacramento",
+      "source": "https://www.abetterinternet.org/about/"
+     }
+    }
+   },
+   "Langfuse": {
+    "name": "Langfuse",
+    "entity": null,
+    "incorporated_in": "DE",
+    "located_in": null,
+    "source": "https://langfuse.com/blog/joining-clickhouse",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Berlin",
+      "entity": "Langfuse",
+      "kind": "founded in Berlin per the source; no address read",
+      "source": "https://langfuse.com/blog/joining-clickhouse"
+     }
+    }
+   },
+   "LiveKit": {
+    "name": "LiveKit",
+    "entity": "LiveKit Incorporated",
+    "incorporated_in": "unknown",
+    "located_in": "US",
+    "source": "https://livekit.com/legal/terms-of-service ; https://livekit.com/legal/privacy-policy",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "LiveKit Incorporated",
+      "kind": "offices named in the terms (455 Market St)",
+      "source": "https://livekit.com/legal/terms-of-service ; https://livekit.com/legal/privacy-policy"
+     }
+    }
+   },
+   "Microsoft": {
+    "name": "Microsoft",
+    "entity": "Microsoft Corp",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0000789019.json",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {}
+   },
+   "MinTIC (Colombia)": {
+    "name": "MinTIC (Colombia)",
+    "entity": "Ministry of Information and Communications Technologies (MinTIC)",
+    "incorporated_in": "CO",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/co.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Bogotá",
+      "entity": "Ministry of Information and Communications Technologies (MinTIC)",
+      "kind": "address in the IANA record (Edificio Murillo Toro)",
+      "source": "https://www.iana.org/domains/root/db/co.html"
+     }
+    }
+   },
+   "Mistral AI": {
+    "name": "Mistral AI",
+    "entity": "Mistral AI",
+    "incorporated_in": "FR",
+    "located_in": null,
+    "source": "https://legal.mistral.ai/terms/commercial-terms-of-service",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Paris",
+      "entity": "Mistral AI",
+      "kind": "registered office per the terms (15 rue des Halles)",
+      "source": "https://legal.mistral.ai/terms/commercial-terms-of-service"
+     }
+    }
+   },
+   "Mollie": {
+    "name": "Mollie",
+    "entity": "Mollie B.V.",
+    "incorporated_in": "NL",
+    "located_in": null,
+    "source": "https://www.mollie.com/legal/user-agreement/v11 ; https://api.gleif.org/api/v1/lei-records/98450064AC9753611E09 ; https://www.mollie.com/legal/sub-processors",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Amsterdam",
+      "entity": "Mollie B.V.",
+      "kind": "statutory seat and registered address per the user agreement (Keizersgracht 121)",
+      "source": "https://www.mollie.com/legal/user-agreement/v11 ; https://api.gleif.org/api/v1/lei-records/98450064AC9753611E09 ; https://www.mollie.com/legal/sub-processors"
+     }
+    }
+   },
+   "OpenAI": {
+    "name": "OpenAI",
+    "entity": "OpenAI Group PBC",
+    "incorporated_in": "unknown",
+    "located_in": "US",
+    "source": "https://openai.com/our-structure/",
+    "as_of": "2026-12-08",
+    "eu_entity": "OpenAI Ireland Ltd.",
+    "eu_in": "IE",
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "eu": {
+      "place": "Dublin",
+      "entity": "OpenAI Ireland Ltd.",
+      "kind": "registered office (Dublin)",
+      "source": "https://openai.com/policies/services-agreement/"
+     },
+     "head": {
+      "place": "San Francisco",
+      "entity": "OpenAI Group PBC",
+      "kind": "registered office of OpenAI OpCo, LLC",
+      "source": "https://openai.com/our-structure/"
+     }
+    }
+   },
+   "Payflows": {
+    "name": "Payflows",
+    "entity": "Payflows SAS",
+    "incorporated_in": "FR",
+    "located_in": null,
+    "source": "https://www.payflows.io/legal-notice ; https://www.payflows.io/privacy-policy",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Paris",
+      "entity": "Payflows SAS",
+      "kind": "registered office per the legal notice (17 rue de la Comète)",
+      "source": "https://www.payflows.io/legal-notice ; https://www.payflows.io/privacy-policy"
+     }
+    }
+   },
+   "Proton AG": {
+    "name": "Proton AG",
+    "entity": "Proton AG",
+    "incorporated_in": "CH",
+    "located_in": null,
+    "source": "https://heise.de/-10538664",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Geneva",
+      "entity": "Proton AG",
+      "kind": "headquarters per the source; no street address read",
+      "source": "https://heise.de/-10538664"
+     }
+    }
+   },
+   "Public Interest Registry": {
+    "name": "Public Interest Registry",
+    "entity": "Public Interest Registry (PIR)",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/org.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Reston",
+      "entity": "Public Interest Registry (PIR)",
+      "kind": "address in the IANA record (11911 Freedom Drive)",
+      "source": "https://www.iana.org/domains/root/db/org.html"
+     }
+    }
+   },
+   "Qovery (BIRDSIGHT SAS)": {
+    "name": "Qovery (BIRDSIGHT SAS)",
+    "entity": "BIRDSIGHT SAS",
+    "incorporated_in": "FR",
+    "located_in": null,
+    "source": "https://www.qovery.com/about",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Paris",
+      "entity": "BIRDSIGHT SAS",
+      "kind": "headquarters per the terms (128 rue de la Boetie)",
+      "source": "https://www.qovery.com/terms"
+     }
+    }
+   },
+   "Radix Technologies Inc.": {
+    "name": "Radix Technologies Inc.",
+    "entity": "Radix Technologies Inc.",
+    "incorporated_in": "unknown",
+    "located_in": "KY",
+    "source": "https://www.iana.org/domains/root/db/host.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Grand Cayman",
+      "entity": "Radix Technologies Inc.",
+      "kind": "address in the IANA record (Willow House, Cricket Square)",
+      "source": "https://www.iana.org/domains/root/db/host.html"
+     }
+    }
+   },
+   "Resend": {
+    "name": "Resend",
+    "entity": "Plus Five Five, Inc.",
+    "incorporated_in": "unknown",
+    "located_in": "US",
+    "source": "https://resend.com/legal/terms-of-service",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "Plus Five Five, Inc.",
+      "kind": "address in the data processing agreement",
+      "source": "https://resend.com/legal/terms-of-service"
+     }
+    }
+   },
+   "SWITCH": {
+    "name": "SWITCH",
+    "entity": "SWITCH The Swiss Education & Research Network",
+    "incorporated_in": "CH",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/ch.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Zurich",
+      "entity": "SWITCH The Swiss Education & Research Network",
+      "kind": "address in the IANA record (Werdstrasse 2)",
+      "source": "https://www.iana.org/domains/root/db/ch.html"
+     }
+    }
+   },
+   "Salesforce": {
+    "name": "Salesforce",
+    "entity": "Salesforce, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0001108524.json ; https://slack.com/terms-of-service/user",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "San Francisco",
+      "entity": "Salesforce, Inc.",
+      "kind": "business address in the SEC record (415 Mission Street)",
+      "source": "https://data.sec.gov/submissions/CIK0001108524.json ; https://slack.com/terms-of-service/user"
+     }
+    }
+   },
+   "Scaleway": {
+    "name": "Scaleway",
+    "entity": "SCALEWAY SAS",
+    "incorporated_in": "FR",
+    "located_in": null,
+    "source": "https://www.scaleway.com/en/legal-notice/ ; https://annuaire-entreprises.data.gouv.fr/entreprise/scaleway-433115904 ; https://www.scaleway.com/en/about-us/ ; https://www.scaleway.com/en/developers/api ; https://www.opcore.com/100-sovereign-data-centers",
+    "as_of": "2026-12-08",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Paris",
+      "entity": "SCALEWAY SAS",
+      "kind": "registered office per the legal notice (8 rue de la Ville-l'Évêque)",
+      "source": "https://www.scaleway.com/en/legal-notice/ ; https://annuaire-entreprises.data.gouv.fr/entreprise/scaleway-433115904 ; https://www.scaleway.com/en/about-us/ ; https://www.scaleway.com/en/developers/api ; https://www.opcore.com/100-sovereign-data-centers"
+     }
+    }
+   },
+   "Sinch AB": {
+    "name": "Sinch AB",
+    "entity": "Sinch AB (publ)",
+    "incorporated_in": "SE",
+    "located_in": null,
+    "source": "https://sinch.com/news/sinch-acquires-mailgun-and-mailjet/",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Stockholm",
+      "entity": "Sinch AB (publ)",
+      "kind": "headquarters as the company describes them; no street address read",
+      "source": "https://sinch.com/news/sinch-acquires-mailgun-and-mailjet/"
+     }
+    }
+   },
+   "Supabase, Inc.": {
+    "name": "Supabase, Inc.",
+    "entity": "Supabase, Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://data.sec.gov/submissions/CIK0001829334.json ; https://supabase.com/terms",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": "Supabase Pte. Ltd.",
+    "default_in": "SG",
+    "offices": {
+     "default": {
+      "place": "Singapore",
+      "entity": "Supabase Pte. Ltd.",
+      "kind": null,
+      "source": "https://data.sec.gov/submissions/CIK0001829334.json ; https://supabase.com/terms"
+     },
+     "head": {
+      "place": "Singapore",
+      "entity": "Supabase, Inc.",
+      "kind": "business address in the SEC record (65 Chulia Street, Singapore)",
+      "source": "https://data.sec.gov/submissions/CIK0001829334.json ; https://supabase.com/terms"
+     }
+    }
+   },
+   "Telekom Austria AG": {
+    "name": "Telekom Austria AG",
+    "entity": "Telekom Austria AG",
+    "incorporated_in": "AT",
+    "located_in": null,
+    "source": "https://a1.com/en/imprint ; https://www.rcrwireless.com/20230726/carriers/america-movil-increases-ownership-telekom-austria",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Vienna",
+      "entity": "Telekom Austria AG",
+      "kind": "address in the imprint (Lassallestraße 9)",
+      "source": "https://a1.com/en/imprint ; https://www.rcrwireless.com/20230726/carriers/america-movil-increases-ownership-telekom-austria"
+     }
+    }
+   },
+   "Vercel": {
+    "name": "Vercel",
+    "entity": "Vercel Inc.",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://vercel.com/legal/dpa",
+    "as_of": "2026-12-07",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Covina",
+      "entity": "Vercel Inc.",
+      "kind": "contact address in the privacy notice (440 N Barranca Avenue); read from a summary of the page, not verbatim",
+      "source": "https://vercel.com/legal/privacy-notice ; https://vercel.com/legal/dpa"
+     }
+    }
+   },
+   "VeriSign Global Registry Services": {
+    "name": "VeriSign Global Registry Services",
+    "entity": "VeriSign Global Registry Services",
+    "incorporated_in": "US",
+    "located_in": null,
+    "source": "https://www.iana.org/domains/root/db/com.html ; https://www.iana.org/domains/root/db/net.html",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Reston",
+      "entity": "VeriSign Global Registry Services",
+      "kind": "address in the IANA record (12061 Bluemont Way)",
+      "source": "https://www.iana.org/domains/root/db/com.html ; https://www.iana.org/domains/root/db/net.html"
+     }
+    }
+   },
+   "dot Stream Limited": {
+    "name": "dot Stream Limited",
+    "entity": "dot Stream Limited",
+    "incorporated_in": "unknown",
+    "located_in": "GI",
+    "source": "https://www.iana.org/domains/root/db/stream.html ; https://www.icann.org/en/about/agreements/registries/stream",
+    "as_of": "2026-12-10",
+    "eu_entity": null,
+    "eu_in": null,
+    "default_entity": null,
+    "default_in": null,
+    "offices": {
+     "head": {
+      "place": "Gibraltar",
+      "entity": "dot Stream Limited",
+      "kind": "address in the IANA record",
+      "source": "https://www.iana.org/domains/root/db/stream.html ; https://www.icann.org/en/about/agreements/registries/stream"
+     }
+    }
+   }
+  },
+  "services": {
+   "AWS": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": []
+    }
+   ],
+   "Aiven for Apache Kafka": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Aiven",
+     "top": "Aiven",
+     "sources": []
+    }
+   ],
+   "Aiven for PostgreSQL": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Aiven",
+     "top": "Aiven",
+     "sources": []
+    }
+   ],
+   "Amazon Bedrock": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Claude models"
+     ],
+     "role": "model maker",
+     "op": "Anthropic",
+     "top": "Anthropic",
+     "sources": [
+      "github.com/beverage/move-together .env.example:8"
+     ]
+    }
+   ],
+   "Amazon SES": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": []
+    }
+   ],
+   "Clerk": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Clerk",
+     "top": "Clerk",
+     "sources": []
+    }
+   ],
+   "Exoscale Simple Object Storage": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Exoscale",
+     "top": "América Movil",
+     "sources": []
+    }
+   ],
+   "Fly.io": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Fly.io",
+     "top": "Fly.io",
+     "sources": []
+    }
+   ],
+   "GlobalSign": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "GMO GlobalSign Holdings K.K.",
+     "top": "GMO GlobalSign Holdings K.K.",
+     "sources": []
+    }
+   ],
+   "Langfuse Cloud": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Langfuse",
+     "top": "ClickHouse, Inc.",
+     "sources": []
+    }
+   ],
+   "Let's Encrypt": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Internet Security Research Group",
+     "top": "Internet Security Research Group",
+     "sources": []
+    }
+   ],
+   "Mailjet": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Sinch AB",
+     "top": "Sinch AB",
+     "sources": []
+    }
+   ],
+   "Matomo Cloud": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "InnoCraft",
+     "top": "InnoCraft",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "AWS"
+     ],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": [
+      "https://matomo.org/matomo-cloud-dpa/ ; https://matomo.org/matomo-cloud-dpa/subprocessors/"
+     ]
+    }
+   ],
+   "Payflows": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Payflows",
+     "top": "Payflows",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Amazon Cognito"
+     ],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": [
+      "payflows-hackathon scripts/payflows-revoke.mjs:11"
+     ]
+    }
+   ],
+   "Proton Mail": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Proton AG",
+     "top": "Proton AG",
+     "sources": []
+    }
+   ],
+   "Qovery AI gateway": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Qovery (BIRDSIGHT SAS)",
+     "top": "Qovery (BIRDSIGHT SAS)",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Amazon Bedrock"
+     ],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": [
+      "github.com/beverage/move-together .env.example:8"
+     ]
+    },
+    {
+     "hops": 2,
+     "via": [
+      "Amazon Bedrock",
+      "Claude models"
+     ],
+     "role": "model maker",
+     "op": "Anthropic",
+     "top": "Anthropic",
+     "sources": [
+      "github.com/beverage/move-together .env.example:8",
+      "github.com/beverage/move-together .env.example:8"
+     ]
+    }
+   ],
+   "Resend": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Resend",
+     "top": "Resend",
+     "sources": []
+    }
+   ],
+   "Supabase": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Supabase, Inc.",
+     "top": "Supabase, Inc.",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "AWS"
+     ],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": [
+      "https://supabase.com/docs/guides/platform/regions"
+     ]
+    }
+   ],
+   "Vercel": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Vercel",
+     "top": "Vercel",
+     "sources": []
+    }
+   ],
+   "Aiven Runtime": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Aiven",
+     "top": "Aiven",
+     "sources": []
+    }
+   ],
+   "Amazon Cognito": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": []
+    }
+   ],
+   "Anthropic API": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Anthropic",
+     "top": "Anthropic",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Claude models"
+     ],
+     "role": "model maker",
+     "op": "Anthropic",
+     "top": "Anthropic",
+     "sources": []
+    }
+   ],
+   "Apple Developer": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Apple",
+     "top": "Apple",
+     "sources": []
+    }
+   ],
+   "ClickHouse Cloud": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "ClickHouse, Inc.",
+     "top": "ClickHouse, Inc.",
+     "sources": []
+    }
+   ],
+   "Cloudflare": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Cloudflare",
+     "top": "Cloudflare",
+     "sources": []
+    }
+   ],
+   "Composio": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Composio",
+     "top": "Composio",
+     "sources": []
+    }
+   ],
+   "ElevenLabs": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "ElevenLabs",
+     "top": "ElevenLabs",
+     "sources": []
+    }
+   ],
+   "Expo EAS": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Expo (650 Industries)",
+     "top": "Expo (650 Industries)",
+     "sources": []
+    }
+   ],
+   "Featherless": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Featherless",
+     "top": "Featherless",
+     "sources": []
+    }
+   ],
+   "Gemini API": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Google",
+     "top": "Google",
+     "sources": []
+    }
+   ],
+   "Google OAuth": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Google",
+     "top": "Google",
+     "sources": []
+    }
+   ],
+   "Gradium": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Gradium",
+     "top": "Gradium",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "AWS"
+     ],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": [
+      "https://gradium.ai/privacy ; https://trust.gradium.ai/"
+     ]
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Scaleway"
+     ],
+     "role": "operator",
+     "op": "Scaleway",
+     "top": "Scaleway",
+     "sources": [
+      "https://gradium.ai/privacy ; https://trust.gradium.ai/"
+     ]
+    }
+   ],
+   "Grafana Cloud": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Grafana Labs",
+     "top": "Grafana Labs",
+     "sources": []
+    }
+   ],
+   "Hanko Cloud": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Hanko",
+     "top": "Hanko",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "AWS"
+     ],
+     "role": "operator",
+     "op": "Amazon",
+     "top": "Amazon",
+     "sources": [
+      "https://www.hanko.io/dpa"
+     ]
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Hetzner"
+     ],
+     "role": "operator",
+     "op": "Hetzner",
+     "top": "Hetzner",
+     "sources": [
+      "https://www.hanko.io/dpa"
+     ]
+    }
+   ],
+   "Hugging Face Hub": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Hugging Face",
+     "top": "Hugging Face",
+     "sources": []
+    }
+   ],
+   "LiveKit Cloud": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "LiveKit",
+     "top": "LiveKit",
+     "sources": []
+    }
+   ],
+   "Mistral API": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Mistral AI",
+     "top": "Mistral AI",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "CoreWeave"
+     ],
+     "role": "operator",
+     "op": "CoreWeave",
+     "top": "CoreWeave",
+     "sources": [
+      "https://trust.mistral.ai/subprocessors"
+     ]
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Google Cloud"
+     ],
+     "role": "operator",
+     "op": "Google",
+     "top": "Google",
+     "sources": [
+      "https://trust.mistral.ai/subprocessors"
+     ]
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Microsoft cloud infrastructure"
+     ],
+     "role": "operator",
+     "op": "Microsoft",
+     "top": "Microsoft",
+     "sources": [
+      "https://trust.mistral.ai/subprocessors"
+     ]
+    }
+   ],
+   "Mollie": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Mollie",
+     "top": "Mollie",
+     "sources": []
+    },
+    {
+     "hops": 1,
+     "via": [
+      "Google Cloud"
+     ],
+     "role": "operator",
+     "op": "Google",
+     "top": "Google",
+     "sources": [
+      "https://www.mollie.com/legal/sub-processors"
+     ]
+    }
+   ],
+   "OpenAI API": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "OpenAI",
+     "top": "OpenAI",
+     "sources": []
+    }
+   ],
+   "Overpass API (overpass-api.de)": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "FOSSGIS e.V.",
+     "top": "FOSSGIS e.V.",
+     "sources": []
+    }
+   ],
+   "Scaleway Object Storage": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Scaleway",
+     "top": "Scaleway",
+     "sources": []
+    }
+   ],
+   "Scaleway Serverless Containers": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Scaleway",
+     "top": "Scaleway",
+     "sources": []
+    }
+   ],
+   "Scaleway Transactional Email": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Scaleway",
+     "top": "Scaleway",
+     "sources": []
+    }
+   ],
+   "Slack": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Salesforce",
+     "top": "Salesforce",
+     "sources": []
+    }
+   ],
+   "Vertex AI": [
+    {
+     "hops": 0,
+     "via": [],
+     "role": "operator",
+     "op": "Google",
+     "top": "Google",
+     "sources": []
+    }
+   ]
+  },
+  "region_set": {
+   "Mistral API": {
+    "set": "provider",
+    "note": null
+   },
+   "Anthropic API": {
+    "set": "provider",
+    "note": null
+   },
+   "Amazon Bedrock": {
+    "set": "customer",
+    "note": null
+   },
+   "AWS": {
+    "set": "customer",
+    "note": null
+   },
+   "Qovery AI gateway": {
+    "set": "provider",
+    "note": "a gateway the hackathon's organisers set up; its users do not choose where it runs"
+   },
+   "Supabase": {
+    "set": "customer",
+    "note": null
+   },
+   "Aiven for PostgreSQL": {
+    "set": "customer",
+    "note": null
+   },
+   "Aiven for Apache Kafka": {
+    "set": "customer",
+    "note": null
+   },
+   "Aiven Runtime": {
+    "set": "customer",
+    "note": null
+   },
+   "Langfuse Cloud": {
+    "set": "customer",
+    "note": "an EU or a US instance, and the host name says which"
+   },
+   "ClickHouse Cloud": {
+    "set": "customer",
+    "note": null
+   },
+   "Gradium": {
+    "set": "provider",
+    "note": null
+   },
+   "Featherless": {
+    "set": "provider",
+    "note": null
+   },
+   "Overpass API (overpass-api.de)": {
+    "set": "provider",
+    "note": "one public instance, run by its operator"
+   },
+   "Hugging Face Hub": {
+    "set": "provider",
+    "note": null
+   },
+   "Vercel": {
+    "set": "customer",
+    "note": "a function region in vercel.json; where none is written, Vercel's default applies"
+   },
+   "Cloudflare": {
+    "set": "provider",
+    "note": "served from the edge location nearest each visitor"
+   },
+   "Fly.io": {
+    "set": "customer",
+    "note": null
+   },
+   "Expo EAS": {
+    "set": "off-path",
+    "note": "builds, store submission and app updates"
+   },
+   "Apple Developer": {
+    "set": "off-path",
+    "note": "signing and App Store distribution"
+   },
+   "OpenAI API": {
+    "set": "provider",
+    "note": null
+   },
+   "Gemini API": {
+    "set": "provider",
+    "note": null
+   },
+   "Vertex AI": {
+    "set": "customer",
+    "note": null
+   },
+   "Google OAuth": {
+    "set": "provider",
+    "note": null
+   },
+   "Resend": {
+    "set": "customer",
+    "note": "a region for each sending domain"
+   },
+   "Grafana Cloud": {
+    "set": "customer",
+    "note": null
+   },
+   "ElevenLabs": {
+    "set": "provider",
+    "note": null
+   },
+   "LiveKit Cloud": {
+    "set": "provider",
+    "note": null
+   },
+   "Composio": {
+    "set": "provider",
+    "note": null
+   },
+   "Clerk": {
+    "set": "provider",
+    "note": null
+   },
+   "Amazon Cognito": {
+    "set": "customer",
+    "note": null
+   },
+   "Slack": {
+    "set": "provider",
+    "note": null
+   },
+   "Scaleway Serverless Containers": {
+    "set": "customer",
+    "note": null
+   },
+   "Scaleway Object Storage": {
+    "set": "customer",
+    "note": null
+   },
+   "Mollie": {
+    "set": "provider",
+    "note": null
+   },
+   "Google Cloud": {
+    "set": "customer",
+    "note": null
+   },
+   "Scaleway Transactional Email": {
+    "set": "customer",
+    "note": null
+   },
+   "Hetzner": {
+    "set": "customer",
+    "note": null
+   },
+   "Microsoft cloud infrastructure": {
+    "set": "provider",
+    "note": null
+   },
+   "CoreWeave": {
+    "set": "provider",
+    "note": null
+   },
+   "Scaleway": {
+    "set": "customer",
+    "note": null
+   },
+   "Mailjet": {
+    "set": "provider",
+    "note": null
+   },
+   "Proton Mail": {
+    "set": "provider",
+    "note": null
+   },
+   "Amazon SES": {
+    "set": "customer",
+    "note": null
+   },
+   "GlobalSign": {
+    "set": "off-path",
+    "note": "a certificate authority: it signs certificates, and requests do not pass through it"
+   },
+   "Let's Encrypt": {
+    "set": "off-path",
+    "note": "a certificate authority: it signs certificates, and requests do not pass through it"
+   },
+   "Matomo Cloud": {
+    "set": "provider",
+    "note": "AWS in Frankfurt, with backups in Dublin, per its processing agreement"
+   },
+   "Exoscale Simple Object Storage": {
+    "set": "customer",
+    "note": "a zone for each bucket, and the endpoint's host name says which"
+   }
+  },
+  "names": {
+   "AWS": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.amazonaws.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Amazon Bedrock": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at bedrock-runtime.*.amazonaws.com, bedrock.*.amazonaws.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Amazon SES": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at amazonses.com, *.amazonses.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Clerk": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.clerk.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    },
+    {
+     "registry": ".dev registry",
+     "ending": "dev",
+     "territory": null,
+     "org": "Charleston Road Registry Inc.",
+     "note": "It answers at *.clerk.accounts.dev: names under .dev.",
+     "source": "https://www.iana.org/domains/root/db/dev.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Exoscale Simple Object Storage": [
+    {
+     "registry": ".io registry",
+     "ending": "io",
+     "territory": "British Indian Ocean Territory",
+     "org": "Internet Computer Bureau Limited",
+     "note": "It answers at sos-*.exo.io, *.sos-*.exo.io: names under .io.",
+     "source": "https://www.iana.org/domains/root/db/io.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Fly.io": [
+    {
+     "registry": ".dev registry",
+     "ending": "dev",
+     "territory": null,
+     "org": "Charleston Road Registry Inc.",
+     "note": "It answers at *.fly.dev: names under .dev.",
+     "source": "https://www.iana.org/domains/root/db/dev.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "GlobalSign": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at globalsign.com, *.globalsign.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Langfuse Cloud": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at cloud.langfuse.com, *.cloud.langfuse.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Let's Encrypt": [
+    {
+     "registry": ".org registry",
+     "ending": "org",
+     "territory": null,
+     "org": "Public Interest Registry",
+     "note": "It answers at letsencrypt.org, *.api.letsencrypt.org: names under .org.",
+     "source": "https://www.iana.org/domains/root/db/org.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Mailjet": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at spf.mailjet.com, *.mailjet.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Matomo Cloud": [
+    {
+     "registry": ".cloud registry",
+     "ending": "cloud",
+     "territory": null,
+     "org": "Aruba PEC S.p.A.",
+     "note": "It answers at *.matomo.cloud: names under .cloud.",
+     "source": "https://www.iana.org/domains/root/db/cloud.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Payflows": [
+    {
+     "registry": ".io registry",
+     "ending": "io",
+     "territory": "British Indian Ocean Territory",
+     "org": "Internet Computer Bureau Limited",
+     "note": "It answers at *.payflows.io: names under .io.",
+     "source": "https://www.iana.org/domains/root/db/io.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Proton Mail": [
+    {
+     "registry": ".ch registry",
+     "ending": "ch",
+     "territory": "Switzerland",
+     "org": "SWITCH",
+     "note": "It answers at mail.protonmail.ch, mailsec.protonmail.ch, *.protonmail.ch: names under .ch.",
+     "source": "https://www.iana.org/domains/root/db/ch.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Resend": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at api.resend.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Supabase": [
+    {
+     "registry": ".co registry",
+     "ending": "co",
+     "territory": "Colombia",
+     "org": "MinTIC (Colombia)",
+     "note": "It answers at *.supabase.co: names under .co.",
+     "source": "https://www.iana.org/domains/root/db/co.html",
+     "as_of": "2026-12-10"
+    },
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.supabase.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Vercel": [
+    {
+     "registry": ".app registry",
+     "ending": "app",
+     "territory": null,
+     "org": "Charleston Road Registry Inc.",
+     "note": "It answers at *.vercel.app: names under .app.",
+     "source": "https://www.iana.org/domains/root/db/app.html",
+     "as_of": "2026-12-10"
+    },
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.vercel-dns.com, *.vercel-dns-???.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Amazon Cognito": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.amazoncognito.com, cognito-idp.*.amazonaws.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Anthropic API": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at api.anthropic.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "ClickHouse Cloud": [
+    {
+     "registry": ".cloud registry",
+     "ending": "cloud",
+     "territory": null,
+     "org": "Aruba PEC S.p.A.",
+     "note": "It answers at *.clickhouse.cloud: names under .cloud.",
+     "source": "https://www.iana.org/domains/root/db/cloud.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Cloudflare": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.r2.cloudflarestorage.com, api.cloudflare.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    },
+    {
+     "registry": ".dev registry",
+     "ending": "dev",
+     "territory": null,
+     "org": "Charleston Road Registry Inc.",
+     "note": "It answers at *.workers.dev, *.pages.dev, *.r2.dev: names under .dev.",
+     "source": "https://www.iana.org/domains/root/db/dev.html",
+     "as_of": "2026-12-10"
+    },
+    {
+     "registry": ".net registry",
+     "ending": "net",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.mx.cloudflare.net: names under .net.",
+     "source": "https://www.iana.org/domains/root/db/net.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Composio": [
+    {
+     "registry": ".dev registry",
+     "ending": "dev",
+     "territory": null,
+     "org": "Charleston Road Registry Inc.",
+     "note": "It answers at *.composio.dev: names under .dev.",
+     "source": "https://www.iana.org/domains/root/db/dev.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "ElevenLabs": [
+    {
+     "registry": ".io registry",
+     "ending": "io",
+     "territory": "British Indian Ocean Territory",
+     "org": "Internet Computer Bureau Limited",
+     "note": "It answers at api.elevenlabs.io, *.elevenlabs.io: names under .io.",
+     "source": "https://www.iana.org/domains/root/db/io.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Expo EAS": [
+    {
+     "registry": ".dev registry",
+     "ending": "dev",
+     "territory": null,
+     "org": "Charleston Road Registry Inc.",
+     "note": "It answers at *.expo.dev: names under .dev.",
+     "source": "https://www.iana.org/domains/root/db/dev.html",
+     "as_of": "2026-12-10"
+    },
+    {
+     "registry": ".host registry",
+     "ending": "host",
+     "territory": null,
+     "org": "Radix Technologies Inc.",
+     "note": "It answers at exp.host: names under .host.",
+     "source": "https://www.iana.org/domains/root/db/host.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Featherless": [
+    {
+     "registry": ".ai registry",
+     "ending": "ai",
+     "territory": "Anguilla",
+     "org": "Government of Anguilla",
+     "note": "It answers at api.featherless.ai, *.featherless.ai: names under .ai.",
+     "source": "https://www.iana.org/domains/root/db/ai.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Gemini API": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at generativelanguage.googleapis.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Google OAuth": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at oauth2.googleapis.com, accounts.google.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Gradium": [
+    {
+     "registry": ".ai registry",
+     "ending": "ai",
+     "territory": "Anguilla",
+     "org": "Government of Anguilla",
+     "note": "It answers at api.gradium.ai, *.gradium.ai: names under .ai.",
+     "source": "https://www.iana.org/domains/root/db/ai.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Grafana Cloud": [
+    {
+     "registry": ".net registry",
+     "ending": "net",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at *.grafana.net: names under .net.",
+     "source": "https://www.iana.org/domains/root/db/net.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Hanko Cloud": [
+    {
+     "registry": ".io registry",
+     "ending": "io",
+     "territory": "British Indian Ocean Territory",
+     "org": "Internet Computer Bureau Limited",
+     "note": "It answers at *-*-*-*-*.hanko.io: names under .io.",
+     "source": "https://www.iana.org/domains/root/db/io.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Hugging Face Hub": [
+    {
+     "registry": ".co registry",
+     "ending": "co",
+     "territory": "Colombia",
+     "org": "MinTIC (Colombia)",
+     "note": "It answers at huggingface.co, *.huggingface.co, *.hf.co: names under .co.",
+     "source": "https://www.iana.org/domains/root/db/co.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "LiveKit Cloud": [
+    {
+     "registry": ".cloud registry",
+     "ending": "cloud",
+     "territory": null,
+     "org": "Aruba PEC S.p.A.",
+     "note": "It answers at *.livekit.cloud: names under .cloud.",
+     "source": "https://www.iana.org/domains/root/db/cloud.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Mistral API": [
+    {
+     "registry": ".ai registry",
+     "ending": "ai",
+     "territory": "Anguilla",
+     "org": "Government of Anguilla",
+     "note": "It answers at api.mistral.ai, *.mistral.ai: names under .ai.",
+     "source": "https://www.iana.org/domains/root/db/ai.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Mollie": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at api.mollie.com, *.mollie.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "OpenAI API": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at api.openai.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Overpass API (overpass-api.de)": [
+    {
+     "registry": ".de registry",
+     "ending": "de",
+     "territory": "Germany",
+     "org": "DENIC eG",
+     "note": "It answers at overpass-api.de, *.overpass-api.de: names under .de.",
+     "source": "https://www.iana.org/domains/root/db/de.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Scaleway Object Storage": [
+    {
+     "registry": ".cloud registry",
+     "ending": "cloud",
+     "territory": null,
+     "org": "Aruba PEC S.p.A.",
+     "note": "It answers at s3.*.scw.cloud, *.s3.*.scw.cloud: names under .cloud.",
+     "source": "https://www.iana.org/domains/root/db/cloud.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Scaleway Serverless Containers": [
+    {
+     "registry": ".cloud registry",
+     "ending": "cloud",
+     "territory": null,
+     "org": "Aruba PEC S.p.A.",
+     "note": "It answers at *.functions.fnc.*.scw.cloud: names under .cloud.",
+     "source": "https://www.iana.org/domains/root/db/cloud.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Scaleway Transactional Email": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at smtp.tem.scaleway.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Slack": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at hooks.slack.com, *.slack.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ],
+   "Vertex AI": [
+    {
+     "registry": ".com registry",
+     "ending": "com",
+     "territory": null,
+     "org": "VeriSign Global Registry Services",
+     "note": "It answers at aiplatform.googleapis.com, *-aiplatform.googleapis.com: names under .com.",
+     "source": "https://www.iana.org/domains/root/db/com.html",
+     "as_of": "2026-12-10"
+    }
+   ]
+  },
+  "uses": {
+   "praxanto-web|Matomo Cloud": {
+    "files": 2,
+    "calling": 2,
+    "confirmed": 2,
+    "candidate": null,
+    "example": "apps/patient/src/analytics.ts:17  (host cdn.matomo.cloud)"
+   },
+   "praxanto-web|Fly.io": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "packages/api-client/src/index.ts:2  (host praxanto-gateway.fly.dev)"
+   },
+   "praxanto-web|Clerk": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "packages/auth/src/index.tsx:2  (import @clerk/clerk-react)"
+   },
+   "praxanto-booking|Fly.io": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 0,
+    "candidate": "documented, not confirmed: .env.example:8 is the only line that names Fly.io; PRAXANTO_BILLING_URL names no provider, and nothing in the code is Fly.io's (no import, no address)",
+    "example": "app/billing_client.py:5  (env PRAXANTO_BILLING_URL)"
+   },
+   "praxanto-booking|Aiven for Apache Kafka": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/events.py:8  (env KAFKA_BOOTSTRAP_SERVERS)"
+   },
+   "praxanto-booking|Exoscale Simple Object Storage": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/referrals.py:13  (env EXOSCALE_SOS_KEY)"
+   },
+   "praxanto-booking|Supabase": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/store.py:3  (import supabase)"
+   },
+   "praxanto-gateway|Clerk": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "src/auth.ts:1  (import @clerk/backend)"
+   },
+   "praxanto-gateway|Fly.io": {
+    "files": 2,
+    "calling": 2,
+    "confirmed": 0,
+    "candidate": "documented, not confirmed: .env.example:1 is the only line that names Fly.io; PRAXANTO_BOOKING_URL names no provider, and nothing in the code is Fly.io's (no import, no address)",
+    "example": "src/upstreams/assistant.ts:1  (env PRAXANTO_ASSISTANT_URL)"
+   },
+   "praxanto-assistant|Amazon Bedrock": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/bedrock_route.py:12  (env AWS_BEARER_TOKEN_BEDROCK)"
+   },
+   "praxanto-assistant|Qovery AI gateway": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 0,
+    "candidate": "documented, not confirmed: .env.example:1 is the only line that names Qovery AI gateway; MODEL_GATEWAY_KEY names no provider, and nothing in the code is Qovery AI gateway's (no import, no address)",
+    "example": "app/gateway_route.py:5  (env MODEL_GATEWAY_URL)"
+   },
+   "praxanto-assistant|Langfuse Cloud": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/tracing.py:10  (env LANGFUSE_SECRET_KEY)"
+   },
+   "praxanto-billing|Aiven for PostgreSQL": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 0,
+    "candidate": "documented, not confirmed: .env.example:6 is the only line that names Aiven for PostgreSQL; DATABASE_URL names no provider, and nothing in the code is Aiven for PostgreSQL's (no import, no address)",
+    "example": "app/db.py:7  (env DATABASE_URL)"
+   },
+   "praxanto-billing|Payflows": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/payflows.py:5  (env PAYFLOWS_API_URL)"
+   },
+   "praxanto-reminders|Aiven for Apache Kafka": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/consumer.py:14  (env KAFKA_BOOTSTRAP_SERVERS)"
+   },
+   "praxanto-reminders|Resend": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/mailer.py:3  (import resend)"
+   },
+   "flanova-narrator|Mistral API": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/script.py:3  (import mistralai)"
+   },
+   "flanova-api|Aiven for PostgreSQL": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 0,
+    "candidate": "documented, not confirmed: .env.example:1 is the only line that names Aiven for PostgreSQL; DATABASE_URL names no provider, and nothing in the code is Aiven for PostgreSQL's (no import, no address)",
+    "example": "app/db.py:8  (env DATABASE_URL)"
+   },
+   "flanova-narrator|Aiven for Apache Kafka": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/worker.py:16  (env KAFKA_BOOTSTRAP_SERVERS)"
+   },
+   "flanova-api|Aiven for Apache Kafka": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/jobs.py:8  (env KAFKA_BOOTSTRAP_SERVERS)"
+   },
+   "flanova-narrator|Gradium": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/voice.py:5  (env GRADIUM_API_URL)"
+   },
+   "flanova-narrator|Overpass API (overpass-api.de)": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/places.py:3  (host overpass-api.de)"
+   },
+   "flanova-web|Scaleway Serverless Containers": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "src/api.ts:2  (host flanovaprod-api.functions.fnc.fr-par.scw.cloud)"
+   },
+   "flanova-narrator|Scaleway Object Storage": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/storage.py:11  (env SCW_ACCESS_KEY)"
+   },
+   "flanova-api|Scaleway Object Storage": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/audio.py:1  (host flanova-audio.s3.fr-par.scw.cloud)"
+   },
+   "flanova-api|Mollie": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/payments.py:3  (import mollie)"
+   },
+   "flanova-api|Scaleway Transactional Email": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/receipts.py:13  (env SCW_SECRET_KEY)"
+   },
+   "flanova-web|Hanko Cloud": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "src/account.ts:4  (host 00000000-0000-4000-8000-000000000000.hanko.io)"
+   },
+   "flanova-api|Hanko Cloud": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "app/session.py:6  (env HANKO_API_URL)"
+   },
+   "levelang-backend|Mistral API": {
+    "files": 4,
+    "calling": 4,
+    "confirmed": 4,
+    "candidate": null,
+    "example": "scripts/stt_eval/list_models.py:34  (env MISTRAL_API_KEY)"
+   },
+   "levelang-backend|Anthropic API": {
+    "files": 2,
+    "calling": 2,
+    "confirmed": 2,
+    "candidate": null,
+    "example": "src/clients/anthropic_client.py:34  (env ANTHROPIC_API_KEY)"
+   },
+   "levelang-website|Supabase": {
+    "files": 7,
+    "calling": 7,
+    "confirmed": 7,
+    "candidate": null,
+    "example": "scripts/check-headers.mjs:49  (env PUBLIC_SUPABASE_URL)"
+   },
+   "levelang-voice|Supabase": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": "documented, not confirmed: .env.example:11 is the only line that names Supabase; DEMO_PASSWORD names no provider, and nothing in the code is Supabase's (no import, no address)",
+    "example": "server/config.ts:22  (env DEMO_PASSWORD)"
+   },
+   "levelang-reader|Supabase": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "manifest.json:9  (host xlnswexlackcxwmjmcth.supabase.co)"
+   },
+   "levelang-mcp-app|Supabase": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "src/config.ts:72  (env SUPABASE_URL)"
+   },
+   "levelang-backend|Supabase": {
+    "files": 16,
+    "calling": 16,
+    "confirmed": 16,
+    "candidate": null,
+    "example": "scripts/voice_seed.py:38  (import supabase)"
+   },
+   "levelang-app|Supabase": {
+    "files": 4,
+    "calling": 4,
+    "confirmed": 4,
+    "candidate": null,
+    "example": "components/settings/SessionIdentityCard.tsx:2  (import @supabase/supabase-js)"
+   },
+   "levelang-voice|Gradium": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "provider/gradium.py:1  (host docs.gradium.ai)"
+   },
+   "levelang-backend|Gradium": {
+    "files": 2,
+    "calling": 2,
+    "confirmed": 2,
+    "candidate": null,
+    "example": "src/clients/voice/gradium.py:1  (host docs.gradium.ai)"
+   },
+   "levelang-voice|Fly.io": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "server/config.ts:27  (host levelang-backend-staging.fly.dev)"
+   },
+   "levelang-reader|Fly.io": {
+    "files": 2,
+    "calling": 2,
+    "confirmed": 2,
+    "candidate": null,
+    "example": "config.local.example.js:6  (host levelang-backend-staging.fly.dev)"
+   },
+   "levelang-mcp|Fly.io": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 0,
+    "candidate": "documented, not confirmed: .env.example:6 is the only line that names Fly.io; LEVELANG_API_BASE_URL names no provider, and nothing in the code is Fly.io's (no import, no address)",
+    "example": "src/levelang_mcp/config.py:54  (env LEVELANG_API_BASE_URL)"
+   },
+   "levelang-backend|Fly.io": {
+    "files": 5,
+    "calling": 5,
+    "confirmed": 5,
+    "candidate": null,
+    "example": "cli/quality.py:301  (host staging.fly.dev)"
+   },
+   "levelang-app|Fly.io": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "constants/EnvConfig.ts:136  (host levelang-backend-staging.fly.dev)"
+   },
+   "levelang-backend|OpenAI API": {
+    "files": 15,
+    "calling": 15,
+    "confirmed": 15,
+    "candidate": null,
+    "example": "scripts/chat_eval/review.py:97  (host api.openai.com)"
+   },
+   "levelang-backend|Gemini API": {
+    "files": 8,
+    "calling": 8,
+    "confirmed": 8,
+    "candidate": null,
+    "example": "scripts/stt_eval/latency_designs.py:29  (env GEMINI_BACKEND)"
+   },
+   "levelang-backend|Vertex AI": {
+    "files": 2,
+    "calling": 2,
+    "confirmed": 2,
+    "candidate": null,
+    "example": "src/clients/gemini_client.py:96  (env VERTEX_AI_PRIORITY)"
+   },
+   "levelang-backend|Google OAuth": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "supabase/functions/_shared/vertex-ai.ts:69  (host oauth2.googleapis.com)"
+   },
+   "levelang-backend|Resend": {
+    "files": 1,
+    "calling": 1,
+    "confirmed": 1,
+    "candidate": null,
+    "example": "supabase/functions/_shared/resend.ts:27  (host api.resend.com)"
+   },
+   "levelang-backend|Grafana Cloud": {
+    "files": 5,
+    "calling": 5,
+    "confirmed": 5,
+    "candidate": null,
+    "example": "scripts/verify_alert_series.py:227  (env GRAFANA_ONCALL_HEARTBEAT_URL)"
+   }
+  },
+  "deploys": {
+   "praxanto-web|Vercel": [
+    "apps/patient/vercel.json",
+    "apps/clinic/vercel.json"
+   ],
+   "praxanto-booking|Fly.io": [
+    "fly.toml"
+   ],
+   "praxanto-gateway|Fly.io": [
+    "fly.toml"
+   ],
+   "praxanto-assistant|Fly.io": [
+    "fly.toml"
+   ],
+   "praxanto-billing|Fly.io": [
+    "fly.toml"
+   ],
+   "praxanto-reminders|Fly.io": [
+    "fly.toml"
+   ],
+   "flanova-api|Scaleway Serverless Containers": [
+    "docker-compose.yml:2: The same image runs on Scaleway Serverless Containers."
+   ],
+   "flanova-narrator|Scaleway Serverless Containers": [
+    "docker-compose.yml:2: The same image runs on Scaleway Serverless Containers."
+   ],
+   "flanova-web|Scaleway Serverless Containers": [
+    "docker-compose.yml:2: The same image runs on Scaleway Serverless Containers."
+   ],
+   "levelang-app|Expo EAS": [
+    "eas.json"
+   ],
+   "levelang-backend|Fly.io": [
+    "infra/synthetic-monitor/fly.staging.toml",
+    "infra/synthetic-monitor/fly.production.toml",
+    "infra/redis/staging/fly.toml",
+    "infra/redis/production/fly.toml",
+    "fly.staging.toml",
+    "fly.production.toml"
+   ],
+   "levelang-mcp|Fly.io": [
+    "fly.toml"
+   ],
+   "levelang-mcp-app|Fly.io": [
+    "fly.toml"
+   ],
+   "levelang-voice|Fly.io": [
+    "fly.toml"
+   ],
+   "levelang-website|Fly.io": [
+    "fly.toml"
+   ]
+  },
+  "dns": {
+   "praxanto-assistant|Amazon Bedrock": [
+    {
+     "host": "bedrock-runtime.eu-west-3.amazonaws.com",
+     "read": "2026-12-09",
+     "regions": [
+      {
+       "cloud": "aws",
+       "code": "eu-west-3",
+       "label": "Europe (Paris)"
+      }
+     ],
+     "fronts": [],
+     "holders": []
+    }
+   ],
+   "praxanto-assistant|Langfuse Cloud": [
+    {
+     "host": "cloud.langfuse.com",
+     "read": "2026-12-09",
+     "regions": [
+      {
+       "cloud": "aws",
+       "code": "eu-west-1",
+       "label": "Europe (Ireland)"
+      }
+     ],
+     "fronts": [],
+     "holders": []
+    }
+   ],
+   "flanova-narrator|Overpass API (overpass-api.de)": [
+    {
+     "host": "overpass-api.de",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [],
+     "holders": [
+      "Hetzner"
+     ]
+    }
+   ],
+   "levelang-app|Fly.io": [
+    {
+     "host": "levelang-backend-staging.fly.dev",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [],
+     "holders": [
+      "Fly.io"
+     ]
+    },
+    {
+     "host": "levelang-backend.fly.dev",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [],
+     "holders": []
+    }
+   ],
+   "levelang-app|Supabase": [
+    {
+     "host": "xlnswexlackcxwmjmcth.supabase.co",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Cloudflare"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-backend|Gemini API": [
+    {
+     "host": "generativelanguage.googleapis.com",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Google"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-backend|Google OAuth": [
+    {
+     "host": "oauth2.googleapis.com",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Google"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-backend|Gradium": [
+    {
+     "host": "api.gradium.ai",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [],
+     "holders": [
+      "Scaleway"
+     ]
+    }
+   ],
+   "levelang-backend|Grafana Cloud": [
+    {
+     "host": "otlp-gateway-prod-eu-west-2.grafana.net",
+     "read": "2026-12-08",
+     "regions": [
+      {
+       "cloud": "aws",
+       "code": "eu-central-1",
+       "label": "Europe (Frankfurt)"
+      }
+     ],
+     "fronts": [],
+     "holders": []
+    }
+   ],
+   "levelang-backend|Mistral API": [
+    {
+     "host": "api.mistral.ai",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Cloudflare"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-backend|OpenAI API": [
+    {
+     "host": "api.openai.com",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Cloudflare"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-backend|Resend": [
+    {
+     "host": "api.resend.com",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Cloudflare"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-backend|Vertex AI": [
+    {
+     "host": "aiplatform.googleapis.com",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Google"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-reader|Fly.io": [
+    {
+     "host": "levelang-backend-staging.fly.dev",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [],
+     "holders": [
+      "Fly.io"
+     ]
+    }
+   ],
+   "levelang-reader|Supabase": [
+    {
+     "host": "xlnswexlackcxwmjmcth.supabase.co",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [
+      "Cloudflare"
+     ],
+     "holders": []
+    }
+   ],
+   "levelang-voice|Gradium": [
+    {
+     "host": "api.gradium.ai",
+     "read": "2026-12-08",
+     "regions": [],
+     "fronts": [],
+     "holders": [
+      "Scaleway"
+     ]
+    }
+   ]
+  },
+  "documents": {},
+  "assets": [
+   {
+    "repo": "praxanto-booking",
+    "kind": "use",
+    "name": null,
+    "service": "Aiven for Apache Kafka",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-reminders",
+    "kind": "use",
+    "name": null,
+    "service": "Aiven for Apache Kafka",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-billing",
+    "kind": "use",
+    "name": null,
+    "service": "Aiven for PostgreSQL",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-assistant",
+    "kind": "use",
+    "name": null,
+    "service": "Amazon Bedrock",
+    "cloud": "aws",
+    "code": "eu-west-3",
+    "label": "Europe (Paris)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Paris",
+    "evidence": "app/bedrock_route.py:5",
+    "text": "bedrock-runtime.eu-west-3.amazonaws.com",
+    "basis": "region written in the hostname",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-gateway",
+    "kind": "use",
+    "name": null,
+    "service": "Clerk",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-web",
+    "kind": "use",
+    "name": null,
+    "service": "Clerk",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-booking",
+    "kind": "use",
+    "name": null,
+    "service": "Exoscale Simple Object Storage",
+    "cloud": "exoscale",
+    "code": "ch-gva-2",
+    "label": "Geneva, Switzerland",
+    "region_source": "https://www.exoscale.com/datacenters/",
+    "place": "Geneva",
+    "evidence": "app/referrals.py:9",
+    "text": "sos-ch-gva-2.exo.io",
+    "basis": "region written in the hostname",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-assistant",
+    "kind": "deploy",
+    "name": "praxanto-assistant",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:3",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-booking",
+    "kind": "deploy",
+    "name": "praxanto-booking",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:3",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-gateway",
+    "kind": "deploy",
+    "name": "praxanto-gateway",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:3",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-reminders",
+    "kind": "deploy",
+    "name": "praxanto-reminders",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:3",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-billing",
+    "kind": "deploy",
+    "name": "praxanto-billing",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "fra",
+    "label": "Frankfurt, Germany",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Frankfurt",
+    "evidence": "fly.toml:3",
+    "text": "primary_region = fra",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-assistant",
+    "kind": "use",
+    "name": null,
+    "service": "Langfuse Cloud",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-web",
+    "kind": "use",
+    "name": null,
+    "service": "Matomo Cloud",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-billing",
+    "kind": "use",
+    "name": null,
+    "service": "Payflows",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-assistant",
+    "kind": "use",
+    "name": null,
+    "service": "Qovery AI gateway",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-reminders",
+    "kind": "use",
+    "name": null,
+    "service": "Resend",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-booking",
+    "kind": "use",
+    "name": null,
+    "service": "Supabase",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "praxanto-web",
+    "kind": "deploy",
+    "name": "apps/clinic/vercel.json",
+    "service": "Vercel",
+    "cloud": "vercel",
+    "code": "cdg1",
+    "label": "Paris, France (on AWS eu-west-3)",
+    "region_source": "https://vercel.com/docs/edge-network/regions",
+    "place": "Paris",
+    "evidence": "apps/clinic/vercel.json:3",
+    "text": "regions = cdg1",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "praxanto-web",
+    "kind": "deploy",
+    "name": "apps/patient/vercel.json",
+    "service": "Vercel",
+    "cloud": "vercel",
+    "code": "cdg1",
+    "label": "Paris, France (on AWS eu-west-3)",
+    "region_source": "https://vercel.com/docs/edge-network/regions",
+    "place": "Paris",
+    "evidence": "apps/patient/vercel.json:3",
+    "text": "regions = cdg1",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "flanova-api",
+    "kind": "use",
+    "name": null,
+    "service": "Aiven for Apache Kafka",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-narrator",
+    "kind": "use",
+    "name": null,
+    "service": "Aiven for Apache Kafka",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-api",
+    "kind": "use",
+    "name": null,
+    "service": "Aiven for PostgreSQL",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-narrator",
+    "kind": "use",
+    "name": null,
+    "service": "Gradium",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-api",
+    "kind": "use",
+    "name": null,
+    "service": "Hanko Cloud",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-web",
+    "kind": "use",
+    "name": null,
+    "service": "Hanko Cloud",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-narrator",
+    "kind": "use",
+    "name": null,
+    "service": "Mistral API",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-api",
+    "kind": "use",
+    "name": null,
+    "service": "Mollie",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-narrator",
+    "kind": "use",
+    "name": null,
+    "service": "Overpass API (overpass-api.de)",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-api",
+    "kind": "use",
+    "name": null,
+    "service": "Scaleway Object Storage",
+    "cloud": "scaleway",
+    "code": "fr-par",
+    "label": "Paris, France",
+    "region_source": "https://www.scaleway.com/en/docs/object-storage/concepts/glossary/",
+    "place": "Paris",
+    "evidence": "app/audio.py:1",
+    "text": "flanova-audio.s3.fr-par.scw.cloud",
+    "basis": "region written in the hostname",
+    "confidence": "high"
+   },
+   {
+    "repo": "flanova-narrator",
+    "kind": "use",
+    "name": null,
+    "service": "Scaleway Object Storage",
+    "cloud": "scaleway",
+    "code": "fr-par",
+    "label": "Paris, France",
+    "region_source": "https://www.scaleway.com/en/docs/object-storage/concepts/glossary/",
+    "place": "Paris",
+    "evidence": "app/storage.py:6",
+    "text": "s3.fr-par.scw.cloud",
+    "basis": "region written in the hostname",
+    "confidence": "high"
+   },
+   {
+    "repo": "flanova-web",
+    "kind": "use",
+    "name": null,
+    "service": "Scaleway Serverless Containers",
+    "cloud": "scaleway",
+    "code": "fr-par",
+    "label": "Paris, France",
+    "region_source": "https://www.scaleway.com/en/docs/object-storage/concepts/glossary/",
+    "place": "Paris",
+    "evidence": "src/api.ts:2",
+    "text": "flanovaprod-api.functions.fnc.fr-par.scw.cloud",
+    "basis": "region written in the hostname",
+    "confidence": "high"
+   },
+   {
+    "repo": "flanova-api",
+    "kind": "deploy",
+    "name": "docker-compose.yml",
+    "service": "Scaleway Serverless Containers",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-narrator",
+    "kind": "deploy",
+    "name": "docker-compose.yml",
+    "service": "Scaleway Serverless Containers",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-web",
+    "kind": "deploy",
+    "name": "docker-compose.yml",
+    "service": "Scaleway Serverless Containers",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "flanova-api",
+    "kind": "use",
+    "name": null,
+    "service": "Scaleway Transactional Email",
+    "cloud": "scaleway",
+    "code": "fr-par",
+    "label": "Paris, France",
+    "region_source": "https://www.scaleway.com/en/docs/object-storage/concepts/glossary/",
+    "place": "Paris",
+    "evidence": "app/receipts.py:5",
+    "text": "REGION = os.environ.get(\"SCW_DEFAULT_REGION\", \"fr-par\")",
+    "basis": "a region setting is given this value here; the value used when deployed is not in the repository",
+    "confidence": "medium"
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Anthropic API",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-app",
+    "kind": "deploy",
+    "name": "eas.json",
+    "service": "Expo EAS",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "deploy",
+    "name": "levelang-backend",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.production.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "deploy",
+    "name": "levelang-backend-staging",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.staging.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "deploy",
+    "name": "levelang-monitor",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "infra/synthetic-monitor/fly.production.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "deploy",
+    "name": "levelang-monitor-staging",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "infra/synthetic-monitor/fly.staging.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "deploy",
+    "name": "levelang-redis",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "infra/redis/production/fly.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "deploy",
+    "name": "levelang-redis-staging",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "infra/redis/staging/fly.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-mcp",
+    "kind": "deploy",
+    "name": "levelang-mcp-staging",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-mcp-app",
+    "kind": "deploy",
+    "name": "levelang-mcp-app-staging",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:9",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-voice",
+    "kind": "deploy",
+    "name": "levelang-voice-demo",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:6",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-website",
+    "kind": "deploy",
+    "name": "levelang-website",
+    "service": "Fly.io",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "evidence": "fly.toml:7",
+    "text": "primary_region = cdg",
+    "basis": "region set in the deploy config",
+    "confidence": "high"
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Gemini API",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Google OAuth",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Gradium",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-voice",
+    "kind": "use",
+    "name": null,
+    "service": "Gradium",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Grafana Cloud",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Mistral API",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "OpenAI API",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Resend",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-app",
+    "kind": "use",
+    "name": null,
+    "service": "Supabase",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Supabase",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-mcp-app",
+    "kind": "use",
+    "name": null,
+    "service": "Supabase",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-reader",
+    "kind": "use",
+    "name": null,
+    "service": "Supabase",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-voice",
+    "kind": "use",
+    "name": null,
+    "service": "Supabase",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-website",
+    "kind": "use",
+    "name": null,
+    "service": "Supabase",
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null,
+    "evidence": null,
+    "text": null,
+    "basis": null,
+    "confidence": null
+   },
+   {
+    "repo": "levelang-backend",
+    "kind": "use",
+    "name": null,
+    "service": "Vertex AI",
+    "cloud": "gcp",
+    "code": "europe-west1",
+    "label": "St. Ghislain, Belgium",
+    "region_source": "https://docs.cloud.google.com/compute/docs/regions-zones",
+    "place": "St. Ghislain",
+    "evidence": "src/core/config.py:67",
+    "text": "GOOGLE_CLOUD_LOCATION: str = \"europe-west1\"",
+    "basis": "a region setting is given this value here; the value used when deployed is not in the repository",
+    "confidence": "medium"
+   }
+  ],
+  "zones": [
+   {
+    "zone": "praxanto.example",
+    "rel": "RECEIVES_MAIL_AT",
+    "service": "Amazon SES",
+    "names": [
+     "feedback-smtp.eu-west-1.amazonses.com"
+    ],
+    "evidence": "MX record in the zone praxanto.example naming feedback-smtp.eu-west-1.amazonses.com: Cloudflare API v4, at the simulated Cloudflare (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "read": "2026-12-11",
+    "basis": "region written in the hostname the zone's MX record names",
+    "cloud": "aws",
+    "code": "eu-west-1",
+    "label": "Europe (Ireland)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Ireland"
+   },
+   {
+    "zone": "praxanto.example",
+    "rel": "SENDS_MAIL_VIA",
+    "service": "Amazon SES",
+    "names": [
+     "amazonses.com"
+    ],
+    "evidence": "SPF include in the zone praxanto.example naming amazonses.com: Cloudflare API v4, at the simulated Cloudflare (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "read": "2026-12-11",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "praxanto.example",
+    "rel": "CERTIFICATES_FROM",
+    "service": "GlobalSign",
+    "names": [
+     "globalsign.com"
+    ],
+    "evidence": "CAA record in the zone praxanto.example naming globalsign.com: Cloudflare API v4, at the simulated Cloudflare (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "read": "2026-12-11",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "praxanto.example",
+    "rel": "CERTIFICATES_FROM",
+    "service": "Let's Encrypt",
+    "names": [
+     "letsencrypt.org"
+    ],
+    "evidence": "CAA record in the zone praxanto.example naming letsencrypt.org: Cloudflare API v4, at the simulated Cloudflare (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "read": "2026-12-11",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "praxanto.example",
+    "rel": "SENDS_MAIL_VIA",
+    "service": "Mailjet",
+    "names": [
+     "spf.mailjet.com"
+    ],
+    "evidence": "SPF include in the zone praxanto.example naming spf.mailjet.com: Cloudflare API v4, at the simulated Cloudflare (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "read": "2026-12-11",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "praxanto.example",
+    "rel": "RECEIVES_MAIL_AT",
+    "service": "Proton Mail",
+    "names": [
+     "mail.protonmail.ch",
+     "mailsec.protonmail.ch"
+    ],
+    "evidence": "MX records in the zone praxanto.example naming mail.protonmail.ch, mailsec.protonmail.ch: Cloudflare API v4, at the simulated Cloudflare (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "read": "2026-12-11",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "praxanto.example",
+    "rel": "SENDS_MAIL_VIA",
+    "service": "Proton Mail",
+    "names": [
+     "_spf.protonmail.ch"
+    ],
+    "evidence": "SPF include in the zone praxanto.example naming _spf.protonmail.ch: Cloudflare API v4, at the simulated Cloudflare (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "read": "2026-12-11",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "levelang.app",
+    "rel": "RECEIVES_MAIL_AT",
+    "service": "Amazon SES",
+    "names": [
+     "feedback-smtp.eu-west-1.amazonses.com"
+    ],
+    "evidence": "MX record in the zone levelang.app naming feedback-smtp.eu-west-1.amazonses.com: Cloudflare API v4, read 2026-12-08",
+    "read": "2026-12-08",
+    "basis": "region written in the hostname the zone's MX record names",
+    "cloud": "aws",
+    "code": "eu-west-1",
+    "label": "Europe (Ireland)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Ireland"
+   },
+   {
+    "zone": "levelang.app",
+    "rel": "SENDS_MAIL_VIA",
+    "service": "Amazon SES",
+    "names": [
+     "amazonses.com"
+    ],
+    "evidence": "SPF include in the zone levelang.app naming amazonses.com: Cloudflare API v4, read 2026-12-08",
+    "read": "2026-12-08",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "levelang.app",
+    "rel": "RECEIVES_MAIL_AT",
+    "service": "Cloudflare",
+    "names": [
+     "route1.mx.cloudflare.net",
+     "route2.mx.cloudflare.net",
+     "route3.mx.cloudflare.net"
+    ],
+    "evidence": "MX records in the zone levelang.app naming route1.mx.cloudflare.net, route2.mx.cloudflare.net, route3.mx.cloudflare.net: Cloudflare API v4, read 2026-12-08",
+    "read": "2026-12-08",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   },
+   {
+    "zone": "levelang.app",
+    "rel": "SENDS_MAIL_VIA",
+    "service": "Cloudflare",
+    "names": [
+     "_spf.mx.cloudflare.net"
+    ],
+    "evidence": "SPF include in the zone levelang.app naming _spf.mx.cloudflare.net: Cloudflare API v4, read 2026-12-08",
+    "read": "2026-12-08",
+    "basis": null,
+    "cloud": null,
+    "code": null,
+    "label": null,
+    "region_source": null,
+    "place": null
+   }
+  ],
+  "held": [
+   {
+    "account": "aws:444455556666",
+    "provider": "AWS",
+    "org": "444455556666",
+    "read": "2026-12-11",
+    "constructed": true,
+    "kind": "bucket",
+    "name": "praxanto-exports",
+    "model": null,
+    "asked_in": "us-east-1",
+    "service": "AWS",
+    "rel": "STORES_IN",
+    "cloud": "aws",
+    "code": "us-east-1",
+    "label": "US East (N. Virginia)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Northern Virginia",
+    "basis": null,
+    "evidence": "Resource Explorer lists the bucket praxanto-exports in us-east-1: AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "machines": null,
+    "volumes": null,
+    "repos": []
+   },
+   {
+    "account": "aws:444455556666",
+    "provider": "AWS",
+    "org": "444455556666",
+    "read": "2026-12-11",
+    "constructed": true,
+    "kind": "inference profile",
+    "name": "praxanto-assistant",
+    "model": "anthropic.claude-sonnet-5-5",
+    "asked_in": "eu-west-3",
+    "service": "Amazon Bedrock",
+    "rel": "RUNS_IN",
+    "cloud": "aws",
+    "code": "eu-central-1",
+    "label": "Europe (Frankfurt)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Frankfurt",
+    "basis": "a destination region of the inference profile: Bedrock may serve a request to it there",
+    "evidence": "the profile praxanto-assistant lists anthropic.claude-sonnet-5-5 in eu-central-1 (Bedrock ListInferenceProfiles in eu-west-3): AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-assistant"
+    ]
+   },
+   {
+    "account": "aws:444455556666",
+    "provider": "AWS",
+    "org": "444455556666",
+    "read": "2026-12-11",
+    "constructed": true,
+    "kind": "inference profile",
+    "name": "praxanto-assistant",
+    "model": "anthropic.claude-sonnet-5-5",
+    "asked_in": "eu-west-3",
+    "service": "Amazon Bedrock",
+    "rel": "RUNS_IN",
+    "cloud": "aws",
+    "code": "eu-north-1",
+    "label": "Europe (Stockholm)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Stockholm",
+    "basis": "a destination region of the inference profile: Bedrock may serve a request to it there",
+    "evidence": "the profile praxanto-assistant lists anthropic.claude-sonnet-5-5 in eu-north-1 (Bedrock ListInferenceProfiles in eu-west-3): AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-assistant"
+    ]
+   },
+   {
+    "account": "aws:444455556666",
+    "provider": "AWS",
+    "org": "444455556666",
+    "read": "2026-12-11",
+    "constructed": true,
+    "kind": "inference profile",
+    "name": "praxanto-assistant",
+    "model": "anthropic.claude-sonnet-5-5",
+    "asked_in": "eu-west-3",
+    "service": "Amazon Bedrock",
+    "rel": "RUNS_IN",
+    "cloud": "aws",
+    "code": "eu-south-1",
+    "label": "Europe (Milan)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Milan",
+    "basis": "a destination region of the inference profile: Bedrock may serve a request to it there",
+    "evidence": "the profile praxanto-assistant lists anthropic.claude-sonnet-5-5 in eu-south-1 (Bedrock ListInferenceProfiles in eu-west-3): AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-assistant"
+    ]
+   },
+   {
+    "account": "aws:444455556666",
+    "provider": "AWS",
+    "org": "444455556666",
+    "read": "2026-12-11",
+    "constructed": true,
+    "kind": "inference profile",
+    "name": "praxanto-assistant",
+    "model": "anthropic.claude-sonnet-5-5",
+    "asked_in": "eu-west-3",
+    "service": "Amazon Bedrock",
+    "rel": "RUNS_IN",
+    "cloud": "aws",
+    "code": "eu-south-2",
+    "label": "Europe (Spain)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Spain",
+    "basis": "a destination region of the inference profile: Bedrock may serve a request to it there",
+    "evidence": "the profile praxanto-assistant lists anthropic.claude-sonnet-5-5 in eu-south-2 (Bedrock ListInferenceProfiles in eu-west-3): AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-assistant"
+    ]
+   },
+   {
+    "account": "aws:444455556666",
+    "provider": "AWS",
+    "org": "444455556666",
+    "read": "2026-12-11",
+    "constructed": true,
+    "kind": "inference profile",
+    "name": "praxanto-assistant",
+    "model": "anthropic.claude-sonnet-5-5",
+    "asked_in": "eu-west-3",
+    "service": "Amazon Bedrock",
+    "rel": "RUNS_IN",
+    "cloud": "aws",
+    "code": "eu-west-1",
+    "label": "Europe (Ireland)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Ireland",
+    "basis": "a destination region of the inference profile: Bedrock may serve a request to it there",
+    "evidence": "the profile praxanto-assistant lists anthropic.claude-sonnet-5-5 in eu-west-1 (Bedrock ListInferenceProfiles in eu-west-3): AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-assistant"
+    ]
+   },
+   {
+    "account": "aws:444455556666",
+    "provider": "AWS",
+    "org": "444455556666",
+    "read": "2026-12-11",
+    "constructed": true,
+    "kind": "inference profile",
+    "name": "praxanto-assistant",
+    "model": "anthropic.claude-sonnet-5-5",
+    "asked_in": "eu-west-3",
+    "service": "Amazon Bedrock",
+    "rel": "RUNS_IN",
+    "cloud": "aws",
+    "code": "eu-west-3",
+    "label": "Europe (Paris)",
+    "region_source": "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html",
+    "place": "Paris",
+    "basis": "a destination region of the inference profile: Bedrock may serve a request to it there",
+    "evidence": "the profile praxanto-assistant lists anthropic.claude-sonnet-5-5 in eu-west-3 (Bedrock ListInferenceProfiles in eu-west-3): AWS APIs (STS, Resource Explorer, Bedrock), at the simulated AWS (constructed for the Praxanto example; no such company, account, zone or repository exists), read 2026-12-11",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-assistant"
+    ]
+   },
+   {
+    "account": "fly:praxanto",
+    "provider": "Fly.io",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "app",
+    "name": "praxanto-assistant",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a praxanto-assistant: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "praxanto-assistant"
+    ]
+   },
+   {
+    "account": "fly:praxanto",
+    "provider": "Fly.io",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "app",
+    "name": "praxanto-booking",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a praxanto-booking: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": 2,
+    "volumes": null,
+    "repos": [
+     "praxanto-booking"
+    ]
+   },
+   {
+    "account": "fly:praxanto",
+    "provider": "Fly.io",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "app",
+    "name": "praxanto-gateway",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a praxanto-gateway: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": 2,
+    "volumes": null,
+    "repos": [
+     "praxanto-gateway"
+    ]
+   },
+   {
+    "account": "fly:praxanto",
+    "provider": "Fly.io",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "app",
+    "name": "praxanto-reminders",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a praxanto-reminders: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "praxanto-reminders"
+    ]
+   },
+   {
+    "account": "fly:praxanto",
+    "provider": "Fly.io",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "app",
+    "name": "praxanto-billing",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "fra",
+    "label": "Frankfurt, Germany",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Frankfurt",
+    "basis": null,
+    "evidence": "fly machine list -a praxanto-billing: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "praxanto-billing"
+    ]
+   },
+   {
+    "account": "fly:praxanto",
+    "provider": "Fly.io",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "app",
+    "name": "praxanto-gateway",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "fra",
+    "label": "Frankfurt, Germany",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Frankfurt",
+    "basis": null,
+    "evidence": "fly machine list -a praxanto-gateway: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "praxanto-gateway"
+    ]
+   },
+   {
+    "account": "vercel:praxanto",
+    "provider": "Vercel",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "project",
+    "name": "praxanto-clinic",
+    "model": null,
+    "asked_in": null,
+    "service": "Vercel",
+    "rel": "RUNS_IN",
+    "cloud": "vercel",
+    "code": "cdg1",
+    "label": "Paris, France (on AWS eu-west-3)",
+    "region_source": "https://vercel.com/docs/edge-network/regions",
+    "place": "Paris",
+    "basis": "a region of its latest production deployment",
+    "evidence": "latest production deployment of the project praxanto-clinic: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-web"
+    ]
+   },
+   {
+    "account": "vercel:praxanto",
+    "provider": "Vercel",
+    "org": "praxanto",
+    "read": "2026-12-09",
+    "constructed": true,
+    "kind": "project",
+    "name": "praxanto-patient",
+    "model": null,
+    "asked_in": null,
+    "service": "Vercel",
+    "rel": "RUNS_IN",
+    "cloud": "vercel",
+    "code": "cdg1",
+    "label": "Paris, France (on AWS eu-west-3)",
+    "region_source": "https://vercel.com/docs/edge-network/regions",
+    "place": "Paris",
+    "basis": "a region of its latest production deployment",
+    "evidence": "latest production deployment of the project praxanto-patient: constructed for the Praxanto example; no such account exists, written 2026-12-09",
+    "machines": null,
+    "volumes": null,
+    "repos": [
+     "praxanto-web"
+    ]
+   },
+   {
+    "account": "fly:levelang-staging",
+    "provider": "Fly.io",
+    "org": "levelang-staging",
+    "read": "2026-12-08",
+    "constructed": false,
+    "kind": "app",
+    "name": "levelang-redis-staging",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "ams",
+    "label": "Amsterdam, Netherlands",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Amsterdam",
+    "basis": null,
+    "evidence": "fly machine list -a levelang-redis-staging: fly CLI v0.5.10, read 2026-12-08",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "levelang-backend"
+    ]
+   },
+   {
+    "account": "fly:levelang-staging",
+    "provider": "Fly.io",
+    "org": "levelang-staging",
+    "read": "2026-12-08",
+    "constructed": false,
+    "kind": "app",
+    "name": "levelang-backend-staging",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a levelang-backend-staging: fly CLI v0.5.10, read 2026-12-08",
+    "machines": 2,
+    "volumes": null,
+    "repos": [
+     "levelang-backend"
+    ]
+   },
+   {
+    "account": "fly:levelang-staging",
+    "provider": "Fly.io",
+    "org": "levelang-staging",
+    "read": "2026-12-08",
+    "constructed": false,
+    "kind": "app",
+    "name": "levelang-mcp-app-staging",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a levelang-mcp-app-staging: fly CLI v0.5.10, read 2026-12-08",
+    "machines": 2,
+    "volumes": null,
+    "repos": [
+     "levelang-mcp-app"
+    ]
+   },
+   {
+    "account": "fly:levelang-staging",
+    "provider": "Fly.io",
+    "org": "levelang-staging",
+    "read": "2026-12-08",
+    "constructed": false,
+    "kind": "app",
+    "name": "levelang-mcp-staging",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a levelang-mcp-staging: fly CLI v0.5.10, read 2026-12-08",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "levelang-mcp"
+    ]
+   },
+   {
+    "account": "fly:levelang-staging",
+    "provider": "Fly.io",
+    "org": "levelang-staging",
+    "read": "2026-12-08",
+    "constructed": false,
+    "kind": "app",
+    "name": "levelang-redis-staging",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a levelang-redis-staging: fly CLI v0.5.10, read 2026-12-08",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "levelang-backend"
+    ]
+   },
+   {
+    "account": "fly:levelang-staging",
+    "provider": "Fly.io",
+    "org": "levelang-staging",
+    "read": "2026-12-08",
+    "constructed": false,
+    "kind": "app",
+    "name": "levelang-voice-demo",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a levelang-voice-demo: fly CLI v0.5.10, read 2026-12-08",
+    "machines": 1,
+    "volumes": null,
+    "repos": [
+     "levelang-voice"
+    ]
+   },
+   {
+    "account": "fly:levelang-app",
+    "provider": "Fly.io",
+    "org": "levelang-app",
+    "read": "2026-12-08",
+    "constructed": false,
+    "kind": "app",
+    "name": "levelang-website",
+    "model": null,
+    "asked_in": null,
+    "service": "Fly.io",
+    "rel": "RUNS_IN",
+    "cloud": "fly",
+    "code": "cdg",
+    "label": "Paris, France",
+    "region_source": "https://docs.fly.io/reference/regions",
+    "place": "Paris",
+    "basis": null,
+    "evidence": "fly machine list -a levelang-website: fly CLI v0.5.10, read 2026-12-08",
+    "machines": 2,
+    "volumes": null,
+    "repos": [
+     "levelang-website"
+    ]
+   }
+  ]
+ },
+ "questions": [
+  {
+   "id": null,
+   "kind": "open",
+   "status": "open",
+   "text": "Which AWS region runs the Bedrock models behind the Qovery AI gateway? Nothing read so far states it.",
+   "repo": null,
+   "subject": "Qovery AI gateway"
+  },
+  {
+   "id": null,
+   "kind": "open",
+   "status": "open",
+   "text": "Which Google company does an EU customer contract with for the Gemini API and Vertex AI?",
+   "repo": null,
+   "subject": "Google"
+  },
+  {
+   "id": null,
+   "kind": "open",
+   "status": "open",
+   "text": "Who holds Aiven Oy's shares? It is taken as the group parent from its own pages, which do not say so outright.",
+   "repo": null,
+   "subject": "Aiven"
+  },
+  {
+   "id": null,
+   "kind": "open",
+   "status": "open",
+   "text": "Which Slack company contracts with customers, and under which law?",
+   "repo": null,
+   "subject": "Salesforce"
+  },
+  {
+   "id": null,
+   "kind": "open",
+   "status": "open",
+   "text": "Which company holds Scaleway's shares, and since when? Its about page says 'A subsidiary of the iliad Group' and names neither an entity nor a date.",
+   "repo": null,
+   "subject": "Scaleway"
+  },
+  {
+   "id": null,
+   "kind": "open",
+   "status": "open",
+   "text": "Who holds Mollie B.V.'s shares? It is taken as the group parent because none is stated: GLEIF records the parent as not public.",
+   "repo": null,
+   "subject": "Mollie"
+  },
+  {
+   "id": null,
+   "kind": "open",
+   "status": "open",
+   "text": "Where does Mollie's payments API run? Its sub-processor list names Google Cloud Platform for disputes, invoicing and receipt capture only.",
+   "repo": null,
+   "subject": "Mollie"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Clerk run for praxanto-web? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-web",
+   "subject": "Clerk"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "settled by the scan",
+   "text": "Where does Fly.io run for praxanto-web? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-web",
+   "subject": "Fly.io"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Matomo Cloud run for praxanto-web? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-web",
+   "subject": "Matomo Cloud"
+  },
+  {
+   "id": null,
+   "kind": "incorporation",
+   "status": "open",
+   "text": "Where is Clerk incorporated? The pages read for the seed table do not say.",
+   "repo": null,
+   "subject": "Clerk"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Aiven for Apache Kafka run for praxanto-booking? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-booking",
+   "subject": "Aiven for Apache Kafka"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Supabase run for praxanto-booking? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-booking",
+   "subject": "Supabase"
+  },
+  {
+   "id": null,
+   "kind": "incorporation",
+   "status": "open",
+   "text": "Where is Exoscale incorporated? The pages read for the seed table do not say.",
+   "repo": null,
+   "subject": "Exoscale"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Clerk run for praxanto-gateway? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-gateway",
+   "subject": "Clerk"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Langfuse Cloud run for praxanto-assistant? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-assistant",
+   "subject": "Langfuse Cloud"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Qovery AI gateway run for praxanto-assistant? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-assistant",
+   "subject": "Qovery AI gateway"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Aiven for PostgreSQL run for praxanto-billing? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-billing",
+   "subject": "Aiven for PostgreSQL"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Payflows run for praxanto-billing? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-billing",
+   "subject": "Payflows"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Aiven for Apache Kafka run for praxanto-reminders? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-reminders",
+   "subject": "Aiven for Apache Kafka"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Resend run for praxanto-reminders? No region is written in the code or config the scan reads.",
+   "repo": "praxanto-reminders",
+   "subject": "Resend"
+  },
+  {
+   "id": null,
+   "kind": "incorporation",
+   "status": "open",
+   "text": "Where is Resend incorporated? The pages read for the seed table do not say.",
+   "repo": null,
+   "subject": "Resend"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env SMS_API_URL` points at in praxanto-reminders? The scan found the setting but no evidence of who is behind it.",
+   "repo": "praxanto-reminders",
+   "subject": "env SMS_API_URL"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Aiven for Apache Kafka run for flanova-api? No region is written in the code or config the scan reads.",
+   "repo": "flanova-api",
+   "subject": "Aiven for Apache Kafka"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Aiven for PostgreSQL run for flanova-api? No region is written in the code or config the scan reads.",
+   "repo": "flanova-api",
+   "subject": "Aiven for PostgreSQL"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Hanko Cloud run for flanova-api? No region is written in the code or config the scan reads.",
+   "repo": "flanova-api",
+   "subject": "Hanko Cloud"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Mollie run for flanova-api? No region is written in the code or config the scan reads.",
+   "repo": "flanova-api",
+   "subject": "Mollie"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Scaleway Serverless Containers run for flanova-api? No region is written in the code or config the scan reads.",
+   "repo": "flanova-api",
+   "subject": "Scaleway Serverless Containers"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Aiven for Apache Kafka run for flanova-narrator? No region is written in the code or config the scan reads.",
+   "repo": "flanova-narrator",
+   "subject": "Aiven for Apache Kafka"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Gradium run for flanova-narrator? No region is written in the code or config the scan reads.",
+   "repo": "flanova-narrator",
+   "subject": "Gradium"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Mistral API run for flanova-narrator? No region is written in the code or config the scan reads.",
+   "repo": "flanova-narrator",
+   "subject": "Mistral API"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Overpass API (overpass-api.de) run for flanova-narrator? No region is written in the code or config the scan reads.",
+   "repo": "flanova-narrator",
+   "subject": "Overpass API (overpass-api.de)"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Scaleway Serverless Containers run for flanova-narrator? No region is written in the code or config the scan reads.",
+   "repo": "flanova-narrator",
+   "subject": "Scaleway Serverless Containers"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Hanko Cloud run for flanova-web? No region is written in the code or config the scan reads.",
+   "repo": "flanova-web",
+   "subject": "Hanko Cloud"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Scaleway Serverless Containers run for flanova-web? No region is written in the code or config the scan reads.",
+   "repo": "flanova-web",
+   "subject": "Scaleway Serverless Containers"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Expo EAS run for levelang-app? No region is written in the code or config the scan reads.",
+   "repo": "levelang-app",
+   "subject": "Expo EAS"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Supabase run for levelang-app? No region is written in the code or config the scan reads.",
+   "repo": "levelang-app",
+   "subject": "Supabase"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Anthropic API run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Anthropic API"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Gemini API run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Gemini API"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Google OAuth run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Google OAuth"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Gradium run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Gradium"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Grafana Cloud run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Grafana Cloud"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Mistral API run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Mistral API"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does OpenAI API run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "OpenAI API"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Resend run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Resend"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Supabase run for levelang-backend? No region is written in the code or config the scan reads.",
+   "repo": "levelang-backend",
+   "subject": "Supabase"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Supabase run for levelang-mcp-app? No region is written in the code or config the scan reads.",
+   "repo": "levelang-mcp-app",
+   "subject": "Supabase"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Supabase run for levelang-reader? No region is written in the code or config the scan reads.",
+   "repo": "levelang-reader",
+   "subject": "Supabase"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Gradium run for levelang-voice? No region is written in the code or config the scan reads.",
+   "repo": "levelang-voice",
+   "subject": "Gradium"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Supabase run for levelang-voice? No region is written in the code or config the scan reads.",
+   "repo": "levelang-voice",
+   "subject": "Supabase"
+  },
+  {
+   "id": null,
+   "kind": "region",
+   "status": "open",
+   "text": "Where does Supabase run for levelang-website? No region is written in the code or config the scan reads.",
+   "repo": "levelang-website",
+   "subject": "Supabase"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env SERVICE_URL` points at in levelang-app? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-app",
+   "subject": "env SERVICE_URL"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env API_BASE_URL` points at in levelang-backend? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-backend",
+   "subject": "env API_BASE_URL"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env LLB_STAGING_URL` points at in levelang-backend? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-backend",
+   "subject": "env LLB_STAGING_URL"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env OTEL_EXPORTER_OTLP_ENDPOINT` points at in levelang-backend? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-backend",
+   "subject": "env OTEL_EXPORTER_OTLP_ENDPOINT"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env REDIS_HOST` points at in levelang-backend? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-backend",
+   "subject": "env REDIS_HOST"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env REDIS_PASSWORD` points at in levelang-backend? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-backend",
+   "subject": "env REDIS_PASSWORD"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env SERVICE_API_KEY` points at in levelang-backend? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-backend",
+   "subject": "env SERVICE_API_KEY"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env SERVICE_URL` points at in levelang-backend? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-backend",
+   "subject": "env SERVICE_URL"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env LEVELANG_API_KEY` points at in levelang-mcp-app? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-mcp-app",
+   "subject": "env LEVELANG_API_KEY"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env MCP_APP_PUBLIC_URL` points at in levelang-mcp-app? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-mcp-app",
+   "subject": "env MCP_APP_PUBLIC_URL"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env LEVELANG_API_KEY` points at in levelang-mcp? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-mcp",
+   "subject": "env LEVELANG_API_KEY"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env BACKEND_URL` points at in levelang-voice? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-voice",
+   "subject": "env BACKEND_URL"
+  },
+  {
+   "id": null,
+   "kind": "operator",
+   "status": "open",
+   "text": "Who runs what `env PUBLIC_SENTRY_DSN` points at in levelang-website? The scan found the setting but no evidence of who is behind it.",
+   "repo": "levelang-website",
+   "subject": "env PUBLIC_SENTRY_DSN"
+  }
+ ],
+ "made": {
+  "on": "2026-12-11",
+  "how": "uv run python splash.py",
+  "moves": [
+   "owner:praxanto",
+   "repo:praxanto/praxanto-web",
+   "repo:praxanto/praxanto-booking",
+   "repo:praxanto/praxanto-gateway",
+   "repo:praxanto/praxanto-assistant",
+   "repo:praxanto/praxanto-billing",
+   "repo:praxanto/praxanto-reminders",
+   "account:aws:444455556666",
+   "account:cloudflare:b0d9b84a",
+   "account:fly:praxanto",
+   "account:vercel:praxanto",
+   "host:bedrock-runtime.eu-west-3.amazonaws.com",
+   "host:cloud.langfuse.com"
+  ]
+ }
+}
