@@ -21,6 +21,9 @@ Two commands in a terminal, then everything is on the page. You need [`uv`](http
 and, for the agent and Ask, one API key: Mistral's, Anthropic's or OpenAI's. Without a key the same path
 works, with you choosing each move.
 
+Most of the path happens in one place: the chat box at the bottom right of the page. You type **run**
+there to start the agent, then ask it questions, and an answer can move the page to show you.
+
 ```bash
 git clone https://github.com/beverage/sovereign-stack && cd sovereign-stack && uv sync
 ```
@@ -34,8 +37,11 @@ Then open `http://127.0.0.1:8765/me`.
 1. Under **Praxanto, from its connectors**, choose **New workspace**. Paste your key in the field,
    then choose **Start the workspace**. Your browser keeps the key for that tab only. The server on
    your machine tells whose key it is from how it starts, sends it to that provider and nowhere else,
-   and never writes it down. (Leave the field empty if `MISTRAL_API_KEY` is set in the shell that
-   started the server.)
+   and never writes it down. The chat box appears once there is a key. To add one later, paste it in
+   the workspace's side panel, under Next moves.
+
+   A key can also come from the shell that starts the server, and then the field stays empty:
+   `MISTRAL_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. Mistral's is used if several are set.
 
    | Your key | It is sent to | The model it runs | Runs of the agent, on 11 December |
    |---|---|---|---|
@@ -48,19 +54,36 @@ Then open `http://127.0.0.1:8765/me`.
    one; so does the server, by itself, for an account that has no priority tier.
 2. In the side panel, **Connect** each of the five. Each one asks its provider who the token is, as a
    real connector would, shows the account it connected as, and adds a place to start.
-3. Type **run** in the box at the bottom right. The agent chooses up to 12 moves; each one appears in
-   the conversation as a card with the model's reason, and both views grow as it goes. Each of the
+3. Type **run** in the chat box at the bottom right. The agent chooses up to 12 moves; each one appears
+   in the conversation as a card with the model's reason, and both views grow as it goes. Each of the
    three models in the table reached all six repositories (211 nodes to between 320 and 328).
-4. Ask **What if Amazon goes dark?** The answer names the four projects that reach Amazon and the
-   route each one takes (Amazon Bedrock, Payflows, Supabase, Matomo Cloud), and the page switches to
-   What breaks with Amazon chosen.
+4. Stay in the chat and ask **What if Amazon goes dark?** The answer names the four projects that reach
+   Amazon and the route each one takes (Amazon Bedrock, Payflows, Supabase, Matomo Cloud), and the page
+   switches to What breaks with Amazon chosen. Then ask a few more, in any order:
+
+   - **Why does praxanto-billing reach Amazon?** names the chain, Payflows then Amazon Cognito, and
+     narrows What breaks to that one project.
+   - **Who controls Supabase?** names the company that operates it and where it is incorporated.
+   - **What don't we know yet?** counts the open questions by kind: where nobody has looked.
+
+   Ask only reads. Code looks each fact up in the graph, and the model may give a number only as code
+   returned it.
 5. Choose **Activity**, at the top: every step so far, newest first, with who took it (you, or the
    agent and its model) and, under **Evidence**, why and on what. Then choose **Export**. The zip holds
    the workspace's journal, its Relate store in one `.rl` file, and `graph.cypher`, with a README.
+6. In the same tab, open `http://127.0.0.1:8765/`. (A pasted key lives in that tab only, and without a
+   key the main page shows no chat.) The same chat is there, on the committed store: 24
+   repositories, 15 of them real. Ask **What if every US company cut us off?** The answer counts the
+   projects that reach one, and the page switches to Where it runs under Controlled by.
+
+![The chat open at the bottom right of What breaks, with questions to start from](docs/img/gallery-what-breaks.png)
+
+*The chat on the main page. It offers questions to start from, and the line above the box says what a
+question will be asked about.*
 
 **Without a key.** Leave the field empty in step 1. In place of step 3, choose **Follow** on each entry
-under **Next moves**: thirteen moves reach all six repositories (330 nodes). Step 4 needs the key; the
-rest is the same.
+under **Next moves**: thirteen moves reach all six repositories (330 nodes). Steps 4 and 6 need the key;
+the rest is the same.
 
 **What is simulated.** Praxanto is a constructed example: a booking platform for clinics. Its GitHub,
 Cloudflare and AWS are simulated. This server answers for them the way the real ones do, and the readers
@@ -269,6 +292,10 @@ history, run this, paste the key and press Enter:
 ```bash
 read -s MISTRAL_API_KEY && export MISTRAL_API_KEY
 ```
+
+With no Mistral key set, a server on your own machine takes `ANTHROPIC_API_KEY` or, after it,
+`OPENAI_API_KEY` from the same shell, and runs the model a pasted key of that kind runs. It passes over
+`ANTHROPIC_API_KEY` when `ANTHROPIC_BASE_URL` is also set, since that key is for another address.
 
 The hosted copy runs `mistral-large-latest`, which gives fuller answers; to do the same, also run
 `export MISTRAL_MODEL=mistral-large-latest`. `CLAUDE_MODEL` and `OPENAI_MODEL`, set the same way, name

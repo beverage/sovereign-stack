@@ -152,8 +152,8 @@ class Mistral:
 class Claude:
     """Anthropic's Messages API, behind the same chat(messages, tools) as Mistral, so either can choose moves or answer
     a question. The messages and tools are in the chat completions shape the loop writes; they are translated to
-    Messages blocks (tool_use, tool_result) on the way out, and the reply back. The key (CLAUDE_API_KEY, never
-    ANTHROPIC_API_KEY, which may be some other program's) is sent to Anthropic only, never printed or written.
+    Messages blocks (tool_use, tool_result) on the way out, and the reply back. The key (CLAUDE_API_KEY; ANTHROPIC_API_KEY
+    only through shell_model, which passes over one that is some other program's) is sent to Anthropic only, never printed or written.
 
     The model thinks before it answers, and its thinking must go back unchanged with the rest of its turn: each reply
     carries its own blocks as `_blocks`, and a message that still has them is sent as it was."""
@@ -407,6 +407,21 @@ def mistral_with(key: str, env, mistral_model: str = MODEL, theirs: bool = False
     # a model that thinks before it answers (Mistral Large) thinks hard by default: low is several seconds faster a call
     reasoning = env.get("MISTRAL_REASONING") or ("low" if "large" in model else None)
     return Mistral(key, model=model, reasoning=reasoning, theirs=theirs)
+
+
+def shell_model(env, mistral_model: str = MODEL):
+    """A model on another provider's key from the shell, for a server on this machine with no Mistral key: (kind,
+    a function that makes it), or (None, None). CLAUDE_API_KEY first, then ANTHROPIC_API_KEY, then OPENAI_API_KEY.
+    ANTHROPIC_API_KEY is passed over when ANTHROPIC_BASE_URL is set: then it is some other program's key, for
+    another address. The model is the one a pasted key of that kind runs (visitor_model)."""
+    for name in ("CLAUDE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        key = (env.get(name) or "").strip()
+        if not key or (name == "ANTHROPIC_API_KEY" and (env.get("ANTHROPIC_BASE_URL") or "").strip()):
+            continue
+        kind = "openai" if name == "OPENAI_API_KEY" else "claude"
+        if provider(key) == kind:  # a key of another shape under this name is not sent anywhere
+            return kind, (lambda key=key: visitor_model(key, env, mistral_model))
+    return None, None
 
 
 def label(model) -> str:

@@ -722,6 +722,8 @@ def agent_setup(public: bool, stand_in: Path | None = None, model: str = agent.M
     if public and (os.environ.get("ASK_MODEL") or "").strip().lower() == "claude":
         return None, "The agent is not set up on this server."  # hosted, questions go to Mistral only (see ask_setup)
     make, why = agent.model_from(os.environ, mistral_model=model)  # ASK_MODEL: mistral, the default, or claude
+    if make is None and not public:  # on this machine, an Anthropic or OpenAI key from the shell does as well
+        make = agent.shell_model(os.environ, model)[1]
     if make is None:
         return None, ("The agent needs a key. " + why if not public else "The agent is not set up on this server.")
     return make, None
@@ -755,6 +757,10 @@ def ask_setup(public: bool, model: str = agent.MODEL) -> dict:
               "claude": None if public else agent.model_from(os.environ, "claude")[0]}
     choice = (os.environ.get("ASK_MODEL") or "mistral").strip().lower()
     default = choice if makers.get(choice) else next((k for k in ("mistral", "claude") if makers[k]), None)
+    if not makers["mistral"] and not public:  # on this machine, with no Mistral key: Anthropic's or OpenAI's from the shell
+        kind, make = agent.shell_model(os.environ, model)
+        if make is not None:
+            makers[kind], default = make, kind
     return {**makers, "default": default}
 
 
@@ -1251,6 +1257,8 @@ def handler(store: Path, port: int, public: bool = False, relate_at: str | None 
             # a visitor's key answers in Mistral's place, whoever's key it is: the page asks "mistral" and sends the key
             makers = dict(askers, mistral=(lambda: visitor_model(key)) if key else askers["mistral"])
             choice = body.get("model") if body.get("model") in ("mistral", "claude") else "mistral" if key else askers["default"]
+            if not key and choice == "mistral" and not makers.get("mistral") and askers["default"] == "openai":
+                choice = "openai"  # this server's own key is OpenAI's (agent.shell_model), which the page cannot name
             other = next((k for k in ("mistral", "claude") if k != choice and makers.get(k)), None)
             yours = bool(key) and choice == "mistral"  # on the visitor's own key: not counted against ours
             if not choice or makers.get(choice) is None:
@@ -1560,8 +1568,8 @@ def main() -> None:
     if data is not None:
         print(f"  investigations {sign_in.origin if sign_in else f'http://{shown}:{args.port}'}/me, kept in {data}", flush=True)
         print(f"  the agent      {agent.label(model()) if model else off}", flush=True)
-        print(f"  Ask            " + (", ".join(f"{k}{' (the default)' if k == askers['default'] else ''}" for k in ("mistral", "claude")
-                                                  if askers[k]) or "off: no key for Mistral or Claude"), flush=True)
+        print(f"  Ask            " + (", ".join(f"{k}{' (the default)' if k == askers['default'] else ''}" for k in ("mistral", "claude", "openai")
+                                                  if askers.get(k)) or "off: no key for Mistral, Claude or OpenAI"), flush=True)
         print(f"  a visitor's key " + ("taken, for one request or one run: " + ", ".join(
                                            agent.label(visitor(key)).replace(" · ", " ") + (f" ({visitor(key).tier} tier)" if getattr(visitor(key), "tier", None) else "")
                                            for key in KEY_KINDS.values()) if visitor
